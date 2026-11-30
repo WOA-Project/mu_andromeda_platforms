@@ -15,7 +15,7 @@
 edk2-pytool-library~=0.23.18
 edk2-pytool-extensions~=0.31.4
 xmlschema==4.3.2
-regex==2026.11.23
+regex==2026.11.25
 pygount==3.2.0
 pywin32==312; sys_platform == 'win32'
 setuptools==84.2.1
