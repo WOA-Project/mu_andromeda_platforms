@@ -26,9 +26,9 @@
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorModel|"Snapdragon (TM) 855 @ 2.84 GHz"
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorRetailModel|"SM8150"
   gPlatformReinitPkgTokenSpaceGuid.PcdPrePiSecondaryDisplay|FALSE
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiDisplayTestImage|TRUE
+  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiDisplayTestImage|FALSE
   gPlatformReinitPkgTokenSpaceGuid.PcdPrePiUfsReinit|FALSE
-  gBootMenuPkgTokenSpaceGuid.PcdPrePiBootMenu|TRUE
+  gBootMenuPkgTokenSpaceGuid.PcdPrePiBootMenu|FALSE
 
   gArmPlatformTokenSpaceGuid.PcdCoreCount|8
   gArmPlatformTokenSpaceGuid.PcdClusterCount|3

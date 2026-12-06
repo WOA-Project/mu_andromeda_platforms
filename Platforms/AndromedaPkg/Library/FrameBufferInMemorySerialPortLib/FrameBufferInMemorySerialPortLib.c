@@ -11,6 +11,7 @@
 #include <Library/BaseLib.h>
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/PlatformHwioLib.h>
+#include <Library/AndromedaPStoreLog.h>
 #include <Library/SerialPortLib.h>
 
 #include <Resources/FbColor.h>
@@ -290,19 +291,6 @@ void FbConFlush(void)
       (total_x * total_y * bytes_per_bpp));
 }
 
-static void mem_putchar(UINT8 c)
-{
-  UINTN              size   = PStore.Length - sizeof(UINTN);
-  UINT8 *            base   = (UINT8 *)PStore.Address;
-  UINTN *            offset = (UINTN *)((UINTN)base + size);
-
-  *offset                   = *offset % size;
-  base[*offset]             = c;
-  *offset                   = (*offset + 1) % size;
-
-  WriteBackInvalidateDataCacheRange(base, size);
-}
-
 UINTN
 EFIAPI
 SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
@@ -313,9 +301,10 @@ SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
   if (InterruptState)
     ArmDisableInterrupts();
 
-  for (UINTN i = 0; i < NumberOfBytes; i++) {
-    mem_putchar(Buffer[i]);
-  }
+  // DxeCore logs before its library constructors run, so init lazily here (idempotent)
+  SerialPortInitialize ();
+
+  PStoreLogAppend(&PStore, Buffer, NumberOfBytes);
 
   while (Buffer < Final) {
     FbConPutCharWithFactor(*Buffer++, FBCON_COMMON_MSG, SCALE_FACTOR);

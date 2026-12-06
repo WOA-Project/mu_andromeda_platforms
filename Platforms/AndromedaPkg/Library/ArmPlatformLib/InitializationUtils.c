@@ -28,17 +28,6 @@ VOID InitializeSharedUartBuffers(VOID)
   *(pFbConPosition + 0) = 0;
   *(pFbConPosition + 1) = 0;
 #endif
-
-#if USE_MEMORY_FOR_SERIAL_OUTPUT == 1
-  ARM_MEMORY_REGION_DESCRIPTOR_EX PStoreMemoryRegion;
-  GetPlatformPStore(&PStoreMemoryRegion);
-
-  // Clear PStore area
-  UINT8 *base = (UINT8 *)PStoreMemoryRegion.Address;
-  for (UINTN i = 0; i < PStoreMemoryRegion.Length; i++) {
-    base[i] = 0;
-  }
-#endif
 }
 
 VOID UartInit(VOID)

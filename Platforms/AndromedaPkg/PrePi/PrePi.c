@@ -165,12 +165,30 @@ PrePiMain (
 
   if ((BootConfigAddress != 0) &&
       (BootConfigSize > 0) &&
-      (BootConfigSize <= ANDROMEDA_BOOT_CONFIG_MAX_SIZE)) {
-    BuildGuidDataHob (
-      &gAndromedaBootConfigHobGuid,
-      (VOID *)(UINTN)BootConfigAddress,
-      (UINTN)BootConfigSize
-      );
+      (BootConfigSize <= ANDROMEDA_BOOT_CONFIG_MAX_SIZE) &&
+      (sizeof (EFI_HOB_GUID_TYPE) + sizeof (ANDROMEDA_BOOT_CONFIG_HOB_HEADER) +
+       (UINTN)BootConfigSize <= MAX_UINT16 - 7)) {
+    ANDROMEDA_BOOT_CONFIG_HOB_HEADER  *Header;
+
+    // HOB lengths are rounded up to an 8-byte multiple, so record the exact
+    // configuration size ahead of the data for later consumers.
+    Header = BuildGuidHob (
+               &gAndromedaBootConfigHobGuid,
+               sizeof (*Header) + (UINTN)BootConfigSize
+               );
+    if (Header != NULL) {
+      Header->Size = BootConfigSize;
+      CopyMem (
+        Header + 1,
+        (VOID *)(UINTN)BootConfigAddress,
+        (UINTN)BootConfigSize
+        );
+    } else {
+      DEBUG ((
+        DEBUG_WARN,
+        "Unable to build the boot configuration HOB; using default platform policy\n"
+        ));
+    }
   } else {
     DEBUG ((
       DEBUG_WARN,
