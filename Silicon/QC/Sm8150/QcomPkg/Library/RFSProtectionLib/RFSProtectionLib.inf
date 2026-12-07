@@ -12,6 +12,8 @@
 
 [Sources]
  RFSProtectionLib.c
+ RFSProtectionLibEL2.c
+ RFSProtectionLibEL2.h
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -23,10 +25,12 @@
   QcomModulePkg/QcomModulePkg.dec
 
 [LibraryClasses]
+  ArmLib
   DebugLib
   MemoryAllocationLib
   UefiBootServicesTableLib
   QcomUefiCfgMemoryMapHelperLib
+  QcScmSipLib
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid
