@@ -37,6 +37,8 @@
   DebugLib
   DebugAgentLib
   ArmLib
+  ArmSmcLib
+  IoLib
   TimerLib
   SerialPortLib
   ExtractGuidedSectionLib

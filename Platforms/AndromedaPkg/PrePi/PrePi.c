@@ -9,6 +9,7 @@
 #include <PiPei.h>
 
 #include <Library/CacheMaintenanceLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Library/DebugAgentLib.h>
 #include <Library/PrePiLib.h>
 #include <Library/PrePiPlatformHooksLib.h>

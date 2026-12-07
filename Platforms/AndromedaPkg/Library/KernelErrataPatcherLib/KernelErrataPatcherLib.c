@@ -34,6 +34,11 @@ KernelErrataPatcherLibConstructor(
 {
   EFI_STATUS Status;
 
+  if (ArmReadCurrentEL () != AARCH64_EL1) {
+    DEBUG ((DEBUG_INFO, "Not at EL1 (EL%d), skipping\n", ArmReadCurrentEL ()));
+    return EFI_SUCCESS;
+  }
+
   Status = gBS->CreateEventEx(
       EVT_NOTIFY_SIGNAL, TPL_CALLBACK, ReadyToBootHandler, NULL,
       &gEfiEventReadyToBootGuid, &mReadyToBootEvent);
