@@ -31,6 +31,7 @@
 #include <Guid/AndromedaBootConfig.h>
 #include <Library/AndromedaArmPlatformLib.h>
 #include <Library/AndromedaBootConfigLib.h>
+#include <Library/EL2HandoffLib.h>
 
 #define IS_XIP()  (((UINT64)FixedPcdGet64 (PcdFdBaseAddress) > mSystemMemoryEnd) ||\
                   ((FixedPcdGet64 (PcdFdBaseAddress) + FixedPcdGet32 (PcdFdSize)) <= FixedPcdGet64 (PcdSystemMemoryBase)))
@@ -307,6 +308,13 @@ CEntryPoint ()
     (VOID *)UefiFd.Address,
     UefiFd.Length
     );
+
+  // On success JumpToEL2 does not return: PrePi restarts at EL2 through _ModuleEntryPoint.
+  // On failure it returns and PrePi continues at EL1.
+  if (ArmReadCurrentEL () != AARCH64_EL2) {
+    Status = JumpToEL2 ();
+    DEBUG ((DEBUG_ERROR, "JumpToEL2 failed: %r\n", Status));
+  }
 
   // Goto primary Main.
   PrePiMain (StartTimeStamp);

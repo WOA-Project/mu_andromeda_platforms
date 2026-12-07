@@ -1,0 +1,451 @@
+/** @file
+
+  Runs a short payload at EL2 on QHEE, using QHEE's own syscall dispatch.
+
+  An RTIC notify call makes QHEE read an MP blob that EL1 writes to the RTIC
+  and a mem-protect call opens QHEE's syscall page. The payload is copied into
+  a zero slot there, the syscall handler is pointed at it, and a trigger
+  syscall dispatches it at EL2. The payload turns off the EL2 MMU, restores the
+  syscall handler, and branches to HypEl2Setup. That block resets EL2 to a clean
+  state (HCR_EL2 RW only, traps, stage 2 and EL2 system registers) and enters
+  PrePi's entry point at EL2 with the boot configuration in X0 and X1, so the
+  trigger does not return on success.
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include <Uefi.h>
+#include <Library/ArmLib.h>
+#include <Library/AndromedaBootConfigLib.h>
+#include <Library/ArmSmcLib.h>
+#include <Library/CacheMaintenanceLib.h>
+#include <Library/DebugLib.h>
+#include <Library/IoLib.h>
+#include <Library/PcdLib.h>
+#include <Library/EL2HandoffLib.h>
+
+#include "EL2HandoffConfig.h"
+
+// The payload runs from the QHEE slot with the MMU off, so it reads its
+// addresses from a literal pool that JumpToEL2 patches after the copy.
+__asm__ (
+  ".pushsection .rodata.HypPayload, \"a\"\n"
+  ".balign 8\n"
+  ".globl HypPayloadBegin\n"
+  "HypPayloadBegin:\n"
+  // Clear SCTLR_EL2.M, C and I to turn off the EL2 MMU and caches.
+  "  mrs   x16, sctlr_el2\n"
+  "  bic   x16, x16, #1\n"
+  "  bic   x16, x16, #4\n"
+  "  bic   x16, x16, #0x1000\n"
+  "  msr   sctlr_el2, x16\n"
+  "  isb\n"
+
+  // Switch to the EL2 stack.
+  "  ldr   x16, HypPayloadStackTop\n"
+  "  mov   sp, x16\n"
+
+  // Restore the syscall handler that JumpToEL2 replaced.
+  "  ldr   x16, HypPayloadHandlerSlot\n"
+  "  ldr   x17, HypPayloadHandlerBefore\n"
+  "  str   x17, [x16]\n"
+  "  dsb   sy\n"
+
+  // Pass the boot configuration to PrePi's entry point in x0 and x1.
+  "  ldr   x0, HypPayloadConfigAddress\n"
+  "  ldr   x1, HypPayloadConfigSize\n"
+
+  // Enter the EL2 setup block, which then enters PrePi's entry point.
+  "  ldr   x16, HypPayloadSetup\n"
+  "  br    x16\n"
+
+  // Literal pool, patched by SetPayloadLiteral before the trigger.
+  "  .balign 8\n"
+  ".globl HypPayloadStackTop\n"
+  "HypPayloadStackTop:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadHandlerSlot\n"
+  "HypPayloadHandlerSlot:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadHandlerBefore\n"
+  "HypPayloadHandlerBefore:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadConfigAddress\n"
+  "HypPayloadConfigAddress:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadConfigSize\n"
+  "HypPayloadConfigSize:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadSetup\n"
+  "HypPayloadSetup:\n"
+  "  .quad 0\n"
+  ".globl HypPayloadEnd\n"
+  "HypPayloadEnd:\n"
+  ".popsection\n"
+
+  // EL2 setup, outside the copied payload. It runs with the MMU off and
+  // preserves X0 and X1, which carry the boot configuration to PrePi.
+  ".pushsection .text.HypEl2Setup, \"ax\"\n"
+  ".balign 4\n"
+  ".globl HypEl2Setup\n"
+  "HypEl2Setup:\n"
+  // Reset HCR_EL2 to RW only: clears inherited TGE, stage 2 (VM) and traps.
+  "  movz  x2, #0x8000, lsl #16\n"
+  "  msr   hcr_el2, x2\n"
+  "  dsb   sy\n"
+  "  tlbi  alle1\n"
+  "  dsb   sy\n"
+  "  isb\n"
+
+  // Clear inherited EL2 traps, keeping all other bits:
+  // CPTR_EL2: TZ(8), TFP(10), TTA(20), TCPAC(31) = 0x80100500
+  // MDCR_EL2: TPMCR(5), TPM(6), TDE(8), TDA(9), TDOSA(10), TDRA(11), TTRF(19) = 0x80F60
+  "  mov   x3, #0x0500\n"
+  "  movk  x3, #0x8010, lsl #16\n"
+  "  mrs   x2, cptr_el2\n"
+  "  bic   x2, x2, x3\n"
+  "  msr   cptr_el2, x2\n"
+
+  "  mov   x3, #0x0F60\n"
+  "  movk  x3, #0x0008, lsl #16\n"
+  "  mrs   x2, mdcr_el2\n"
+  "  bic   x2, x2, x3\n"
+  "  msr   mdcr_el2, x2\n"
+
+  // Write only the RES1 bits of these registers, so the architectural RES1
+  // fields keep their required value. This value also clears WXN (bit 19),
+  // which would make writable PrePi pages execute-never once the MMU is on.
+  "  mov   x2, #0x0830\n"
+  "  movk  x2, #0x30C5, lsl #16\n"
+  "  msr   sctlr_el2, x2\n"
+  "  movz  x2, #0x8080, lsl #16\n"
+  "  msr   tcr_el2, x2\n"
+  "  movz  x2, #0x8000, lsl #16\n"
+  "  msr   vtcr_el2, x2\n"
+
+  "  msr   hstr_el2, xzr\n"
+  "  msr   vttbr_el2, xzr\n"
+  "  msr   ttbr0_el2, xzr\n"
+  "  msr   mair_el2, xzr\n"
+  "  msr   amair_el2, xzr\n"
+  "  msr   cntvoff_el2, xzr\n"
+  "  msr   cnthp_ctl_el2, xzr\n"
+  "  msr   cnthp_cval_el2, xzr\n"
+  "  msr   ich_hcr_el2, xzr\n"
+  "  isb\n"
+
+  "  b     _ModuleEntryPoint\n"
+  ".popsection\n"
+  );
+
+extern CONST UINT8  HypPayloadBegin[];
+extern CONST UINT8  HypPayloadEnd[];
+extern CONST UINT8  HypPayloadStackTop[];
+extern CONST UINT8  HypPayloadHandlerSlot[];
+extern CONST UINT8  HypPayloadHandlerBefore[];
+extern CONST UINT8  HypPayloadConfigAddress[];
+extern CONST UINT8  HypPayloadConfigSize[];
+extern CONST UINT8  HypPayloadSetup[];
+extern CONST UINT8  HypEl2Setup[];
+
+/**
+  Writes back and invalidates a data cache range, then invalidates the
+  instruction cache.
+
+  @param[in]  Address  Start address of the range.
+  @param[in]  Length   Length of the range, in bytes.
+**/
+STATIC
+VOID
+FlushRangeAndIcache (
+  IN UINT64  Address,
+  IN UINTN   Length
+  )
+{
+  WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)Address, Length);
+  __asm__ volatile (
+    "ic   iallu\n"
+    "dsb  sy\n"
+    "isb\n"
+    ::: "memory"
+    );
+}
+
+/**
+  Cleans and invalidates the QHEE syscall page one cache line at a time, then
+  invalidates the instruction cache.
+**/
+STATIC
+VOID
+FlushHypSyscallPage (
+  VOID
+  )
+{
+  UINT64  Start;
+  UINT64  Addr;
+
+  Start = HYP_SYSCALL_PAGE_ADDRESS;
+
+  __asm__ volatile ("dsb sy" ::: "memory");
+
+  for (Addr = Start & ~(UINT64)63;
+       Addr < Start + HYP_SYSCALL_PAGE_SIZE;
+       Addr += 64) {
+    __asm__ volatile ("dc civac, %0" :: "r" (Addr) : "memory");
+  }
+
+  __asm__ volatile (
+    "dsb  sy\n"
+    "ic   iallu\n"
+    "dsb  sy\n"
+    "isb\n"
+    ::: "memory"
+    );
+}
+
+/**
+  Writes a value into one literal of the payload copy in the QHEE slot.
+
+  @param[in]  Literal  Address of the literal inside HypPayloadBegin's image.
+  @param[in]  Value    The 64-bit value to store.
+**/
+STATIC
+VOID
+SetPayloadLiteral (
+  IN CONST UINT8  *Literal,
+  IN UINT64       Value
+  )
+{
+  UINTN  Offset;
+
+  Offset = (UINTN)(Literal - HypPayloadBegin);
+
+  MmioWrite64 (HYP_PAYLOAD_SLOT_ADDRESS + Offset, Value);
+}
+
+/**
+  Stores to the QHEE fault slot so that QHEE's fault handler opens its syscall
+  page for writing.
+
+  The store is a paired STP, not STR: ESR_EL2.ISV is 0 only for paired
+  loads and stores, and that is what makes the fault handler open the page.
+**/
+STATIC
+VOID
+OpenHypSyscallPage (
+  VOID
+  )
+{
+  __asm__ volatile (
+    "stp xzr, xzr, [%0]"
+    :
+    : "r" ((UINT64)HYP_FAULT_SLOT_ADDRESS)
+    : "memory"
+    );
+}
+
+/**
+  Issues an SMC to QHEE with up to four arguments after the function ID.
+
+  @param[in]   Function  SMC function ID, passed in X0.
+  @param[in]   Param     First argument, passed in X1.
+  @param[in]   Arg2      Second argument, passed in X2.
+  @param[in]   Arg3      Third argument, passed in X3.
+  @param[in]   Arg4      Fourth argument, passed in X4.
+  @param[out]  Result    Optional. Receives the second return value from X1.
+
+  @return The first return value from X0.
+**/
+STATIC
+INT64
+HypCallSmc (
+  IN  UINT64  Function,
+  IN  UINT64  Param,
+  IN  UINT64  Arg2,
+  IN  UINT64  Arg3,
+  IN  UINT64  Arg4,
+  OUT INT64   *Result
+  )
+{
+  ARM_SMC_ARGS  Args = { 0 };
+
+  Args.Arg0 = Function;
+  Args.Arg1 = Param;
+  Args.Arg2 = Arg2;
+  Args.Arg3 = Arg3;
+  Args.Arg4 = Arg4;
+
+  ArmCallSmc (&Args);
+
+  if (Result != NULL) {
+    *Result = (INT64)Args.Arg1;
+  }
+
+  return (INT64)Args.Arg0;
+}
+
+/**
+  Builds the MP blob that QHEE reads during the RTIC notify call, and the DTB
+  pointers to it, in the RTIC blocks. Both blocks are flushed to memory.
+**/
+STATIC
+VOID
+BuildRticMpBlob (
+  VOID
+  )
+{
+  CONST CHAR8  *Banner = "--==!!!RTIC MP!!!==--";
+  UINTN        Index;
+  UINT64       MpOffset;
+
+  FlushRangeAndIcache (RTIC_MP_BLOB_ADDRESS, RTIC_BLOCK_SIZE);
+  FlushRangeAndIcache (RTIC_DTB_ADDRESS, RTIC_BLOCK_SIZE);
+
+  // Start from a zeroed blob, then write the banner at its base.
+  for (Index = 0; Index < RTIC_MP_BLOB_CLEAR_SIZE; Index += sizeof (UINT64)) {
+    MmioWrite64 (RTIC_MP_BLOB_ADDRESS + Index, 0);
+  }
+
+  for (Index = 0; Banner[Index] != '\0'; Index++) {
+    MmioWrite8 (RTIC_MP_BLOB_ADDRESS + Index, (UINT8)Banner[Index]);
+  }
+
+  // Offset of the MP blob from the syscall page, as seen by QHEE.
+  MpOffset = RTIC_MP_BLOB_ADDRESS - HYP_SYSCALL_PAGE_ADDRESS;
+
+  // Fixed header fields of the MP blob.
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + 24, 0x1E);
+  MmioWrite64 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_BANNER_VA_OFFSET, MpOffset + 56);
+  MmioWrite64 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_KERNEL_SIZE_OFFSET, 0x20000000);
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_CHECKABLE_OFFSET, 1);
+
+  // Feature and read-only section descriptors.
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_FEATURES_OFFSET + 24, RTIC_MP_RO_SECTION_OFFSET);
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_FEATURES_OFFSET + 28, 0x48);
+  MmioWrite64 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_RO_SECTION_OFFSET + 24, 0);
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_RO_SECTION_OFFSET + 32, 0x1000);
+  MmioWrite32 (RTIC_MP_BLOB_ADDRESS + RTIC_MP_RO_SECTION_OFFSET + 36, 0);
+
+  // Point the DTB at the MP blob.
+  MmioWrite64 (RTIC_DTB_ADDRESS + 0x00, MpOffset);
+  MmioWrite64 (RTIC_DTB_ADDRESS + 0x08, MpOffset);
+  MmioWrite32 (RTIC_DTB_ADDRESS + 0x10, 0x1000);
+
+  FlushRangeAndIcache (RTIC_MP_BLOB_ADDRESS, RTIC_BLOCK_SIZE);
+  FlushRangeAndIcache (RTIC_DTB_ADDRESS, RTIC_BLOCK_SIZE);
+}
+
+/**
+  Implements JumpToEL2(). See EL2HandoffLib.h for the contract.
+**/
+EFI_STATUS
+EFIAPI
+JumpToEL2 (
+  VOID
+  )
+{
+  INT64    Result;
+  UINT64   HandlerAddress = HYP_SYSCALL_ENTRY_ADDRESS + HYP_SYSCALL_HANDLER_OFFSET;
+  UINT64   HandlerBefore;
+  UINT32   EntryWord;
+  UINT32   StackBase = FixedPcdGet32 (PcdPrePiStackBase);
+  UINT32   StackSize = FixedPcdGet32 (PcdPrePiStackSize);
+  UINTN    PayloadWords;
+  UINTN    Index;
+  BOOLEAN  Writable;
+
+  // The handoff is only defined from EL1.
+  if (ArmReadCurrentEL () != AARCH64_EL1) {
+    return EFI_UNSUPPORTED;
+  }
+
+  // The payload is copied as 32-bit words, so it must fit the QHEE slot.
+  PayloadWords = (UINTN)((CONST UINT8 *)HypPayloadEnd -
+                         (CONST UINT8 *)HypPayloadBegin) / sizeof (UINT32);
+
+  if (PayloadWords * sizeof (UINT32) > HYP_PAYLOAD_SLOT_SIZE) {
+    DEBUG ((DEBUG_ERROR, "JumpToEL2: Payload is %u words, the slot holds %u bytes\n", PayloadWords, HYP_PAYLOAD_SLOT_SIZE));
+    return EFI_BAD_BUFFER_SIZE;
+  }
+
+  // Step 1: prepare the MP blob, then ask QHEE to read it (one-shot per boot).
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Building RTIC MP blob\n"));
+  BuildRticMpBlob ();
+
+  HypCallSmc (RTIC_NOTIFY_SMC, RTIC_NOTIFY_PARAM, HYP_SYSCALL_PAGE_ADDRESS, RTIC_DTB_ADDRESS, RTIC_NOTIFY_ARG, &Result);
+
+  if (Result != 0) {
+    DEBUG ((DEBUG_ERROR, "JumpToEL2: RTIC notify rejected by QHEE, result %ld\n", Result));
+    return EFI_DEVICE_ERROR;
+  }
+
+  // Step 2: open QHEE's syscall page for writing.
+  HypCallSmc (HYP_MEM_PROTECT_SMC, 0, 0, 0, 0, &Result);
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Memory protect result %ld\n", Result));
+
+  // Step 3: check that the page is writable. Write a test pattern, then put
+  // back the original word.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Verifying QHEE syscall page is writable\n"));
+  OpenHypSyscallPage ();
+  FlushHypSyscallPage ();
+
+  EntryWord = MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS);
+  MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS, 0xA5A5A5A5);
+  Writable = (MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS) == 0xA5A5A5A5);
+  MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS, EntryWord);
+
+  if (!Writable) {
+    DEBUG ((DEBUG_ERROR, "JumpToEL2: QHEE syscall page is not writable\n"));
+    return EFI_DEVICE_ERROR;
+  }
+
+  // Step 4: copy the payload into the QHEE slot.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Copying payload (%u words)\n", PayloadWords));
+
+  for (Index = 0; Index < PayloadWords; Index++) {
+    MmioWrite32 (HYP_PAYLOAD_SLOT_ADDRESS + Index * sizeof (UINT32), ((CONST UINT32 *)HypPayloadBegin)[Index]);
+  }
+
+  // Step 5: fill in the payload literals. Save the current handler first, so
+  // it can be restored if the trigger returns.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Patching payload literals and handler\n"));
+
+  HandlerBefore = MmioRead64 (HandlerAddress);
+
+  SetPayloadLiteral (HypPayloadStackTop, (UINT64)StackBase + StackSize);
+  SetPayloadLiteral (HypPayloadHandlerSlot, HandlerAddress);
+  SetPayloadLiteral (HypPayloadHandlerBefore, HandlerBefore);
+
+  // PrePi's entry point reads the boot configuration from x0/x1 on every
+  // entry, so the EL2 re-entry must carry the configuration published by EL1.
+  SetPayloadLiteral (HypPayloadConfigAddress, (UINT64)(UINTN)gAndromedaBootConfigBuffer);
+  SetPayloadLiteral (HypPayloadConfigSize, (UINT64)gAndromedaBootConfigBufferSize);
+  SetPayloadLiteral (HypPayloadSetup, (UINT64)(UINTN)HypEl2Setup);
+
+  FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
+
+  // Step 6: point the syscall handler at the payload, and flush it to memory.
+  MmioWrite64 (HandlerAddress, HYP_PAYLOAD_SLOT_ADDRESS);
+
+  FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
+
+  // Stage0 turns off the EL2 MMU, so EL2 reads DRAM directly. Push our image
+  // and stack out of the caches first.
+  FlushRangeAndIcache (FixedPcdGet64 (PcdFdBaseAddress), FixedPcdGet32 (PcdFdSize));
+
+  FlushRangeAndIcache (StackBase, StackSize);
+
+  // Step 7: dispatch the payload at EL2 through the trigger syscall.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Triggering EL2 payload\n"));
+
+  HypCallSmc (HYP_TRIGGER_SMC, HYP_TRIGGER_PARAM, 1, 0, 0, &Result);
+
+  // Only reached when QHEE returned without running the payload.
+  MmioWrite64 (HandlerAddress, HandlerBefore);
+
+  FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
+
+  DEBUG ((DEBUG_ERROR, "JumpToEL2: Trigger returned without running payload, result %ld\n", Result));
+  return EFI_DEVICE_ERROR;
+}
