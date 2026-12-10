@@ -9,8 +9,10 @@
 #include <PiPei.h>
 
 #include <Library/CacheMaintenanceLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Library/DebugAgentLib.h>
 #include <Library/PrePiLib.h>
+#include <Library/PrePiPlatformHooksLib.h>
 #include <Library/PrintLib.h>
 #include <Library/PrePiHobListPointerLib.h>
 #include <Library/TimerLib.h>
@@ -164,12 +166,30 @@ PrePiMain (
 
   if ((BootConfigAddress != 0) &&
       (BootConfigSize > 0) &&
-      (BootConfigSize <= ANDROMEDA_BOOT_CONFIG_MAX_SIZE)) {
-    BuildGuidDataHob (
-      &gAndromedaBootConfigHobGuid,
-      (VOID *)(UINTN)BootConfigAddress,
-      (UINTN)BootConfigSize
-      );
+      (BootConfigSize <= ANDROMEDA_BOOT_CONFIG_MAX_SIZE) &&
+      (sizeof (EFI_HOB_GUID_TYPE) + sizeof (ANDROMEDA_BOOT_CONFIG_HOB_HEADER) +
+       (UINTN)BootConfigSize <= MAX_UINT16 - 7)) {
+    ANDROMEDA_BOOT_CONFIG_HOB_HEADER  *Header;
+
+    // HOB lengths are rounded up to an 8-byte multiple, so record the exact
+    // configuration size ahead of the data for later consumers.
+    Header = BuildGuidHob (
+               &gAndromedaBootConfigHobGuid,
+               sizeof (*Header) + (UINTN)BootConfigSize
+               );
+    if (Header != NULL) {
+      Header->Size = BootConfigSize;
+      CopyMem (
+        Header + 1,
+        (VOID *)(UINTN)BootConfigAddress,
+        (UINTN)BootConfigSize
+        );
+    } else {
+      DEBUG ((
+        DEBUG_WARN,
+        "Unable to build the boot configuration HOB; using default platform policy\n"
+        ));
+    }
   } else {
     DEBUG ((
       DEBUG_WARN,
@@ -182,6 +202,8 @@ PrePiMain (
   ASSERT_EFI_ERROR (Status);
 
   BuildStackHob (StacksBase, StacksSize);
+
+  //PrePiExecutePriorToCpuHob ();
 
   // TODO: Call CpuPei as a library
   BuildCpuHob (ArmGetPhysicalAddressBits (), PcdGet8 (PcdPrePiCpuIoSize));
@@ -232,6 +254,9 @@ PrePiMain (
   // SEC phase needs to run library constructors by hand.
   ProcessLibraryConstructorList ();
 
+  PrePiShowBootMenu ();
+  PrePiExecutePriorToDxeCoreHandoff ();
+
   // Assume the FV that contains the SEC (our code) also contains a compressed FV.
   Status = DecompressFirstFv ();
   ASSERT_EFI_ERROR (Status);
@@ -248,8 +273,8 @@ CEntryPoint ()
   EFI_STATUS Status;
   ARM_MEMORY_REGION_DESCRIPTOR_EX UefiFd;
 
-  // Initialize the platform specific controllers
-  ArmPlatformInitialize (0);
+  ArmPlatformInitializeConsole ();
+  //PrePiExecuteEarlyDisplayDiagnostics ();
 
   if (PerformanceMeasurementEnabled ()) {
     // Initialize the Timer Library to setup the Timer HW controller

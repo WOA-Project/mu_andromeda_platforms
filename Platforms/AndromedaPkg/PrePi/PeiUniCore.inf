@@ -37,6 +37,8 @@
   DebugLib
   DebugAgentLib
   ArmLib
+  ArmSmcLib
+  IoLib
   TimerLib
   SerialPortLib
   ExtractGuidedSectionLib
@@ -50,6 +52,7 @@
   MemoryInitPeiLib
   AndromedaBootConfigLib
   PlatformPrePiLib
+  PrePiPlatformHooksLib
   PlatformHwioLib
 
 [Ppis]
