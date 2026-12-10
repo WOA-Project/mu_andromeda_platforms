@@ -26,7 +26,7 @@
   FLASH_DEFINITION               = SurfaceDuo1Pkg/SurfaceDuo1.fdf
   USE_PHYSICAL_TIMER             = 1
   USE_SCREEN_FOR_SERIAL_OUTPUT   = 0
-  USE_MEMORY_FOR_SERIAL_OUTPUT   = 0
+  USE_MEMORY_FOR_SERIAL_OUTPUT   = 1
 
   DEFAULT_KEYS                   = TRUE
   PK_DEFAULT_FILE                = AndromedaPkg/Include/Resources/SecureBoot/keystore/OEMA0-PK.der
@@ -80,7 +80,7 @@
 
 [LibraryClasses.common.SEC]
   EL2HandoffLib|QcomPkg/Library/EL2HandoffLib/EL2HandoffLib.inf
-  EL3HandoffLib|QcomPkg/Library/EL3HandoffLib/EL3HandoffLib.inf
+  EL3HandoffLib|AndromedaPkg/Library/EL3HandoffNullLib/EL3HandoffNullLib.inf
 
 [Components.common]
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {

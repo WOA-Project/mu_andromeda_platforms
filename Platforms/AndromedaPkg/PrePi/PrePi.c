@@ -259,9 +259,6 @@ PrePiMain (
   PrePiShowBootMenu ();
   PrePiExecutePriorToDxeCoreHandoff ();
 
-  //DEBUG ((DEBUG_ERROR, "El3Run\n"));
-  //DEBUG ((DEBUG_ERROR, "El3Run: %d\n", El3Run()));
-
   // Assume the FV that contains the SEC (our code) also contains a compressed FV.
   Status = DecompressFirstFv ();
   ASSERT_EFI_ERROR (Status);

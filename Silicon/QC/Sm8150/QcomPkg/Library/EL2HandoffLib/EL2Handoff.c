@@ -340,63 +340,6 @@ BuildRticMpBlob (
   FlushRangeAndIcache (RTIC_DTB_ADDRESS, RTIC_BLOCK_SIZE);
 }
 
-STATIC
-EFI_STATUS
-PrepareQheeSyscallPage (
-  VOID
-  )
-{
-  INT64   Result;
-  UINT32  EntryWord;
-  UINTN   Index;
-  BOOLEAN Writable;
-
-  BuildRticMpBlob ();
-
-  // The page being writable is the real condition, not the notify result:
-  // on a repeat the notify may reject the already-served RTIC state while the
-  // protection from the first run is still in force. The body normally
-  // cleared the gate, so this usually succeeds anyway.
-  HypCallSmc (
-    RTIC_NOTIFY_DTB_ADDRESS, 
-    RTIC_NOTIFY_DTB_ADDRESS_PARAM_ID, 
-    HYP_SYSCALL_PAGE_ADDRESS,
-    RTIC_DTB_ADDRESS, 
-    RTIC_NOTIFY_ARG, 
-    &Result);
-
-  DEBUG ((DEBUG_INFO, "EL2Sandbox: RTIC notify result %ld\n", Result));
-
-  HypCallSmc (
-    RTIC_PROTECT_HLOS_MEM, 
-    0, 
-    0, 
-    0, 
-    0, 
-    &Result);
-
-  DEBUG ((DEBUG_INFO, "EL2Sandbox: memory protect result %ld\n", Result));
-
-  // The paired STP makes QHEE's fault handler open the syscall page.
-  OpenHypSyscallPage ();
-  FlushHypSyscallPage ();
-
-  // Probe the page once. This also pushes a still-protected page through the
-  // fault handler before anything is copied.
-  for (Index = 0; Index < 8; Index++) {
-    EntryWord = MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS + Index * sizeof (UINT32));
-    MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS + Index * sizeof (UINT32), 0xA5A5A5A5);
-    Writable = (MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS + Index * sizeof (UINT32)) == 0xA5A5A5A5);
-    MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS + Index * sizeof (UINT32), EntryWord);
-    if (!Writable) {
-      DEBUG ((DEBUG_ERROR, "EL2Sandbox: QHEE syscall page is not writable\n"));
-      return EFI_DEVICE_ERROR;
-    }
-  }
-
-  return EFI_SUCCESS;
-}
-
 /**
   Implements JumpToEL2(). See EL2HandoffLib.h for the contract.
 **/
@@ -406,14 +349,15 @@ JumpToEL2 (
   VOID
   )
 {
-  EFI_STATUS  Status;
-  INT64       Result;
-  UINT64      HandlerBefore;
-  UINT64      HandlerEndBefore;
-  UINT32      StackBase = FixedPcdGet32 (PcdPrePiStackBase);
-  UINT32      StackSize = FixedPcdGet32 (PcdPrePiStackSize);
-  UINTN       PayloadWords;
-  UINTN       Index;
+  INT64    Result;
+  UINT64   HandlerAddress = HYP_SYSCALL_ENTRY_ADDRESS + HYP_SYSCALL_HANDLER_OFFSET;
+  UINT64   HandlerBefore;
+  UINT32   EntryWord;
+  UINT32   StackBase = FixedPcdGet32 (PcdPrePiStackBase);
+  UINT32   StackSize = FixedPcdGet32 (PcdPrePiStackSize);
+  UINTN    PayloadWords;
+  UINTN    Index;
+  BOOLEAN  Writable;
 
   // The handoff is only defined from EL1.
   if (ArmReadCurrentEL () != AARCH64_EL1) {
@@ -429,29 +373,66 @@ JumpToEL2 (
     return EFI_BAD_BUFFER_SIZE;
   }
 
-  // Step 1: open QHEE's syscall page.
-  DEBUG ((DEBUG_INFO, "JumpToEL2: Preparing QHEE syscall page\n"));
-  Status = PrepareQheeSyscallPage ();
-  if (EFI_ERROR (Status)) {
-    return Status;
+  // Step 1: prepare the MP blob, then ask QHEE to read it (one-shot per boot).
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Building RTIC MP blob\n"));
+  BuildRticMpBlob ();
+
+  HypCallSmc (
+    RTIC_NOTIFY_DTB_ADDRESS, 
+    RTIC_NOTIFY_DTB_ADDRESS_PARAM_ID, 
+    HYP_SYSCALL_PAGE_ADDRESS,
+    RTIC_DTB_ADDRESS, 
+    RTIC_NOTIFY_ARG, 
+    &Result
+  );
+
+  if (Result != 0) {
+    DEBUG ((DEBUG_ERROR, "JumpToEL2: RTIC notify rejected by QHEE, result %ld\n", Result));
+    return EFI_DEVICE_ERROR;
   }
 
-  // Step 2: copy the payload into the QHEE slot.
+  // Step 2: open QHEE's syscall page for writing.
+  HypCallSmc (
+    RTIC_PROTECT_HLOS_MEM, 
+    0, 
+    0, 
+    0, 
+    0, 
+    &Result);
+
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Memory protect result %ld\n", Result));
+
+  // Step 3: check that the page is writable. Write a test pattern, then put
+  // back the original word.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Verifying QHEE syscall page is writable\n"));
+  OpenHypSyscallPage ();
+  FlushHypSyscallPage ();
+
+  EntryWord = MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS);
+  MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS, 0xA5A5A5A5);
+  Writable = (MmioRead32 (HYP_SYSCALL_ENTRY_ADDRESS) == 0xA5A5A5A5);
+  MmioWrite32 (HYP_SYSCALL_ENTRY_ADDRESS, EntryWord);
+
+  if (!Writable) {
+    DEBUG ((DEBUG_ERROR, "JumpToEL2: QHEE syscall page is not writable\n"));
+    return EFI_DEVICE_ERROR;
+  }
+
+  // Step 4: copy the payload into the QHEE slot.
   DEBUG ((DEBUG_INFO, "JumpToEL2: Copying payload (%u words)\n", PayloadWords));
 
   for (Index = 0; Index < PayloadWords; Index++) {
     MmioWrite32 (HYP_PAYLOAD_SLOT_ADDRESS + Index * sizeof (UINT32), ((CONST UINT32 *)HypPayloadBegin)[Index]);
   }
 
-  // Step 3: fill in the payload literals. Save the current syscall range
-  // first, so it can be restored if the trigger returns.
-  DEBUG ((DEBUG_INFO, "JumpToEL2: Patching payload\n"));
+  // Step 5: fill in the payload literals. Save the current handler first, so
+  // it can be restored if the trigger returns.
+  DEBUG ((DEBUG_INFO, "JumpToEL2: Patching payload literals and handler\n"));
 
-  HandlerBefore    = MmioRead64 (HYP_SYSCALL_START_ADDRESS);
-  HandlerEndBefore = MmioRead64 (HYP_SYSCALL_END_ADDRESS);
+  HandlerBefore = MmioRead64 (HandlerAddress);
 
   SetPayloadLiteral (HypPayloadStackTop, (UINT64)StackBase + StackSize);
-  SetPayloadLiteral (HypPayloadHandlerSlot, HYP_SYSCALL_START_ADDRESS);
+  SetPayloadLiteral (HypPayloadHandlerSlot, HandlerAddress);
   SetPayloadLiteral (HypPayloadHandlerBefore, HandlerBefore);
 
   // PrePi's entry point reads the boot configuration from x0/x1 on every
@@ -462,8 +443,8 @@ JumpToEL2 (
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
 
-  // Step 4: point the syscall handler at the payload, and flush it to memory.
-  MmioWrite64 (HYP_SYSCALL_START_ADDRESS, HYP_PAYLOAD_SLOT_ADDRESS);
+  // Step 6: point the syscall handler at the payload, and flush it to memory.
+  MmioWrite64 (HandlerAddress, HYP_PAYLOAD_SLOT_ADDRESS);
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
 
@@ -473,7 +454,7 @@ JumpToEL2 (
 
   FlushRangeAndIcache (StackBase, StackSize);
 
-  // Step 5: dispatch the payload at EL2 through the trigger syscall.
+  // Step 7: dispatch the payload at EL2 through the trigger syscall.
   DEBUG ((DEBUG_INFO, "JumpToEL2: Triggering EL2 payload\n"));
 
   HypCallSmc (
@@ -485,8 +466,7 @@ JumpToEL2 (
     &Result);
 
   // Only reached when QHEE returned without running the payload.
-  MmioWrite64 (HYP_SYSCALL_START_ADDRESS, HandlerBefore);
-  MmioWrite64 (HYP_SYSCALL_END_ADDRESS, HandlerEndBefore);
+  MmioWrite64 (HandlerAddress, HandlerBefore);
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
 
