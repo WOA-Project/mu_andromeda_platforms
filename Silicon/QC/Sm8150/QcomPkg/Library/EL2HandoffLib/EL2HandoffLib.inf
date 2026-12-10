@@ -1,0 +1,43 @@
+#/** @file
+#
+#  EL1 -> EL2 handoff on QHEE, used by PrePi on SM8150.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = EL2HandoffLib
+  FILE_GUID                      = 5b2c9e4a-7d31-4f0e-8a6b-2c94d1e7f3a8
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = EL2HandoffLib|SEC
+
+[Sources]
+  EL2Handoff.c
+  EL2Sandbox.S
+  EL2HandoffConfig.h
+  EL2Sandbox.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  ArmLib
+  ArmSmcLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  PcdLib
+
+[FixedPcd]
+  gArmTokenSpaceGuid.PcdFdBaseAddress
+  gArmTokenSpaceGuid.PcdFdSize
+  gEmbeddedTokenSpaceGuid.PcdPrePiStackBase
+  gEmbeddedTokenSpaceGuid.PcdPrePiStackSize

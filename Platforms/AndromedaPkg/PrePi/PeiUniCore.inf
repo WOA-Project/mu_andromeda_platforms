@@ -51,6 +51,8 @@
   PlatformPeiLib
   MemoryInitPeiLib
   AndromedaBootConfigLib
+  EL2HandoffLib
+  EL3HandoffLib
   PlatformPrePiLib
   PrePiPlatformHooksLib
   PlatformHwioLib

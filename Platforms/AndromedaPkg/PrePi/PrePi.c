@@ -31,6 +31,8 @@
 #include <Guid/AndromedaBootConfig.h>
 #include <Library/AndromedaArmPlatformLib.h>
 #include <Library/AndromedaBootConfigLib.h>
+#include <Library/EL2HandoffLib.h>
+#include <Library/EL3HandoffLib.h>
 
 #define IS_XIP()  (((UINT64)FixedPcdGet64 (PcdFdBaseAddress) > mSystemMemoryEnd) ||\
                   ((FixedPcdGet64 (PcdFdBaseAddress) + FixedPcdGet32 (PcdFdSize)) <= FixedPcdGet64 (PcdSystemMemoryBase)))
@@ -257,6 +259,9 @@ PrePiMain (
   PrePiShowBootMenu ();
   PrePiExecutePriorToDxeCoreHandoff ();
 
+  //DEBUG ((DEBUG_ERROR, "El3Run\n"));
+  //DEBUG ((DEBUG_ERROR, "El3Run: %d\n", El3Run()));
+
   // Assume the FV that contains the SEC (our code) also contains a compressed FV.
   Status = DecompressFirstFv ();
   ASSERT_EFI_ERROR (Status);
@@ -307,6 +312,18 @@ CEntryPoint ()
     (VOID *)UefiFd.Address,
     UefiFd.Length
     );
+
+  // On success JumpToEL2 does not return: PrePi restarts at EL2 through _ModuleEntryPoint.
+  // On failure it returns and PrePi continues at EL1.
+  if (ArmReadCurrentEL () != AARCH64_EL2) {
+    // Exercise the returnable EL2 sandbox first. It also proves the RTIC gate
+    // reset works, since JumpToEL2 runs the same one-shot notify afterwards.
+    //Status = RunEl2SandboxSelfTest ();
+    //DEBUG ((DEBUG_INFO, "EL2 sandbox self-test: %r\n", Status));
+
+    Status = JumpToEL2 ();
+    DEBUG ((DEBUG_ERROR, "JumpToEL2 failed: %r\n", Status));
+  }
 
   // Goto primary Main.
   PrePiMain (StartTimeStamp);

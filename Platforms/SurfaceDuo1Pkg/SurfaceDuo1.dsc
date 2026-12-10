@@ -78,6 +78,10 @@
 !include AndromedaPkg/Andromeda.dsc.inc
 !include AndromedaPkg/Frontpage.dsc.inc
 
+[LibraryClasses.common.SEC]
+  EL2HandoffLib|QcomPkg/Library/EL2HandoffLib/EL2HandoffLib.inf
+  EL3HandoffLib|QcomPkg/Library/EL3HandoffLib/EL3HandoffLib.inf
+
 [Components.common]
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
     <LibraryClasses>

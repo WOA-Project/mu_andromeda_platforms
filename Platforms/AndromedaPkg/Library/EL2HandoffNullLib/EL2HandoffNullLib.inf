@@ -1,0 +1,22 @@
+#/** @file
+#
+#  Null EL1 -> EL2 handoff, used on SoCs without a QHEE handoff (SM8350).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+#**/
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = EL2HandoffNullLib
+  FILE_GUID                      = 8e1f3c7a-2b94-4d6e-9a05-7c3d8b2f1e60
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = EL2HandoffLib|SEC
+
+[Sources]
+  EL2HandoffNullLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
