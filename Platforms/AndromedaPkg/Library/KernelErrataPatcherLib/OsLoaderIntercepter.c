@@ -1,217 +1,242 @@
 /** @file
-
-  Patches NTOSKRNL to not cause a SError when reading/writing ACTLR_EL1
-  Patches NTOSKRNL to not cause a SError when reading/writing AMCNTENSET0_EL0
-  Patches NTOSKRNL to not cause a bugcheck when attempting to use
-  PSCI_MEMPROTECT Due to an issue in QHEE
-
-  Based on https://github.com/SamuelTulach/rainbow
+  Patch the Windows OS loader's transfer-to-kernel path.
 
   Copyright (c) 2021 Samuel Tulach
   Copyright (c) 2022-2023 DuoWoA authors
-
   SPDX-License-Identifier: MIT
-
 **/
 #include "KernelErrataPatcherLib.h"
 #include "ShellCode.h"
 
-#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 0
-#if PLATFORM_HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA == 0
-#if PLATFORM_HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA == 0
-#if PLATFORM_HAS_PSCI_MEMPROTECT_FAILING_ERRATA == 0
+#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 0 && \
+    PLATFORM_HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA == 0 && \
+    PLATFORM_HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA == 0 && \
+    PLATFORM_HAS_PSCI_MEMPROTECT_FAILING_ERRATA == 0
 #error "No errata to patch"
 #endif
-#endif
-#endif
-#endif
 
-// Please see ./ShellCode/Reference/ShellCode.c for what this does
-UINT8 OslArm64TransferToKernelShellCode[] = {
+#define ARM64_MOV_W20_ZERO      0x52800014 // mov w20, #0
+#define ARM64_MOV_W21_ZERO      0x52800015 // mov w21, #0
+#define ARM64_MOV_X2_ZERO       0xD2800002 // mov x2, #0
+#define ARM64_MOV_X8_ZERO       0xD2800008 // mov x8, #0
+#define ARM64_MRS_X8_ACTLR_EL1  0xD5381028 // mrs x8, actlr_el1
+
+STATIC CONST UINT8 mTransferShellCode[] = {
 #if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 1
-    // ACTLR_EL1
     ACTLR_EL1_UNIMPLEMENTED_PATCH,
 #endif
-
 #if PLATFORM_HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA == 1
-    // AMCNTENSET0_EL0
     AMCNTENSET0_EL0_UNIMPLEMENTED_PATCH,
 #endif
-
 #if PLATFORM_HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA == 1
-    // IRM
     GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_PATCH,
-
-    // IRM_X8
     GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_X8_VARIANT_PATCH,
 #endif
-
 #if PLATFORM_HAS_PSCI_MEMPROTECT_FAILING_ERRATA == 1
-    // PSCI_MEMPROTECT
     PSCI_MEMPROTECT_FAILING_PATCH,
 #endif
 };
 
-#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 1
-VOID KernelErrataPatcherApplyReadACTLREL1Patches(
-    EFI_PHYSICAL_ADDRESS Base, UINTN Size)
+typedef struct {
+  UINT32 Offset;
+  UINT32 NextInstruction;
+} TRANSFER_CANDIDATE;
+
+STATIC CONST TRANSFER_CANDIDATE mCandidates[] =
 {
-  // Fix up #0 (28 10 38 D5 -> 08 00 80 D2) (ACTRL_EL1 Register Read)
-  UINT8                FixedInstruction0[] = {0x08, 0x00, 0x80, 0xD2};
-  EFI_PHYSICAL_ADDRESS IllegalInstruction0 =
-      FindPattern(Base, Size, "28 10 38 D5");
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_NDA0,      ARM64_MOV_W20_ZERO },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_NDA0,      ARM64_MOV_W21_ZERO },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_RUBIDIUM,  ARM64_MOV_W21_ZERO },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_KRYPTON,   ARM64_MOV_W21_ZERO },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_BROMINE,   ARM64_MOV_W20_ZERO },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_SELENIUM,  ARM64_MOV_X2_ZERO  },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_GERMANIUM, ARM64_MOV_X2_ZERO  },
+    { NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET,           ARM64_MOV_X2_ZERO  },
+};
 
-  if (IllegalInstruction0 != 0) {
-    FirmwarePrint("mrs x8, actlr_el1         -> 0x%p\n", IllegalInstruction0);
+/**
+  Find a transfer call in the validated executable section and redirect it
+  through the shellcode placed before the original transfer routine.
 
-    CopyMemory(
-        IllegalInstruction0, (EFI_PHYSICAL_ADDRESS)FixedInstruction0,
-        sizeof(FixedInstruction0));
-  }
-}
-#endif
+  A call already redirected to the same shellcode is left unchanged.
 
-VOID InjectCodeIntoOsLoaderArm64TransferToKernel(
-    EFI_PHYSICAL_ADDRESS NewOslArm64TransferToKernelAddr,
-    EFI_PHYSICAL_ADDRESS current)
+  @param[in] Image  Validated winload image and executable-section bounds.
+
+  @retval EFI_SUCCESS    The call was patched or was already patched.
+  @retval EFI_NOT_FOUND  No supported transfer call was found.
+  @return                An error from writing or reprotecting the patch.
+**/
+STATIC EFI_STATUS
+PatchTransfer(CONST WINLOAD_IMAGE *Image)
 {
-  FirmwarePrint(
-      "Patching bl OsLoaderArm64TransferToKernel -> (phys) 0x%p\n", current);
+  EFI_PHYSICAL_ADDRESS CodeEnd = Image->CodeBase + Image->CodeSize;
 
-  *(UINT32 *)current = ARM64_BRANCH_LOCATION_INSTRUCTION(
-      current, NewOslArm64TransferToKernelAddr);
+  for (UINTN Index = 0; Index < ARRAY_SIZE(mCandidates); Index++) {
+    UINTN                Offset = 0xC00 + mCandidates[Index].Offset;
+    EFI_PHYSICAL_ADDRESS Target;
+    EFI_PHYSICAL_ADDRESS Payload;
+    EFI_PHYSICAL_ADDRESS End;
 
-  FirmwarePrint(
-      "Patching OsLoaderArm64TransferToKernel -> (phys) 0x%p\n",
-      OslArm64TransferToKernelAddr);
+    if (Offset >= Image->Size) {
+      continue;
+    }
 
-  // Copy shell code right before the
-  // OsLoaderArm64TransferToKernelFunction
-  CopyMemory(
-      NewOslArm64TransferToKernelAddr,
-      (EFI_PHYSICAL_ADDRESS)OslArm64TransferToKernelShellCode,
-      sizeof(OslArm64TransferToKernelShellCode));
-}
+    Target = Image->Base + Offset;
 
-BOOLEAN FindAndInjectIntoOsLoaderArm64TransferToKernel(
-    EFI_PHYSICAL_ADDRESS winloadBase, UINT32 BaseOffset,
-    UINT32 InstructionPatternMatch)
-{
-  EFI_PHYSICAL_ADDRESS OslArm64TransferToKernelAddr =
-      winloadBase + 0xC00 + BaseOffset;
-  EFI_PHYSICAL_ADDRESS NewOslArm64TransferToKernelAddr =
-      OslArm64TransferToKernelAddr - sizeof(OslArm64TransferToKernelShellCode);
+    if (Target < Image->CodeBase || Target >= CodeEnd ||
+        (Target & 3) != 0 || (sizeof(mTransferShellCode) & 3) != 0 ||
+        Target - Image->Base < Image->HeaderSize + sizeof(mTransferShellCode)) {
+      continue;
+    }
 
-  for (EFI_PHYSICAL_ADDRESS current = OslArm64TransferToKernelAddr;
-       current < OslArm64TransferToKernelAddr + SCAN_MAX;
-       current += sizeof(UINT32)) {
+    Payload = Target - sizeof(mTransferShellCode);
+    End     = CodeEnd - Target > SCAN_MAX ? Target + SCAN_MAX : CodeEnd;
 
-    if (ARM64_BRANCH_LOCATION_INSTRUCTION(
-            current, OslArm64TransferToKernelAddr) == *(UINT32 *)current &&
-        *(UINT32 *)(current + sizeof(UINT32)) == InstructionPatternMatch) {
-      InjectCodeIntoOsLoaderArm64TransferToKernel(
-          NewOslArm64TransferToKernelAddr, current);
-      return TRUE;
+    for (EFI_PHYSICAL_ADDRESS Current = Target;
+         Current <= End && End - Current >= 2 * sizeof(UINT32);
+         Current += sizeof(UINT32)) {
+      UINT32 Instruction;
+      UINT32 Next;
+      UINT32 OriginalBranch =
+          ARM64_BRANCH_LOCATION_INSTRUCTION(Current, Target);
+      UINT32 NewBranch      = ARM64_BRANCH_LOCATION_INSTRUCTION(Current, Payload);
+
+      CopyMem(&Instruction, (VOID *)(UINTN)Current, sizeof(Instruction));
+      CopyMem(&Next, (VOID *)(UINTN)(Current + sizeof(UINT32)), sizeof(Next));
+
+      if (Next != mCandidates[Index].NextInstruction) {
+        continue;
+      }
+
+      if (Instruction == NewBranch &&
+          CompareMem((VOID *)(UINTN)Payload, mTransferShellCode,
+                     sizeof(mTransferShellCode)) == 0) {
+        return EFI_SUCCESS;
+      }
+
+      if (Instruction == OriginalBranch) {
+        EFI_STATUS Status = PatchWinloadMemory(Payload, mTransferShellCode,
+                                               sizeof(mTransferShellCode));
+
+        if (EFI_ERROR(Status)) {
+          return Status;
+        }
+
+        return PatchWinloadMemory(Current, &NewBranch, sizeof(NewBranch));
+      }
     }
   }
 
-  return FALSE;
+  return EFI_NOT_FOUND;
 }
 
-VOID OslInterceptMain(IN EFI_PHYSICAL_ADDRESS fwpKernelSetupPhase1)
+#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 1
+/**
+  Replace the first ACTLR_EL1 read found after the caller in winload's
+  executable section. A previously patched instruction is not patched again
+  when ExitBootServices is retried.
+
+  @param[in] Image   Validated winload image and executable-section bounds.
+  @param[in] Caller  ExitBootServices return address where the scan begins.
+
+  @retval EFI_SUCCESS  The instruction was patched, was already patched, or
+                       no matching instruction was found.
+  @return              An error from writing or reprotecting the instruction.
+**/
+STATIC EFI_STATUS
+PatchWinloadActlr(CONST WINLOAD_IMAGE *Image, EFI_PHYSICAL_ADDRESS Caller)
 {
-  FirmwarePrint(
-      "OslFwpKernelSetupPhase1   -> (phys) 0x%p\n", fwpKernelSetupPhase1);
+  STATIC CONST UINT32 Replacement = ARM64_MOV_X8_ZERO;
+  STATIC EFI_PHYSICAL_ADDRESS PatchedBase;
+  STATIC EFI_PHYSICAL_ADDRESS PatchedCaller;
+  STATIC EFI_PHYSICAL_ADDRESS PatchedInstruction;
 
-  UINTN                tempSize = SCAN_MAX;
-  EFI_PHYSICAL_ADDRESS winloadBase =
-      LocateWinloadBase(fwpKernelSetupPhase1, &tempSize);
+  UINTN Remaining = Image->CodeSize - (UINTN)(Caller - Image->CodeBase);
+  UINTN ScanSize  = Remaining < SCAN_MAX ? Remaining : SCAN_MAX;
 
-  EFI_STATUS Status = UnprotectWinload(winloadBase + EFI_PAGE_SIZE, tempSize);
-  if (EFI_ERROR(Status)) {
-    FirmwarePrint(
-        "Could not unprotect winload -> (phys) 0x%p (size) 0x%p %r\n",
-        winloadBase, tempSize, Status);
+  // ExitBootServices may be retried after the first instruction was patched.
+  if (PatchedBase == Image->Base && PatchedCaller == Caller &&
+      PatchedInstruction >= Caller &&
+      PatchedInstruction - Caller <= ScanSize &&
+      ScanSize - (PatchedInstruction - Caller) >= sizeof(UINT32)) {
+    UINT32 Instruction;
 
-    goto exit;
+    CopyMem(&Instruction, (VOID *)(UINTN)PatchedInstruction, sizeof(Instruction));
+    if (Instruction == Replacement) {
+      return EFI_SUCCESS;
+    }
   }
 
-  // Fix up winload.efi
-  // This fixes Boot Debugger
-  FirmwarePrint(
-      "Patching OsLoader         -> (phys) 0x%p (size) 0x%p\n",
-      fwpKernelSetupPhase1, SCAN_MAX);
+  for (UINTN Offset = 0; Offset + sizeof(UINT32) <= ScanSize;
+       Offset += sizeof(UINT32)) {
+    UINT32 Instruction;
 
-#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 1
-  KernelErrataPatcherApplyReadACTLREL1Patches(fwpKernelSetupPhase1, SCAN_MAX);
+    CopyMem(&Instruction, (VOID *)(UINTN)(Caller + Offset), sizeof(Instruction));
+    if (Instruction != ARM64_MRS_X8_ACTLR_EL1) {
+      continue;
+    }
+
+    EFI_STATUS Status =
+        PatchWinloadMemory(Caller + Offset, &Replacement, sizeof(Replacement));
+
+    // A protection-restore failure can be reported after the write succeeded.
+    CopyMem(&Instruction, (VOID *)(UINTN)(Caller + Offset), sizeof(Instruction));
+    if (Instruction == Replacement) {
+      PatchedBase        = Image->Base;
+      PatchedCaller      = Caller;
+      PatchedInstruction = Caller + Offset;
+    }
+
+    return Status;
+  }
+
+  return EFI_SUCCESS;
+}
 #endif
 
-  BOOLEAN InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-      winloadBase,
-      NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_NDA0,
-      0x52800014);
+/**
+  Identify the ExitBootServices caller and apply the applicable winload and
+  transfer-to-kernel patches.
 
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_NDA0,
-        0x52800015);
-  }
+  The winload ACTLR patch and the transfer patch are attempted independently.
+  If both fail, the ACTLR patch error takes precedence.
 
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_RUBIDIUM,
-        0x52800015);
-  }
+  @param[in] Caller  Return address of the ExitBootServices call.
 
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_KRYPTON,
-        0x52800015);
-  }
+  @retval EFI_SUCCESS  The transfer patch is present and the ACTLR scan, if
+                       enabled, completed without an error.
+  @return              An image-discovery or patching error.
+**/
+EFI_STATUS
+OslInterceptMain(IN EFI_PHYSICAL_ADDRESS Caller)
+{
+  WINLOAD_IMAGE Image;
+  EFI_STATUS ActlrStatus = EFI_SUCCESS;
+  EFI_STATUS Status      = LocateWinloadImage(Caller, &Image);
 
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_BROMINE,
-        0x52800014);
-  }
+  DEBUG((DEBUG_ERROR, "KernelErrataPatcher: OslInterceptMain hook called\n"));
 
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_SELENIUM,
-        0xD2800002);
-  }
-
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase,
-        NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET_GERMANIUM,
-        0xD2800002);
-  }
-
-  if (!InjectedShellCode) {
-    InjectedShellCode = FindAndInjectIntoOsLoaderArm64TransferToKernel(
-        winloadBase, NT_OS_LOADER_ARM64_TRANSFER_TO_KERNEL_FUNCTION_OFFSET, 0xD2800002);
-  }
-
-  FirmwarePrint(
-      "Protecting winload        -> (phys) 0x%p (size) 0x%p\n", winloadBase,
-      tempSize);
-
-  Status = ReProtectWinload(winloadBase + EFI_PAGE_SIZE, tempSize);
   if (EFI_ERROR(Status)) {
-    FirmwarePrint(
-        "Could not reprotect winload -> (phys) 0x%p (size) 0x%p %r\n",
-        winloadBase, tempSize, Status);
-
-    goto exit;
+    DEBUG(((Status == EFI_NOT_FOUND ? DEBUG_INFO : DEBUG_ERROR),
+           "KernelErrataPatcher: caller %p is not a validated winload: %r\n",
+           (VOID *)(UINTN)Caller, Status));
+    return Status;
   }
 
-exit:
-  FirmwarePrint(
-      "OslFwpKernelSetupPhase1   <- (phys) 0x%p\n", fwpKernelSetupPhase1);
+  DEBUG((DEBUG_ERROR, "KernelErrataPatcher: OslInterceptMain hook validated winload\n"));
+
+#if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 1
+  ActlrStatus = PatchWinloadActlr(&Image, Caller);
+  if (EFI_ERROR(ActlrStatus)) {
+    DEBUG((DEBUG_ERROR, "KernelErrataPatcher: ACTLR patch failed: %r\n",
+           ActlrStatus));
+  }
+#endif
+
+  Status = PatchTransfer(&Image);
+  if (EFI_ERROR(Status)) {
+    DEBUG((DEBUG_ERROR, "KernelErrataPatcher: transfer patch failed: %r\n", Status));
+  }
+
+  return EFI_ERROR(ActlrStatus) ? ActlrStatus : Status;
 }

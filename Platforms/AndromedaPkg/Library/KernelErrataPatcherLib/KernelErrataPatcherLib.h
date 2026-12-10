@@ -21,6 +21,7 @@
 #include <Library/UefiLib.h>
 #include <Uefi.h>
 
+#include <Library/ArmLib.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
@@ -29,7 +30,9 @@
 #include <Library/PcdLib.h>
 #include <Library/PerformanceLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/CacheMaintenanceLib.h>
 
+#include <IndustryStandard/PeImage.h>
 #include <Protocol/MemoryAttribute.h>
 
 #define SILENT 1
@@ -53,18 +56,22 @@
 
 #define ARM64_INSTRUCTION_LENGTH 4
 #define ARM64_TOTAL_INSTRUCTION_LENGTH(x) (ARM64_INSTRUCTION_LENGTH * x)
+// BL with a signed, instruction-scaled 26-bit PC-relative displacement.
 #define ARM64_BRANCH_LOCATION_INSTRUCTION(CurrentOffset, TargetOffset)         \
   (0x94000000u |                                                               \
-   ((UINT32)((TargetOffset - CurrentOffset) / ARM64_INSTRUCTION_LENGTH) &      \
-    0x7FFFFFFu))
+   ((UINT32)(((TargetOffset) - (CurrentOffset)) / ARM64_INSTRUCTION_LENGTH) &  \
+    0x03FFFFFFu))
 
 #define SCAN_MAX 0x300000
+#define WINLOAD_MAX_IMAGE_SIZE 0x4000000
 
-#define IN_RANGE(x, a, b) (x >= a && x <= b)
-#define GET_BITS(x)                                                            \
-  (IN_RANGE((x & (~0x20)), 'A', 'F') ? ((x & (~0x20)) - 'A' + 0xA)             \
-                                     : (IN_RANGE(x, '0', '9') ? x - '0' : 0))
-#define GET_BYTE(a, b) (GET_BITS(a) << 4 | GET_BITS(b))
+typedef struct {
+  EFI_PHYSICAL_ADDRESS Base;
+  UINTN                Size;
+  UINTN                HeaderSize;
+  EFI_PHYSICAL_ADDRESS CodeBase;
+  UINTN                CodeSize;
+} WINLOAD_IMAGE;
 
 EFI_STATUS
 EFIAPI
@@ -76,29 +83,24 @@ EFI_STATUS
 EFIAPI
 ExitBootServicesWrapper(IN EFI_HANDLE ImageHandle, IN UINTN MapKey);
 
-EFI_PHYSICAL_ADDRESS LocateWinloadBase(EFI_PHYSICAL_ADDRESS base, UINTN *size);
+EFI_STATUS LocateWinloadImage(EFI_PHYSICAL_ADDRESS Caller, WINLOAD_IMAGE *Image);
+BOOLEAN ValidateWinloadImage(EFI_PHYSICAL_ADDRESS Base, UINTN AvailableSize,
+                            EFI_PHYSICAL_ADDRESS Caller, WINLOAD_IMAGE *Image);
 
-VOID CopyMemory(
-    EFI_PHYSICAL_ADDRESS destination, EFI_PHYSICAL_ADDRESS source, UINTN size);
-UINT64 FindPattern(
-    EFI_PHYSICAL_ADDRESS baseAddress, UINT64 size, const CHAR8 *pattern);
-
-EFI_STATUS
-EFIAPI
-UnprotectWinload(EFI_PHYSICAL_ADDRESS WinloadBase, UINTN WinloadLength);
+BOOLEAN PageHasIdentityAccess(EFI_PHYSICAL_ADDRESS Page, BOOLEAN WriteAccess);
 
 EFI_STATUS
 EFIAPI
-ReProtectWinload(EFI_PHYSICAL_ADDRESS WinloadBase, UINTN WinloadLength);
+PatchWinloadMemory(EFI_PHYSICAL_ADDRESS Address, CONST VOID *Data, UINTN Size);
 
 EFI_STATUS
 EFIAPI
-InitMemoryAttributeProtocol();
+InitMemoryAttributeProtocol(VOID);
 
 VOID
-InstallEFIBSIntercepter();
+InstallEFIBSIntercepter(VOID);
 
-VOID
+EFI_STATUS
 OslInterceptMain(IN EFI_PHYSICAL_ADDRESS fwpKernelSetupPhase1);
 
 #endif /* _KERNEL_ERRATA_PATCHER_H_ */
