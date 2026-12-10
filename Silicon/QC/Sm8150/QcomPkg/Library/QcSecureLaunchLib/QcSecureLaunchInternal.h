@@ -28,6 +28,11 @@ QcSlProgramGpuPrr (
   );
 
 VOID
+QcSlPrepareDisplaySmmuForHandoff (
+  VOID
+  );
+
+VOID
 QcSlRegisterDiagnostics (
   VOID
   );

@@ -48,6 +48,7 @@ SecureLaunchReadyToBoot (
   DEBUG ((DEBUG_WARN, "QcSecureLaunchLib: RESERVE_MEM entries have no source, skipping reserve\n"));
 
   QcSlProgramGpuPrr ();
+  QcSlPrepareDisplaySmmuForHandoff ();
 }
 
 #include <Protocol/EFIScm.h>

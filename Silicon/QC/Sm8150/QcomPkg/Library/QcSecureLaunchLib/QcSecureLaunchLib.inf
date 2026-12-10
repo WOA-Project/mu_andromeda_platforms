@@ -15,6 +15,7 @@
   QcSecureLaunchLib.c
   QcSecureLaunchDevice.c
   QcSecureLaunchDiag.c
+  QcSecureLaunchDisplay.c
   QcSecureLaunchGpu.c
   QcSecureLaunchReserve.c
 
