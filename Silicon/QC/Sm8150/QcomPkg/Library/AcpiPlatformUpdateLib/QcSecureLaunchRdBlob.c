@@ -94,6 +94,48 @@ IsRdMemListVmid (
   return FALSE;
 }
 
+// True when the SOCD VMConfig list has a node for VmId. Limit is the byte distance
+// from the blob base to the end of the CSRT table; a malformed list matches nothing.
+STATIC
+BOOLEAN
+IsSocdVmConfigured (
+  IN CONST UINT8  *Blob,
+  IN UINTN        Limit,
+  IN UINT8        VmId
+  )
+{
+  UINT32  NodeCount;
+  UINTN   Offset;
+  UINT32  NodeLength;
+  UINT32  Index;
+
+  if (Limit < QC_SL_SOCD_VMCFG_DATA_OFFSET + sizeof (UINT32)) {
+    return FALSE;
+  }
+
+  NodeCount = *(CONST UINT32 *)(Blob + QC_SL_SOCD_VMCFG_COUNT_OFFSET);
+  Offset    = *(CONST UINT32 *)(Blob + QC_SL_SOCD_VMCFG_DATA_OFFSET);
+
+  for (Index = 0; Index < NodeCount; Index++) {
+    if ((Offset > Limit) || (Limit - Offset < QC_SL_VMCFG_MIN_SIZE)) {
+      return FALSE;
+    }
+
+    NodeLength = *(CONST UINT32 *)(Blob + Offset + QC_SL_VMCFG_LENGTH_OFFSET);
+    if ((NodeLength < QC_SL_VMCFG_MIN_SIZE) || (NodeLength > Limit - Offset)) {
+      return FALSE;
+    }
+
+    if (Blob[Offset + QC_SL_VMCFG_VMID_OFFSET] == VmId) {
+      return TRUE;
+    }
+
+    Offset += NodeLength;
+  }
+
+  return FALSE;
+}
+
 // True when a block of BlockSize bytes starting at Start + Used fits both in the
 // template capacity and before the end of the CSRT table.
 STATIC
@@ -231,6 +273,12 @@ BuildRdBlob (
 
   for (VmId = 0; VmId < QC_SL_RD_VM_COUNT; VmId++) {
     if (VmId == QC_SL_RD_SKIP_VMID) {
+      continue;
+    }
+
+    // The Microsoft hypervisor rejects the whole CSRT if a block names a VM that
+    // SOCData does not declare (e.g. QHEE's reserved VMID 0x1C), so skip those.
+    if (!IsSocdVmConfigured (Blob, Limit, (UINT8)VmId)) {
       continue;
     }
 

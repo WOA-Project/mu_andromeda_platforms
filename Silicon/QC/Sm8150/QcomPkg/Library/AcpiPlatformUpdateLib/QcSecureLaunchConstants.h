@@ -15,6 +15,15 @@
 #define QC_SL_RD_CAPACITY_OFFSET  0x38
 #define QC_SL_RD_COUNT_OFFSET     0x38
 #define QC_SL_RD_DATA_OFFSET      0x3c
+// VMConfig node list in the same blob: count (+0x18), offset from the blob (+0x1c).
+// Each node starts with its u32 length and carries its VMID in the byte at +0x08.
+// The Microsoft hypervisor registers one VM per node and fails CSRT parsing with
+// HV_STATUS 0x10 when an RD block names a VMID that has no node.
+#define QC_SL_SOCD_VMCFG_COUNT_OFFSET  0x18
+#define QC_SL_SOCD_VMCFG_DATA_OFFSET   0x1c
+#define QC_SL_VMCFG_LENGTH_OFFSET      0x00
+#define QC_SL_VMCFG_VMID_OFFSET        0x08
+#define QC_SL_VMCFG_MIN_SIZE           0x0c
 // hyp loops VMIDs 0..0x2e inclusive, which is wider than its 35-entry VM table.
 #define QC_SL_RD_VM_COUNT         0x2F
 #define QC_SL_RD_SKIP_VMID        4
