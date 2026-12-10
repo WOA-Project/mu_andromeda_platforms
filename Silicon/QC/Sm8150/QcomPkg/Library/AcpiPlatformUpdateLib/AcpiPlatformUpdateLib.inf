@@ -12,6 +12,9 @@
 
 [Sources]
  AcpiPlatformUpdateLib.c
+ QcSecureLaunchMemRanges.c
+ QcSecureLaunchRdBlob.c
+ QcSecureLaunchStage2.c
 
 [Packages]
   ArmPlatformPkg/ArmPlatformPkg.dec
@@ -30,11 +33,19 @@
   RFSProtectionLib
   QcomUefiCfgMemoryMapHelperLib
   UfsInfoLib
+  AndromedaMemoryMapLib
+  ArmLib
+  BaseLib
+  CacheMaintenanceLib
+  IoLib
+  MemoryAllocationLib
+  QcScmSipLib
 
 [Protocols]
   gEfiChipInfoProtocolGuid                      ## CONSUMES
   gEfiPlatformInfoProtocolGuid                  ## CONSUMES
   gEfiSMEMProtocolGuid                          ## CONSUMES
+  gEfiAcpiSdtProtocolGuid                       ## CONSUMES
 
 [FixedPcd]
   gArmPlatformTokenSpaceGuid.PcdClusterCount

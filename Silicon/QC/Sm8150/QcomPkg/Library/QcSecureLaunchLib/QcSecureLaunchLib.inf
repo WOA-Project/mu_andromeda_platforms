@@ -1,0 +1,46 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QcSecureLaunchLib
+  FILE_GUID                      = 6E3B2F1A-4C7D-4F8B-9A21-5D0C7E9B3A46
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = QcSecureLaunchLib|DXE_DRIVER DXE_RUNTIME_DRIVER UEFI_APPLICATION
+  CONSTRUCTOR                    = QcSecureLaunchLibConstructor
+
+#
+#  VALID_ARCHITECTURES           = AARCH64
+#
+
+[Sources]
+  QcSecureLaunchLib.c
+  QcSecureLaunchDevice.c
+  QcSecureLaunchDiag.c
+  QcSecureLaunchGpu.c
+  QcSecureLaunchReserve.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  AndromedaMemoryMapLib
+  ArmLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  RFSProtectionLib
+  QcScmSipLib
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiRamPartitionProtocolGuid        ## CONSUMES
+
+[Guids]
+  gEfiAcpi20TableGuid                 ## CONSUMES
+  gEfiEventReadyToBootGuid            ## CONSUMES

@@ -56,6 +56,8 @@
   PrePiUfsReadLib|BootMenuPkg/Library/PrePiUfsReadLib/PrePiUfsReadLib.inf
   AslUpdateLib|AndromedaPkg/Library/DxeAslUpdateLib/DxeAslUpdateLib.inf
   RFSProtectionLib|QcomPkg/Library/RFSProtectionLib/RFSProtectionLib.inf
+  QcScmSipLib|QcomPkg/Library/QcScmSipLib/QcScmSipLib.inf
+  QcSecureLaunchLib|QcomPkg/Library/QcSecureLaunchLib/QcSecureLaunchLib.inf
 
   AcpiPlatformUpdateLib|QcomPkg/Library/AcpiPlatformUpdateLib/AcpiPlatformUpdateLib.inf
   PlatformThemeLib|QcomPkg/Library/PlatformThemeLib/PlatformThemeLib.inf

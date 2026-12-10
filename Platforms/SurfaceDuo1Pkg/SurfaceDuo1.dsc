@@ -82,6 +82,7 @@
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
     <LibraryClasses>
     NULL|AndromedaPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
+    NULL|QcomPkg/Library/QcSecureLaunchLib/QcSecureLaunchLib.inf
   }
   #DisplayDiagnosticPkg/Driver/DisplayResumeDiagnosticDxe/DisplayResumeDiagnosticDxe.inf
   SurfaceDuo1Pkg/AcpiTables/AcpiTables.inf

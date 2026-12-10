@@ -21,6 +21,9 @@
 #include <Protocol/EFIPlatformInfo.h>
 #include <Protocol/EFISmem.h>
 
+#include <Library/ArmLib.h>
+#include "QcSecureLaunchInternal.h"
+
 VOID
 PlatformUpdateAcpiTables(VOID)
 {
@@ -187,4 +190,9 @@ PlatformUpdateAcpiTables(VOID)
   UpdateNameAslCode(SIGNATURE_32('P', 'R', 'P', '0'), &PRP0, 4);
   UpdateNameAslCode(SIGNATURE_32('P', 'R', 'P', '1'), &PRP1, 4);
   UpdateNameAslCode(SIGNATURE_32('S', 'I', 'D', 'S'), &SIDS, EFICHIPINFO_MAX_ID_LENGTH);
+
+  if (ArmReadCurrentEL () == AARCH64_EL2) {
+    DEBUG ((DEBUG_INFO, "QcSecureLaunchLib: running at EL2, patching CSRT\n"));
+    QcSlPatchCsrtRdBlob ();
+  }
 }

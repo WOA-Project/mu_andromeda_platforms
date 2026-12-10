@@ -7,6 +7,7 @@
 **/
 #include <Library/BaseLib.h>
 #include <Library/AndromedaMemoryMapLib.h>
+#include "AndromedaMemoryMapInternal.h"
 
 static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
     /* Name               Address     Length      HobOption        ResourceAttribute    ArmAttributes
@@ -54,7 +55,7 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
     /* DDR Bank 2 Start */
 #if USE_MEMORY_FOR_SERIAL_OUTPUT == 1
     {"RAM Partition",     0x140000000,0x3FE00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
-    {"PStore",            0x17FE00000,0x00200000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
+    {"PStore",            0x17FE00000,0x00200000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
     {"RAM Partition",     0x180000000,0x80000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
 #else
     {"RAM Partition",     0x140000000,0xC0000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
@@ -125,7 +126,85 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
     /* Terminator for MMU */
     {"Terminator", 0, 0, 0, 0, 0, 0, 0}};
 
+static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEL2[MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT];
+
+/* EL2 only: reproduce the regions QHEE reported to the Secure Launch image.
+   PIL_REGION is split into the hyp uncached range and a cacheable reserved tail,
+   and the head of the hyp MDP DB range is reserved. The EL1 table is left untouched. */
+STATIC
+VOID
+BuildEL2MemoryMap (
+  VOID
+  )
+{
+  UINTN Src = 0;
+  UINTN Dst = 0;
+
+  while (TRUE) {
+    // Add missing PT Pool
+    /* Map the carveout that holds the stage-2 tables the RFS walker reads at EL2.
+       It is not part of any DDR bank in the EL1 table. */
+    if (gDeviceMemoryDescriptorEx[Src].Address == DDR_BANK1_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst] = (ARM_MEMORY_REGION_DESCRIPTOR_EX) {"PT Pool", CARVEOUT_BASE, CARVEOUT_LENGTH, NoHob, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN};
+
+      Dst++;
+    }
+
+    // Add missing GPU PRR block
+    /* The GPU PRR block that Secure Launch programs at EL2 sits between GPU_CPR and the
+       GPU registers already in the EL1 table, so it is mapped as its own EL2-only region. */
+    if (gDeviceMemoryDescriptorEx[Src].Address == GPU_CPR_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst] = gDeviceMemoryDescriptorEx[Src];
+
+      Dst++;
+      gDeviceMemoryDescriptorEL2[Dst] = (ARM_MEMORY_REGION_DESCRIPTOR_EX) {"GPU PRR", GPU_PRR_BLK_BASE, GPU_PRR_BLK_LENGTH, AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE};
+
+      Dst++;
+      Src++;
+      continue;
+    }
+
+    gDeviceMemoryDescriptorEL2[Dst] = gDeviceMemoryDescriptorEx[Src];
+
+    // Terminator
+    if (gDeviceMemoryDescriptorEx[Src].Length == 0) {
+      break;
+    }
+
+    // Reserve MDP DB
+    if (gDeviceMemoryDescriptorEx[Src].Address == RAM_PARTITION0_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst].Length = MDP_DB_BASE - RAM_PARTITION0_BASE;
+
+      Dst++;
+      gDeviceMemoryDescriptorEL2[Dst] = (ARM_MEMORY_REGION_DESCRIPTOR_EX) {"MDP DB", MDP_DB_BASE, MDP_DB_HEAD_LENGTH, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN};
+    }
+
+    // Split PIL_REGION into PIL_REGION and PIL_TAIL (Metadata)
+    if (gDeviceMemoryDescriptorEx[Src].Address == PIL_REGION_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst].Length = PIL_REGION_EL2_LENGTH;
+
+      Dst++;
+      gDeviceMemoryDescriptorEL2[Dst] = gDeviceMemoryDescriptorEx[Src];
+      gDeviceMemoryDescriptorEL2[Dst].Address = PIL_TAIL_BASE;
+      gDeviceMemoryDescriptorEL2[Dst].Length = PIL_TAIL_LENGTH;
+      gDeviceMemoryDescriptorEL2[Dst].ArmAttributes = WRITE_BACK_XN;
+      AsciiStrCpyS (gDeviceMemoryDescriptorEL2[Dst].Name, MEMORY_REGION_NAME_MAX_LENGTH, "PIL_TAIL");
+    }
+
+    Dst++;
+    Src++;
+  }
+}
+
 ARM_MEMORY_REGION_DESCRIPTOR_EX *GetPlatformMemoryMap()
 {
-  return gDeviceMemoryDescriptorEx;
+  if (ArmReadCurrentEL () != AARCH64_EL2) {
+    return gDeviceMemoryDescriptorEx;
+  }
+
+  if (gDeviceMemoryDescriptorEL2[0].Length == 0) {
+    BuildEL2MemoryMap ();
+  }
+
+  return gDeviceMemoryDescriptorEL2;
 }
