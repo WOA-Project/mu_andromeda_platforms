@@ -32,6 +32,12 @@
   The RESERVE_MEM action (3) only records skip regions in QHEE's ImgParams and
   maps entries into QHEE's EL2 and VM 3 tables, so it has nothing to replay.
 
+  Every change made here that QHEE would have seen or shadows goes into the
+  QHEE restore journal (QcQheeRestoreLib), so EL2 can be handed back to QHEE:
+  the GPU PRR / ACTLR and display SMMU writes, the TZ_SHM_BRIDGE_ENABLE flag
+  (mirrored into QHEE), and TZ_SMMU_TRANSFER_NS_FAULT_INT_ID (irreversible if
+  TZ ever accepts it).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
@@ -46,16 +52,18 @@
 
 #include <Protocol/EFIScm.h>
 #include <Library/QcScmSipLib.h>
+#include <Library/QcQheeRestoreLib.h>
 
 #include "QcSecureLaunchConstants.h"
 #include "QcSecureLaunchInternal.h"
 
 STATIC EFI_EVENT  mReadyToBootEvent;
 
-// hyp_enable_shm_bridge: QHEE issues TZ_SHM_BRIDGE_ENABLE only while its
-// bSHMBridgeHypEnabled flag is 0, and sets the flag once TZ returns success.
-// In hyp_image_manager a failure here cancels the launch; UEFI cannot cancel
-// the boot, so the failure is reported as an error.
+// hyp_enable_shm_bridge: issues TZ_SHM_BRIDGE_ENABLE only while QHEE's
+// bSHMBridgeHypEnabled is 0, and sets it once TZ returns success. The journal
+// writes the flag into the resident QHEE, so QHEE matches TZ if EL2 is handed
+// back to it. In hyp_image_manager a failure here cancels the launch; UEFI
+// cannot cancel the boot, so the failure is reported as an error.
 STATIC
 VOID
 QcSlEnableShmBridge (
@@ -66,9 +74,14 @@ QcSlEnableShmBridge (
   UINT64      Parameters[SCM_MAX_NUM_PARAMETERS];
   UINT64      Results[SCM_MAX_NUM_RESULTS];
 
+  if (QcQheeShmBridgeEnabled ()) {
+    return;
+  }
+
   ZeroMem (Parameters, sizeof (Parameters));
   ZeroMem (Results, sizeof (Results));
   Status = QcScmSipCall (TZ_SHM_BRIDGE_ENABLE, TZ_SHM_BRIDGE_ENABLE_PARAM_ID, Parameters, Results);
+  QcQheeJournalScmCall (TZ_SHM_BRIDGE_ENABLE, TZ_SHM_BRIDGE_ENABLE_PARAM_ID, Parameters, Results, Status);
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_ERROR, "QcSecureLaunchLib: TZ_SHM_BRIDGE_ENABLE failed: %r (QHEE would cancel the launch)\n", Status));
     return;
@@ -90,8 +103,7 @@ QcSlIssueLaunchTzCalls (
   UINT64      Parameters[SCM_MAX_NUM_PARAMETERS];
   UINT64      Results[SCM_MAX_NUM_RESULTS];
 
-  // Moves the SMMU fault interrupts to NS EL2. hyp ignores the result; so does
-  // this.
+  // hyp ignores the result; so does this.
   ZeroMem (Parameters, sizeof (Parameters));
   ZeroMem (Results, sizeof (Results));
   Status = QcScmSipCall (
@@ -101,6 +113,16 @@ QcSlIssueLaunchTzCalls (
              Results
              );
   DEBUG ((DEBUG_INFO, "QcSecureLaunchLib: TZ_SMMU_TRANSFER_NS_FAULT_INT_ID: %r\n", Status));
+  if (!EFI_ERROR (Status)) {
+    // Moves the SMMU fault interrupts to NS EL2. Nothing moves them back, so
+    // a QHEE hand-back can no longer be clean.
+    QcQheeJournalIrreversible (
+      TZ_SMMU_TRANSFER_NS_FAULT_INT_ID,
+      TZ_SMMU_TRANSFER_NS_FAULT_INT_PARAM_ID,
+      Parameters,
+      Results[0]
+      );
+  }
  #endif
 
  #if QC_SL_ISSUE_SHM_BRIDGE_ENABLE

@@ -26,21 +26,8 @@
 #define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_LO      0x85F40000ULL
 #define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_HI      0x00000000ULL
 
-// gpucc_gpu_smmu_clk branch control (CBCR) and the GPU SMMU power domain
-// control register. SMMU_Program_GPU_PRR wraps the PRR write in a
-// Clock_EnableClock / Clock_DisableClock pair on this branch. Clock_EnableClock
-// enables the branch (CBCR bit 0) then brings the power domain up; the branch is
-// considered on once CBCR CLK_OFF (bit 31) clears, or immediately when the
-// branch is under hardware control (CBCR HW_CTL, bit 1).
-#define QC_SL_DAL_GPU_SMMU_CBCR_ADDR            0x02C92000ULL
-#define QC_SL_DAL_GPU_SMMU_CBCR_ENABLE          0x00000001U
-#define QC_SL_DAL_GPU_SMMU_CBCR_HW_CTL          0x00000002U
-#define QC_SL_DAL_GPU_SMMU_CBCR_CLK_OFF         0x80000000U
-#define QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR         0x02C92004ULL
-#define QC_SL_DAL_GPU_SMMU_PD_OFF               0x00000001U
-#define QC_SL_DAL_GPU_SMMU_PD_ON_STATUS         0x80000000U
-#define QC_SL_DAL_GPU_SMMU_POLL_COUNT           10000
-#define QC_SL_DAL_GPU_SMMU_CLK_POLL_COUNT       100
+// The gpucc_gpu_smmu_clk / GPUSMMUPowerDomain registers live in QcQheeRestoreLib
+// (QcQheeGpuSmmuClockEnable), which the undo pass also needs.
 
 // Verified in devcfg_b (hyp_num_uncached_ranges = 2). hyp.elf copies this many
 // {start, size} u32 pairs from the hyp_uncached_ranges array.

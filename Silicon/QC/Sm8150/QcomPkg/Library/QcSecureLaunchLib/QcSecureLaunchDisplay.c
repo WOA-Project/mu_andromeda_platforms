@@ -22,6 +22,7 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+#include <Library/QcQheeRestoreLib.h>
 
 #include "QcSecureLaunchConstants.h"
 #include "QcSecureLaunchInternal.h"
@@ -163,21 +164,28 @@ QcSlPrepareDisplaySmmuForHandoff (
     MmioRead32 (Gr1 + QC_SL_SMMU_GR1_CBAR (S2Cb))
     ));
 
+  // Every write below is journaled for a QHEE hand-back. The undo pass runs in
+  // reverse: the display CB leaves nested mode before the stage-2 bank is
+  // reset, and this TLB sync marker, recorded first, runs last.
+  QcQheeJournalSmmuTlbSync (APPS_SMMU);
+
   // 1. Fully configure the stage-2 bank first: translation off (identity),
   //    AArch64, stage-2 only, VMID HLOS.
-  MmioWrite32 (CbSpace + ((UINTN)S2Cb << QC_SL_SMMU_CB_INDEX_SHIFT), 0);
-  MmioWrite32 (Gr1 + QC_SL_SMMU_GR1_CBA2R (S2Cb), QC_SL_SMMU_CBA2R_VA64);
-  MmioWrite32 (
+  QcQheeJournalMmioWrite32 (CbSpace + ((UINTN)S2Cb << QC_SL_SMMU_CB_INDEX_SHIFT), 0, 0);
+  QcQheeJournalMmioWrite32 (Gr1 + QC_SL_SMMU_GR1_CBA2R (S2Cb), QC_SL_SMMU_CBA2R_VA64, 0);
+  QcQheeJournalMmioWrite32 (
     Gr1 + QC_SL_SMMU_GR1_CBAR (S2Cb),
-    (QC_SL_SMMU_CBAR_TYPE_S2 << 16) | QC_SL_DISPLAY_VMID
+    (QC_SL_SMMU_CBAR_TYPE_S2 << 16) | QC_SL_DISPLAY_VMID,
+    0
     );
   ArmDataSynchronizationBarrier ();
 
   // 2. Switch the live display CB to nested in a single write, keeping IRPTNDX.
   //    Its SCTLR.M stays 0, so stage 1 stays identity.
-  MmioWrite32 (
+  QcQheeJournalMmioWrite32 (
     Gr1 + QC_SL_SMMU_GR1_CBAR (DispCb),
-    (Cbar & QC_SL_SMMU_CBAR_IRPTNDX_MASK) | (QC_SL_SMMU_CBAR_TYPE_NESTED << 16) | (S2Cb << 8)
+    (Cbar & QC_SL_SMMU_CBAR_IRPTNDX_MASK) | (QC_SL_SMMU_CBAR_TYPE_NESTED << 16) | (S2Cb << 8),
+    0
     );
   ArmDataSynchronizationBarrier ();
 

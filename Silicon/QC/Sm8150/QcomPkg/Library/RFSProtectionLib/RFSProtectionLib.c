@@ -21,6 +21,7 @@
 
 #include <Library/RFSProtectionLib.h>
 #include <Library/QcScmSipLib.h>
+#include <Library/QcQheeRestoreLib.h>
 
 #include "RFSProtectionLibEL2.h"
 
@@ -135,6 +136,15 @@ RFSProtectSharedArea(UINT64 efsBaseAddr, UINT64 efsBaseSize)
                parameterArray,
                results
                );
+    // QHEE never saw this hyp_assign: journal it, so a hand-back can undo it
+    // and replay it through QHEE.
+    QcQheeJournalScmCall (
+      HYP_MEM_PROTECT_ASSIGN,
+      HYP_MEM_PROTECT_ASSIGN_PARAM_ID,
+      parameterArray,
+      results,
+      Status
+      );
     if (EFI_ERROR (Stage2Status)) {
       DEBUG ((DEBUG_ERROR, "RFSProtectSharedArea: EL2 stage-2 update failed: %r\n", Stage2Status));
       if (!EFI_ERROR (Status)) {

@@ -33,8 +33,12 @@
   BaseMemoryLib
   CacheMaintenanceLib
   DebugLib
+  HobLib
   IoLib
   PcdLib
+
+[Guids]
+  gEl2SavedContextHobGuid
 
 [FixedPcd]
   gArmTokenSpaceGuid.PcdFdBaseAddress

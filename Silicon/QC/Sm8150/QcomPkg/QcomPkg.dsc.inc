@@ -58,6 +58,7 @@
   RFSProtectionLib|QcomPkg/Library/RFSProtectionLib/RFSProtectionLib.inf
   QcScmSipLib|QcomPkg/Library/QcScmSipLib/QcScmSipLib.inf
   QcSecureLaunchLib|QcomPkg/Library/QcSecureLaunchLib/QcSecureLaunchLib.inf
+  QcQheeRestoreLib|QcomPkg/Library/QcQheeRestoreLib/QcQheeRestoreLib.inf
 
   AcpiPlatformUpdateLib|QcomPkg/Library/AcpiPlatformUpdateLib/AcpiPlatformUpdateLib.inf
   PlatformThemeLib|QcomPkg/Library/PlatformThemeLib/PlatformThemeLib.inf

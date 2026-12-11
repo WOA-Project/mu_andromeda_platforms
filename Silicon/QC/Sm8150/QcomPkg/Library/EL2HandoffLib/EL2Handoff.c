@@ -16,6 +16,8 @@
 **/
 
 #include <Uefi.h>
+#include <Pi/PiBootMode.h>
+#include <Pi/PiHob.h>
 #include <Library/ArmLib.h>
 #include <Library/AndromedaBootConfigLib.h>
 #include <Library/ArmSmcLib.h>
@@ -23,9 +25,17 @@
 #include <Library/DebugLib.h>
 #include <Library/IoLib.h>
 #include <Library/PcdLib.h>
+#include <Library/HobLib.h>
 #include <Library/EL2HandoffLib.h>
 
+#include <Guid/El2SavedContext.h>
+
 #include "EL2HandoffConfig.h"
+
+// Filled in by the HypEl2Setup capture, at the fixed offsets in
+// Guid/El2SavedContext.h. Zeroed until the handoff runs. External linkage so
+// the inline asm can reach it through adrp / :lo12:.
+EL2_SAVED_CONTEXT  gEl2SavedContext;
 
 // The payload runs from the QHEE slot with the MMU off, so it reads its
 // addresses from a literal pool that JumpToEL2 patches after the copy.
@@ -90,6 +100,56 @@ __asm__ (
   ".balign 4\n"
   ".globl HypEl2Setup\n"
   "HypEl2Setup:\n"
+  // Snapshot every EL2 register this block is about to overwrite, so EL2 can
+  // later be handed back to QHEE with its exact values. The MMU is off here, so
+  // adrp gives the physical address of the in-image buffer; x0/x1 carry the
+  // boot configuration and must be preserved, so x2/x3 are the only scratch.
+  "  adrp  x2, gEl2SavedContext\n"
+  "  add   x2, x2, :lo12:gEl2SavedContext\n"
+  "  mrs   x3, hcr_el2\n"
+  "  str   x3, [x2, #0x08]\n"
+  "  mrs   x3, cptr_el2\n"
+  "  str   x3, [x2, #0x10]\n"
+  "  mrs   x3, mdcr_el2\n"
+  "  str   x3, [x2, #0x18]\n"
+  "  mrs   x3, sctlr_el2\n"
+  "  str   x3, [x2, #0x20]\n"
+  "  mrs   x3, tcr_el2\n"
+  "  str   x3, [x2, #0x28]\n"
+  "  mrs   x3, vtcr_el2\n"
+  "  str   x3, [x2, #0x30]\n"
+  "  mrs   x3, hstr_el2\n"
+  "  str   x3, [x2, #0x38]\n"
+  "  mrs   x3, vttbr_el2\n"
+  "  str   x3, [x2, #0x40]\n"
+  "  mrs   x3, ttbr0_el2\n"
+  "  str   x3, [x2, #0x48]\n"
+  "  mrs   x3, mair_el2\n"
+  "  str   x3, [x2, #0x50]\n"
+  "  mrs   x3, amair_el2\n"
+  "  str   x3, [x2, #0x58]\n"
+  "  mrs   x3, cntvoff_el2\n"
+  "  str   x3, [x2, #0x60]\n"
+  "  mrs   x3, cnthp_ctl_el2\n"
+  "  str   x3, [x2, #0x68]\n"
+  "  mrs   x3, cnthp_cval_el2\n"
+  "  str   x3, [x2, #0x70]\n"
+  "  mrs   x3, ich_hcr_el2\n"
+  "  str   x3, [x2, #0x78]\n"
+  // Signature last: a torn capture never reads back as valid.
+  "  movz  x3, #0x4C45\n"
+  "  movk  x3, #0x4332, lsl #16\n"
+  "  movk  x3, #0x5854, lsl #32\n"
+  "  movk  x3, #0x3130, lsl #48\n"
+  "  str   x3, [x2, #0x00]\n"
+  // Push the two cache lines to DRAM so the MMU-on readers do not see stale
+  // lines left from when QHEE ran with caches on.
+  "  dc    civac, x2\n"
+  "  add   x3, x2, #0x40\n"
+  "  dc    civac, x3\n"
+  "  dsb   sy\n"
+  "  isb\n"
+
   // Reset HCR_EL2 to RW only: clears inherited TGE, stage 2 (VM) and traps.
   "  movz  x2, #0x8000, lsl #16\n"
   "  msr   hcr_el2, x2\n"
@@ -338,6 +398,32 @@ BuildRticMpBlob (
 
   FlushRangeAndIcache (RTIC_MP_BLOB_ADDRESS, RTIC_BLOCK_SIZE);
   FlushRangeAndIcache (RTIC_DTB_ADDRESS, RTIC_BLOCK_SIZE);
+}
+
+/**
+  Implements SaveEl2ContextHob(). See EL2HandoffLib.h for the contract.
+**/
+VOID
+EFIAPI
+SaveEl2ContextHob (
+  VOID
+  )
+{
+  if (gEl2SavedContext.Signature != EL2_SAVED_CONTEXT_SIGNATURE) {
+    // EL2 was not entered through HypEl2Setup, so there is nothing to hand back.
+    DEBUG ((DEBUG_INFO, "SaveEl2ContextHob: no captured EL2 context, skipping\n"));
+    return;
+  }
+
+  BuildGuidDataHob (&gEl2SavedContextHobGuid, &gEl2SavedContext, sizeof (gEl2SavedContext));
+
+  DEBUG ((
+    DEBUG_INFO,
+    "SaveEl2ContextHob: saved QHEE EL2 context (SCTLR_EL2 %lx, HCR_EL2 %lx, TTBR0_EL2 %lx)\n",
+    gEl2SavedContext.SctlrEl2,
+    gEl2SavedContext.HcrEl2,
+    gEl2SavedContext.Ttbr0El2
+    ));
 }
 
 /**

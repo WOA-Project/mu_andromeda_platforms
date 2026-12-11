@@ -78,4 +78,18 @@ RunEl2SandboxSelfTest (
   VOID
   );
 
+/**
+  Publish the EL2 system-register context QHEE held, which the EL1 -> EL2
+  handoff captured just before overwriting it, as the gEl2SavedContextHobGuid
+  HOB (EL2_SAVED_CONTEXT). RestoreEl2Context () later writes it back.
+
+  Call once from PrePi after the HOB list is up. Does nothing if EL2 was not
+  entered through the handoff (nothing was captured).
+**/
+VOID
+EFIAPI
+SaveEl2ContextHob (
+  VOID
+  );
+
 #endif

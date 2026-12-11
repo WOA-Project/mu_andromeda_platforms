@@ -1,0 +1,34 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QcQheeRestoreDxe
+  FILE_GUID                      = 22077B46-EAF5-44FE-BB20-4F657F28CA06
+  MODULE_TYPE                    = DXE_RUNTIME_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = QcQheeRestoreDxeEntry
+
+[Sources]
+  QcQheeRestoreDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseMemoryLib
+  DebugLib
+  QcQheeRestoreLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gQcomScmProtocolGuid                ## CONSUMES
+
+[Guids]
+  gQcQheeResumeInfoGuid               ## PRODUCES ## SystemTable
+
+[Depex]
+  TRUE

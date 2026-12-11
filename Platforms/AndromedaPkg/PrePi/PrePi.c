@@ -166,6 +166,11 @@ PrePiMain (
               );
   PrePeiSetHobList (HobList);
 
+  // Publish the EL2 register context QHEE held, captured at the EL1 -> EL2
+  // handoff, so it can be handed back later. No-op when EL2 was not entered
+  // through the handoff.
+  SaveEl2ContextHob ();
+
   if ((BootConfigAddress != 0) &&
       (BootConfigSize > 0) &&
       (BootConfigSize <= ANDROMEDA_BOOT_CONFIG_MAX_SIZE) &&

@@ -7,6 +7,8 @@
 #ifndef QC_SECURE_LAUNCH_CONSTANTS_H_
 #define QC_SECURE_LAUNCH_CONSTANTS_H_
 
+#include <Library/QcQheeState.h>
+
 // CSRT -> SOCD (at CSRT+0x5c, signature "QCOM" at +4) -> RD blob (at SOCD+0x18).
 #define QC_SL_CSRT_SOCD_OFFSET    0x5c
 #define QC_SL_SOCD_RD_OFFSET      0x18
@@ -43,17 +45,17 @@
 #define QC_SL_RD_REC_PERM_OFFSET     0x10
 #define QC_SL_RD_REC_KIND_OFFSET     0x11
 
-// sde3 QHEE (TZ.XF.5.2-577283) state read for the stage-2 RD records:
-// PopulatePageTableEntriesIntoAcpiForVM 0x8571D218 indexes the VM array
-// 0x858A8788 (stride 0x170, root table VA at +0x10), and
-// IterateThroughPageTableEntries 0x8571CF18 turns table PAs into VAs by
-// subtracting the u64 at 0x858A6748. The signature is that function's log string.
-#define QC_SL_HYP_VM_TABLE_ADDR          0x858A8788ULL
-#define QC_SL_HYP_VM_STRIDE              0x170
-#define QC_SL_HYP_VM_ROOT_OFFSET         0x10
-#define QC_SL_HYP_PA_VA_OFFSET_ADDR      0x858A6748ULL
-#define QC_SL_HYP_STATE_SIGNATURE_ADDR   0x8574BDD9ULL
-#define QC_SL_HYP_STATE_SIGNATURE        "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x"
+// sde3 QHEE state read for the stage-2 RD records. The addresses live in
+// QcQheeState.h with the rest of the QHEE state UEFI reads or mirrors.
+// PopulatePageTableEntriesIntoAcpiForVM (sde3 0x8571D218) indexes pt_context,
+// and IterateThroughPageTableEntries (sde3 0x8571CF18) turns table PAs into VAs
+// by subtracting pt_mem_phys_offset.
+#define QC_SL_HYP_PT_CONTEXT_ADDR          QHEE_PT_CONTEXT_ADDR
+#define QC_SL_HYP_PT_CONTEXT_STRIDE        QHEE_PT_CONTEXT_STRIDE
+#define QC_SL_HYP_PT_CONTEXT_ROOT_OFFSET   QHEE_PT_CONTEXT_ROOT_OFFSET
+#define QC_SL_HYP_PT_MEM_PHYS_OFFSET_ADDR  QHEE_PT_MEM_PHYS_OFFSET_ADDR
+#define QC_SL_HYP_STATE_SIGNATURE_ADDR     QHEE_SIGNATURE_ADDR
+#define QC_SL_HYP_STATE_SIGNATURE          QHEE_SIGNATURE
 
 // Stage-2 leaf attribute bits, from descriptor bits [11:2]: MemAttr in
 // bits [3:0], S2AP read in bit 4 and write in bit 5. XN is descriptor

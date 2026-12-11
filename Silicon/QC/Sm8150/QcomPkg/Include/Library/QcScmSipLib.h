@@ -10,7 +10,6 @@
 
 #include <Uefi.h>
 
-#include <Library/ArmSmcLib.h>
 #include <Protocol/EFIScm.h>
 #include <Protocol/scm_sip_interface.h>
 
@@ -24,17 +23,9 @@ QcScmSipCall (
   OUT UINT64  *Results
   );
 
-// Assigns [Base, Base + Size) from HLOS to HLOS with the given VM permissions.
-// Passing VM_PERM_RWX restores full HLOS access to a previously assigned range.
-EFI_STATUS
-EFIAPI
-QcHypAssignRegionToHlos (
-  IN UINT64  Base,
-  IN UINT64  Size,
-  IN UINT32  Perm
-  );
-
-// Same contract as QCOM_SCM_PROTOCOL.ScmSipSysCall, issued directly from EL2.
+// Same contract as QCOM_SCM_PROTOCOL.ScmSipSysCall, issued as a plain SMC. From
+// EL2 it reaches TZ directly; from EL1 the resident hypervisor traps it, which
+// QcQheeReplayAfterRestore relies on.
 EFI_STATUS
 QcScmSipSysCallEL2 (
   IN  UINT32  SmcId,

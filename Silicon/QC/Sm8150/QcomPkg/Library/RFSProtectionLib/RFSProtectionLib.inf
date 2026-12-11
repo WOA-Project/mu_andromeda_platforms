@@ -31,6 +31,7 @@
   UefiBootServicesTableLib
   QcomUefiCfgMemoryMapHelperLib
   QcScmSipLib
+  QcQheeRestoreLib
 
 [Protocols]
   gEfiGraphicsOutputProtocolGuid

@@ -18,11 +18,6 @@
   either way. The reset follows, as in QHEE, so nothing has to be mirrored into
   QHEE for this path.
 
-  This file is self-contained: the handful of QHEE sde3 state addresses it reads
-  are defined locally below. When the QHEE restore journal is added, those move
-  into Library/QcQheeState.h (QcQheeStateValid / QHEE_*), shared with the rest of
-  the QHEE state UEFI reads.
-
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -39,28 +34,10 @@
 
 #include <Protocol/EFIScm.h>
 #include <Library/QcScmSipLib.h>
+#include <Library/QcQheeState.h>
 
 #include "QcSecureLaunchConstants.h"
 #include "QcSecureLaunchInternal.h"
-
-// --- QHEE sde3 (TZ.XF.5.2-577283) state this file reads. Kept local so secure
-// --- MOR is self-contained; the QHEE restore journal later moves these into
-// --- Library/QcQheeState.h. Names follow the symbolized hyp.elf.
-#define QHEE_SIGNATURE_ADDR               0x8574BDD9ULL
-#define QHEE_SIGNATURE                    "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x"
-#define QHEE_HYP_IMAGE_BASE               0x85700000ULL
-#define QHEE_HYP_IMAGE_SIZE               0x00600000ULL
-#define QHEE_G_HYP_PT_ADDR_ADDR           0x85775CC0ULL
-#define QHEE_G_HYP_PT_SPACE_SIZE_ADDR     0x85775CC8ULL
-#define QHEE_HYP_SECURE_MOR_ENABLED_ADDR  0x858A582CULL
-#define QHEE_HYP_TZ_RESERVED_START_ADDR   0x858A5994ULL
-#define QHEE_HYP_TZ_RESERVED_LEN_ADDR     0x858A5998ULL
-#define QHEE_DDRPARTCOUNT_ADDR            0x858A59F8ULL
-#define QHEE_RAMPTABLE_ADDR               0x858A5A00ULL
-#define QHEE_RAMPTABLE_MAX_ENTRIES        (0x210 / 16)
-
-#define QHEE_READ32(Addr)  (*(volatile UINT32 *)(UINTN)(Addr))
-#define QHEE_READ64(Addr)  (*(volatile UINT64 *)(UINTN)(Addr))
 
 // PSCI SYSTEM_RESET (ArmStdSmc.h ARM_SMC_ID_PSCI_SYSTEM_RESET). QHEE issues it
 // through hyp_make_smc with the SMC64 and fast-call bits set (0xC4000009), and
@@ -77,19 +54,6 @@ typedef struct {
 // secure_mor_zero's exclusions: QHEE image, g_hyp_pt_addr, hyp_tz_reserved.
 STATIC QC_SL_MOR_RANGE  mMorExclusions[3];
 STATIC UINT64           mMorClearedBytes;
-
-// TRUE when the resident QHEE is the sde3 build the addresses above belong to.
-// The HYP region is always in the EL2 memory map, so the read is safe.
-STATIC
-BOOLEAN
-MorQheeStateValid (
-  VOID
-  )
-{
-  STATIC CONST CHAR8  Signature[] = QHEE_SIGNATURE;
-
-  return (BOOLEAN)(CompareMem ((VOID *)(UINTN)QHEE_SIGNATURE_ADDR, Signature, sizeof (Signature)) == 0);
-}
 
 // secure_mor_zero: splits the range around each exclusion it overlaps and
 // clears the rest. QHEE maps each piece into its own EL2 tables (VMMap, VM 4)
@@ -232,7 +196,7 @@ QcSlSecureMor (
   UINT64                 Base;
   UINT64                 Length;
 
-  if (!MorQheeStateValid ()) {
+  if (!QcQheeStateValid ()) {
     DEBUG ((DEBUG_WARN, "QcSecureLaunchLib: QHEE build not recognised, secure MOR state unknown\n"));
     return;
   }

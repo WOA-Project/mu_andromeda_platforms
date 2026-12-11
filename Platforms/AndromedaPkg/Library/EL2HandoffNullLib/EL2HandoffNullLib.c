@@ -22,3 +22,14 @@ JumpToEL2 (
 {
   return EFI_UNSUPPORTED;
 }
+
+/**
+  No EL2 handoff happened, so there is no QHEE EL2 context to publish.
+**/
+VOID
+EFIAPI
+SaveEl2ContextHob (
+  VOID
+  )
+{
+}

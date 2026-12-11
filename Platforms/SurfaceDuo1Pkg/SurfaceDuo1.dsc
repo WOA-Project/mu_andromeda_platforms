@@ -83,6 +83,7 @@
   EL3HandoffLib|AndromedaPkg/Library/EL3HandoffNullLib/EL3HandoffNullLib.inf
 
 [Components.common]
+  QcomPkg/Drivers/QcQheeRestoreDxe/QcQheeRestoreDxe.inf
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
     <LibraryClasses>
     NULL|AndromedaPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
