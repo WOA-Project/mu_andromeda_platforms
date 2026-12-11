@@ -704,17 +704,17 @@ QcSlSecureMor (
   EFI_STATUS             Status;
   UINT64                 Parameters[SCM_MAX_NUM_PARAMETERS];
   UINT64                 Results[SCM_MAX_NUM_RESULTS];
-  EFI_MEMORY_DESCRIPTOR  *Map;
+  /*EFI_MEMORY_DESCRIPTOR  *Map;
   UINTN                  MapSize;
   UINTN                  DescriptorSize;
   RamPartitionEntry      *Partitions;
   UINT32                 PartCount;
-  UINT32                 Index;
+  UINT32                 Index;*/
   BOOLEAN                Halted;
-  QC_SL_MOR_RANGE        *Regions;
+  /*QC_SL_MOR_RANGE        *Regions;
   UINT32                 RegionCount;
   UINTN                  MapKey;
-  UINT32                 DescriptorVersion;
+  UINT32                 DescriptorVersion;*/
 
   // hyp_secure_mor_enabled gates the whole block, the halt-status query
   // included, as in SC8180X hyp_mm_cold_init. That query matters beyond secure
@@ -741,7 +741,7 @@ QcSlSecureMor (
     Halted = (BOOLEAN)((UINT32)Results[0] == 1);
   }
 
-  // The region list (SC8180X: get_HLOS_ddrMap, then hyp_tz_reserved cut out of
+  /*// The region list (SC8180X: get_HLOS_ddrMap, then hyp_tz_reserved cut out of
   // every partition). Built on every boot: a normal boot hands it to TZ.
   // SC8180X takes the buffer from hyp_alloc_buffer_shm_bridge, which hands out
   // SHM-bridge heap memory only once hypSharedMemoryBridgeInit has run. That
@@ -832,5 +832,5 @@ QcSlSecureMor (
 
   // PSCI SYSTEM_RESET does not return. Fall back to the reset service.
   gRT->ResetSystem (EfiResetCold, EFI_SUCCESS, 0, NULL);
-  CpuDeadLoop ();
+  CpuDeadLoop ();*/
 }
