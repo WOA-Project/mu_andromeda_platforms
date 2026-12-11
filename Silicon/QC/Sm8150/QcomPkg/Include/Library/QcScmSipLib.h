@@ -34,16 +34,6 @@ QcScmSipSysCallEL2 (
   OUT UINT64  Results[SCM_MAX_NUM_RESULTS]
   );
 
-// QcScmSipSysCallEL2 with the fast-call bit (31) clear: a standard (yielding)
-// SMC64 call, as hyp_make_smc issues when its fast-call argument is 0.
-EFI_STATUS
-QcScmSipSysCallEL2Std (
-  IN  UINT32  SmcId,
-  IN  UINT32  ParamId,
-  IN  UINT64  Parameters[SCM_MAX_NUM_PARAMETERS],
-  OUT UINT64  Results[SCM_MAX_NUM_RESULTS]
-  );
-
 VOID
 QcCleanInvalidateRangeEL2 (
   IN VOID   *Start,

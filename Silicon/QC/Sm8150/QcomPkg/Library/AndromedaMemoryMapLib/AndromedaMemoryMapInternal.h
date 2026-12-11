@@ -24,6 +24,7 @@
 #define ANDROMEDA_MEMORY_CONFIG_GB 6
 #endif
 
+#define RAM_PARTITION0_BASE    0x80000000
 #define DDR_BANK1_BASE         0xC0000000
 #define GPU_CPR_BASE           0x02C9A000
 
@@ -47,38 +48,33 @@
 #error "ANDROMEDA_MEMORY_CONFIG_GB must be 4, 6, 8, 10 or 12"
 #endif
 
-/* hyp devcfg values follow the SC8180X Hyper-V devcfg (see
-   QcSecureLaunchLib/QcSecureLaunchDalValues.h), with the device's stock values
-   kept in comments. */
+/* hyp devcfg hyp_mdp_db_start/len is 0x80400000/0x960000. Its head lies in the
+   first RAM partition, so EL2 reserves 0x80400000-0x80600000 as well. */
 
 //
 // MDP DB Block
 //
 
-/* hyp_mdp_db_start/len is 0x80600000/0x2400000: exactly the "Display Reserved"
-   region, which both maps already reserve, so EL2 adds nothing for it.
-   Stock: 0x80400000/0x960000. Its head lay in the first RAM partition, so EL2
-   split that partition and reserved 0x80400000-0x80600000 ("MDP DB", length
-   0x200000) as well. */
-#define MDP_DB_BASE            0x80600000 // Deviation from stock (stock: 0x80400000)
-#define MDP_DB_LENGTH          0x02400000 // Deviation from stock (stock: 0x00960000)
+#define MDP_DB_BASE            0x80400000
+#define MDP_DB_HEAD_LENGTH     0x00200000
+
+/* hyp devcfg hyp_uncached_ranges[0] is 0x8B700000/0xE600000. The sde3 hyp_image_manager
+   reports it to the launched image with perm 4 (TZ.XF.5.2.2 hyp.elf reads it from
+   hyp_PILregion_base_address_phys/hyp_PILregion_address_space_size instead). hyp
+   leaves the rest of PIL_REGION cacheable, so it keeps the reserved type with
+   cacheable attributes. */
 
 //
 // PIL Block
 //
 
-/* hyp_sk_map_reserved_ranges[0] is 0x8B700000/0xF400000: the whole PIL_REGION,
-   which stays one reserved uncached region at EL2, as at EL1.
-   Stock: hyp_uncached_ranges[0] 0x8B700000/0xE600000. The sde3 hyp_image_manager
-   reports it to the launched image with perm 4 (TZ.XF.5.2.2 hyp.elf reads it from
-   hyp_PILregion_base_address_phys/hyp_PILregion_address_space_size instead) and
-   leaves the rest of PIL_REGION cacheable, so EL2 split PIL_REGION into the
-   uncached range and a cacheable reserved tail ("PIL_TAIL", 0x99D00000/0xE00000).
-   Before following the HypV devcfg, EL2 already deviated from stock to satisfy
-   Hyper-V's conditions for forwarding SMCs to QcSkExt: uncached length
-   0xEC00000, tail 0x9A300000/0x800000. */
+// Deviate from devcfg to satisfy Hyper-V conditions for forwarding SMCs to QcSkExt
+
 #define PIL_REGION_BASE        0x8B700000
-#define PIL_REGION_EL2_LENGTH  0x0F400000 // Deviation from stock (stock: 0x0E600000, plus PIL_TAIL 0x99D00000/0x00E00000)
+#define PIL_REGION_EL2_LENGTH  0x0EC00000 // 0x0E600000 // Deviation from devcfg
+
+#define PIL_TAIL_BASE          0x9A300000 // 0x99D00000 // Deviation from devcfg
+#define PIL_TAIL_LENGTH        0x00800000 // 0x00E00000 // Deviation from devcfg
 
 //
 // GPU PRR Block

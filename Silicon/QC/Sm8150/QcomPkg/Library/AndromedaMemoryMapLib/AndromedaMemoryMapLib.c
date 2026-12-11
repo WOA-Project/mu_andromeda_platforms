@@ -129,10 +129,8 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
 static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEL2[MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT];
 
 /* EL2 only: reproduce the regions QHEE reported to the Secure Launch image.
-   The PT pool and the GPU PRR block are added. With the HypV devcfg values the
-   MDP DB range is the "Display Reserved" region and the PIL range is the whole
-   PIL_REGION, so neither needs its own EL2 entry (stock values needed both; see
-   AndromedaMemoryMapInternal.h). The EL1 table is left untouched. */
+   PIL_REGION is split into the hyp uncached range and a cacheable reserved tail,
+   and the head of the hyp MDP DB range is reserved. The EL1 table is left untouched. */
 STATIC
 VOID
 BuildEL2MemoryMap (
@@ -173,9 +171,25 @@ BuildEL2MemoryMap (
       break;
     }
 
-    // MDP DB (MDP_DB_BASE/LENGTH) and PIL (PIL_REGION_BASE/EL2_LENGTH): the HypV
-    // devcfg ranges are the "Display Reserved" and "PIL_REGION" entries, copied
-    // unchanged.
+    // Reserve MDP DB
+    if (gDeviceMemoryDescriptorEx[Src].Address == RAM_PARTITION0_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst].Length = MDP_DB_BASE - RAM_PARTITION0_BASE;
+
+      Dst++;
+      gDeviceMemoryDescriptorEL2[Dst] = (ARM_MEMORY_REGION_DESCRIPTOR_EX) {"MDP DB", MDP_DB_BASE, MDP_DB_HEAD_LENGTH, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN};
+    }
+
+    // Split PIL_REGION into PIL_REGION and PIL_TAIL (Metadata)
+    if (gDeviceMemoryDescriptorEx[Src].Address == PIL_REGION_BASE) {
+      gDeviceMemoryDescriptorEL2[Dst].Length = PIL_REGION_EL2_LENGTH;
+
+      Dst++;
+      gDeviceMemoryDescriptorEL2[Dst] = gDeviceMemoryDescriptorEx[Src];
+      gDeviceMemoryDescriptorEL2[Dst].Address = PIL_TAIL_BASE;
+      gDeviceMemoryDescriptorEL2[Dst].Length = PIL_TAIL_LENGTH;
+      gDeviceMemoryDescriptorEL2[Dst].ArmAttributes = WRITE_BACK_XN;
+      AsciiStrCpyS (gDeviceMemoryDescriptorEL2[Dst].Name, MEMORY_REGION_NAME_MAX_LENGTH, "PIL_TAIL");
+    }
 
     Dst++;
     Src++;

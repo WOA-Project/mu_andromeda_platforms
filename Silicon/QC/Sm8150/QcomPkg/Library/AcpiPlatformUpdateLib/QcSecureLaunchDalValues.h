@@ -95,15 +95,6 @@
 #define QC_SL_PIL_INPUT_WCNSS_SIZE              0x00180000ULL
 #define QC_SL_PIL_INPUT_MODEM_BASE              0x8D800000ULL
 #define QC_SL_PIL_INPUT_MODEM_SIZE              0x09600000ULL
-// hyp devcfg hyp_socdata_exclude_range (SC8180X Hyper-V devcfg, see
-// QcSecureLaunchLib/QcSecureLaunchDalValues.h): { 0x0, 0x4, 0x0, 0x7 }, two
-// UINT64 values (low word first) giving the window [0x400000000, 0x700000000).
-// The SC8180X hyp.elf (TZ.XF.5.7) Acpi_AddACNode drops any AC node whose range
-// overlaps it, before the RD budget check. No SM8150 DDR lies in it, so no
-// record is dropped on this device.
-#define QC_SL_HYP_SOCDATA_EXCLUDE_START         0x400000000ULL   // Deviation from stock (stock: not defined, no exclusion)
-#define QC_SL_HYP_SOCDATA_EXCLUDE_END           0x700000000ULL   // Deviation from stock (stock: not defined, no exclusion)
-
 // SMEM partitions, smem_init_partitions. Base and size match the SMEM entry in AndromedaMemoryMapLib.c.
 #define QC_SL_SMEM_PART_BASE                    0x86000000ULL
 #define QC_SL_SMEM_PART_SIZE                    0x00200000ULL

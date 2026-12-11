@@ -24,6 +24,8 @@
   BootServicesIntercepter.c
   OsLoaderIntercepter.c
   MmuProtectionHelper.c
+  HypervisorDetect.c
+  BridgeShellCode.c
   Utilities.c
 
 [Sources.AARCH64]
@@ -34,6 +36,7 @@
   MdePkg/MdePkg.dec
   AndromedaPkg/AndromedaPkg.dec
   QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
 
 [LibraryClasses]
   ArmLib
@@ -42,7 +45,6 @@
   DebugLib
   MemoryAllocationLib
   PerformanceLib
-  QcQheeHandBackLib
   UefiBootServicesTableLib
   UefiLib
 
@@ -52,3 +54,7 @@
 [Guids]
   gEfiEventExitBootServicesGuid       ## CONSUMES
   gEfiEventReadyToBootGuid
+  gQcQheeResumeInfoGuid               ## CONSUMES ## SystemTable
+
+[FixedPcd]
+  gAndromedaPkgTokenSpaceGuid.PcdEnableQheeHandBack

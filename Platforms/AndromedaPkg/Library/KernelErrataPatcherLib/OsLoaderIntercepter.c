@@ -9,7 +9,7 @@
 #include "ShellCode.h"
 
 #include <Library/ArmLib.h>
-#include <Library/QcQheeHandBackLib.h>
+#include <Library/QcQheeRestoreLib.h>
 
 #if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 0 && \
     PLATFORM_HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA == 0 && \
@@ -58,6 +58,136 @@ STATIC CONST TRANSFER_CANDIDATE mCandidates[] =
 };
 
 /**
+  Pre-arm probe: confirm an address lives in memory that survives
+  ExitBootServices (EfiRuntimeServicesCode/Data).
+
+  This runs inside the ExitBootServices wrapper, while boot services are still
+  up and the memory map is available. It does not - and cannot from here - prove
+  that winload keeps the page mapped at its transfer point; it catches the
+  distinct, guaranteed-fatal case where the "resident" resume code is not
+  actually resident (e.g. the driver was not built as a runtime driver, or the
+  library landed in a boot-services image), in which case the bridge's first
+  access would fault after boot services are gone.
+
+  @param[in] Addr  Address to classify.
+
+  @retval TRUE   Addr is inside a runtime-services memory region.
+  @retval FALSE  It is not, or the memory map could not be read.
+**/
+STATIC BOOLEAN
+AddressIsResident(EFI_PHYSICAL_ADDRESS Addr)
+{
+  EFI_STATUS            Status;
+  UINTN                 MapSize = 0;
+  UINTN                 MapKey;
+  UINTN                 DescSize = 0;
+  UINT32                DescVer;
+  EFI_MEMORY_DESCRIPTOR *Map = NULL;
+  BOOLEAN               Resident = FALSE;
+
+  Status = gBS->GetMemoryMap(&MapSize, NULL, &MapKey, &DescSize, &DescVer);
+  if (Status != EFI_BUFFER_TOO_SMALL || DescSize < sizeof(EFI_MEMORY_DESCRIPTOR)) {
+    return FALSE;
+  }
+
+  // Allow for the map growing due to this allocation.
+  MapSize += 4 * DescSize;
+  Map      = AllocatePool(MapSize);
+  if (Map == NULL) {
+    return FALSE;
+  }
+
+  Status = gBS->GetMemoryMap(&MapSize, Map, &MapKey, &DescSize, &DescVer);
+  if (!EFI_ERROR(Status)) {
+    for (UINT8 *P = (UINT8 *)Map; P < (UINT8 *)Map + MapSize; P += DescSize) {
+      EFI_MEMORY_DESCRIPTOR *D     = (EFI_MEMORY_DESCRIPTOR *)P;
+      EFI_PHYSICAL_ADDRESS   Start = D->PhysicalStart;
+      EFI_PHYSICAL_ADDRESS   LimitEnd =
+          Start + (EFI_PHYSICAL_ADDRESS)D->NumberOfPages * EFI_PAGE_SIZE;
+
+      if (Addr >= Start && Addr < LimitEnd) {
+        Resident = (D->Type == EfiRuntimeServicesCode ||
+                    D->Type == EfiRuntimeServicesData);
+        break;
+      }
+    }
+  }
+
+  FreePool(Map);
+  return Resident;
+}
+
+/**
+  Resolve the resident QHEE hand-back bridge inputs for this boot.
+
+  The bridge is only built when UEFI owns EL2 (otherwise QHEE is live and no
+  hand-back is needed), the resident resume info has been published by
+  QcQheeRestoreDxe, and winload's hypervisor-launch decision byte was located.
+  Any of these missing means the errata-only transfer patch is applied, exactly
+  as before this feature existed.
+
+  @param[in]  Image  Validated winload image.
+  @param[out] Info   Resident resume info (hook / context addresses).
+  @param[out] Flag   Resolved decision-byte address.
+
+  @retval TRUE   All inputs are available; build the bridge.
+  @retval FALSE  Fall back to the errata-only transfer patch.
+**/
+STATIC BOOLEAN
+QheeBridgeInputs(CONST WINLOAD_IMAGE *Image, QC_QHEE_RESUME_INFO **Info,
+                 EFI_PHYSICAL_ADDRESS *Flag)
+{
+  QC_QHEE_RESUME_INFO *Resume = NULL;
+
+  // Opt-in: the hand-back bridge calls resident firmware from winload's
+  // transfer point. Off by default until validated on device.
+  if (!FixedPcdGetBool(PcdEnableQheeHandBack)) {
+    return FALSE;
+  }
+
+  if (ArmReadCurrentEL() != AARCH64_EL2) {
+    return FALSE;
+  }
+
+  if (EFI_ERROR(EfiGetSystemConfigurationTable(&gQcQheeResumeInfoGuid,
+                                               (VOID **)&Resume)) ||
+      Resume == NULL || Resume->TransferHook == 0 || Resume->Ctx == 0) {
+    DEBUG((DEBUG_WARN,
+           "KernelErrataPatcher: QHEE resume info unavailable; errata-only patch\n"));
+    return FALSE;
+  }
+
+  // Pre-arm probe: the hook and context must be in runtime memory, or the
+  // bridge would fault after boot services are gone. Also require the hook to
+  // begin with a non-zero (plausible) instruction word while it is still
+  // mapped here.
+  if (!AddressIsResident(Resume->TransferHook) ||
+      !AddressIsResident(Resume->Ctx)) {
+    DEBUG((DEBUG_ERROR,
+           "KernelErrataPatcher: resume hook/ctx not in runtime memory "
+           "(hook %p ctx %p); refusing to arm\n",
+           (VOID *)(UINTN)Resume->TransferHook, (VOID *)(UINTN)Resume->Ctx));
+    return FALSE;
+  }
+
+  if (*(volatile UINT32 *)(UINTN)Resume->TransferHook == 0) {
+    DEBUG((DEBUG_ERROR,
+           "KernelErrataPatcher: resume hook at %p reads as zero; refusing to arm\n",
+           (VOID *)(UINTN)Resume->TransferHook));
+    return FALSE;
+  }
+
+  if (EFI_ERROR(OslFindHypervisorLaunchFlag(Image, Flag))) {
+    DEBUG((DEBUG_WARN,
+           "KernelErrataPatcher: decision byte unresolved; errata-only patch\n"));
+    return FALSE;
+  }
+
+  *Info = Resume;
+  return TRUE;
+}
+
+/**
   Find a transfer call in the validated executable section and redirect it
   through the shellcode placed before the original transfer routine.
 
@@ -79,15 +209,12 @@ STATIC CONST TRANSFER_CANDIDATE mCandidates[] =
 STATIC EFI_STATUS
 PatchTransfer(CONST WINLOAD_IMAGE *Image)
 {
-  EFI_PHYSICAL_ADDRESS  CodeEnd = Image->CodeBase + Image->CodeSize;
-  QC_QHEE_HANDBACK_PLAN Plan;
-  UINTN                 BridgeSize;
-  UINTN                 TotalSize;
-
-  QcQheeHandBackPlan(Image->Base, Image->Size, Image->HeaderSize,
-                     Image->CodeBase, Image->CodeSize, &Plan);
-  BridgeSize = Plan.Active ? Plan.BridgeWords * sizeof(UINT32) : 0;
-  TotalSize  = sizeof(mTransferShellCode) + BridgeSize;
+  EFI_PHYSICAL_ADDRESS CodeEnd = Image->CodeBase + Image->CodeSize;
+  QC_QHEE_RESUME_INFO *Info    = NULL;
+  EFI_PHYSICAL_ADDRESS Flag    = 0;
+  BOOLEAN              Bridged  = QheeBridgeInputs(Image, &Info, &Flag);
+  UINTN                BridgeSize = Bridged ? QHEE_BRIDGE_WORDS * sizeof(UINT32) : 0;
+  UINTN                TotalSize  = sizeof(mTransferShellCode) + BridgeSize;
 
   for (UINTN Index = 0; Index < ARRAY_SIZE(mCandidates); Index++) {
     UINTN                Offset = 0xC00 + mCandidates[Index].Offset;
@@ -143,11 +270,12 @@ PatchTransfer(CONST WINLOAD_IMAGE *Image)
           return Status;
         }
 
-        if (Plan.Active) {
-          UINT32 Bridge[QC_QHEE_HANDBACK_MAX_BRIDGE_WORDS];
+        if (Bridged) {
+          UINT32 Bridge[QHEE_BRIDGE_WORDS];
 
-          if (QcQheeHandBackBuildBridge(&Plan, Target, BridgeBase, Bridge,
-                                        ARRAY_SIZE(Bridge)) == 0) {
+          if (OslBuildQheeBridge(Bridge, ARRAY_SIZE(Bridge), Info->Ctx,
+                                 Info->TransferHook, (UINT64)Target,
+                                 (UINT64)Flag, (UINT64)BridgeBase) == 0) {
             DEBUG((DEBUG_ERROR, "KernelErrataPatcher: bridge build failed\n"));
           } else {
             Status = PatchWinloadMemory(BridgeBase, Bridge, BridgeSize);
@@ -159,7 +287,7 @@ PatchTransfer(CONST WINLOAD_IMAGE *Image)
                    "KernelErrataPatcher: QHEE hand-back bridge armed at %p "
                    "(target %p, decision byte %p)\n",
                    (VOID *)(UINTN)BridgeBase, (VOID *)(UINTN)Target,
-                   (VOID *)(UINTN)Plan.Flag));
+                   (VOID *)(UINTN)Flag));
           }
         }
 
