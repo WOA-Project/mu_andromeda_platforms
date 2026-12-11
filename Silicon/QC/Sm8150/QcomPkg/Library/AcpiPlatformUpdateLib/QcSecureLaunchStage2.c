@@ -119,7 +119,7 @@ HypStateValid (
 
   if (!InRange (QC_SL_HYP_STATE_SIGNATURE_ADDR, sizeof (Signature), mHypBase, mHypEnd) ||
       !InRange (QC_SL_HYP_PT_MEM_PHYS_OFFSET_ADDR, sizeof (UINT64), mHypBase, mHypEnd) ||
-      !InRange (QC_SL_HYP_PT_CONTEXT_ADDR, (UINT64)QC_SL_RD_VM_COUNT * QC_SL_HYP_PT_CONTEXT_STRIDE, mHypBase, mHypEnd))
+      !InRange (QC_SL_HYP_PT_CONTEXT_ADDR, (UINT64)QC_SL_HYP_PT_CONTEXT_COUNT * QC_SL_HYP_PT_CONTEXT_STRIDE, mHypBase, mHypEnd))
   {
     return FALSE;
   }
@@ -175,7 +175,7 @@ AddLeaf (
         Pending->Attr,
         Pending->Xn,
         Pending->Attr & QC_SL_S2_ATTR_MEMATTR_MASK,
-        ((Pending->Attr & QC_SL_S2_ATTR_MEMATTR_MASK) == 0) ? 1 : 0
+        QC_SL_RD_STAGE2_KIND (Pending->Attr)
       ));
     }
 
@@ -301,6 +301,12 @@ QcSlWalkHypVmStage2 (
 
   if (!HypStateValid ()) {
     return EFI_UNSUPPORTED;
+  }
+
+  // Beyond the resident QHEE's pt_context: no stage-2 tables, as for the
+  // never-created SC8180X pt_context[0x2F].
+  if (VmId >= QC_SL_HYP_PT_CONTEXT_COUNT) {
+    return EFI_NOT_FOUND;
   }
 
   RootVa = *(volatile UINT64 *)(UINTN)(QC_SL_HYP_PT_CONTEXT_ADDR + (UINT64)VmId * QC_SL_HYP_PT_CONTEXT_STRIDE + QC_SL_HYP_PT_CONTEXT_ROOT_OFFSET);

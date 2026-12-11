@@ -21,6 +21,7 @@
 #include <Protocol/AcpiSystemDescriptionTable.h>
 
 #include "QcSecureLaunchConstants.h"
+#include "QcSecureLaunchDalValues.h"
 #include "QcSecureLaunchInternal.h"
 
 // VMIDs whose RD block is filled from pSharedMemoryTableHead: those with
@@ -152,6 +153,22 @@ RdBlockFits (
   return (Used + BlockSize <= Capacity) && (Start + Used + BlockSize <= Limit);
 }
 
+// Acpi_AddACNode's socdata exclusion: a range overlapping
+// [QC_SL_HYP_SOCDATA_EXCLUDE_START, QC_SL_HYP_SOCDATA_EXCLUDE_END) gets no record.
+STATIC
+BOOLEAN
+IsSocdataExcluded (
+  IN UINT64  Base,
+  IN UINT64  Size
+  )
+{
+  if ((Base >= QC_SL_HYP_SOCDATA_EXCLUDE_START) && (Base < QC_SL_HYP_SOCDATA_EXCLUDE_END)) {
+    return TRUE;
+  }
+
+  return (Base < QC_SL_HYP_SOCDATA_EXCLUDE_END) && (Base + Size > QC_SL_HYP_SOCDATA_EXCLUDE_START);
+}
+
 // Perm bit0 is never set: hyp reads an uninitialised byte for it, so its value
 // is not derivable.
 STATIC
@@ -193,7 +210,8 @@ typedef struct {
 } QC_SL_RD_BLOCK_CTX;
 
 // Acpi_AddACNode for a stage-2 leaf: PA and size, read/write from S2AP,
-// execute unless XN bit 1 is set, and kind 1 only for MemAttr 0.
+// execute unless XN bit 1 is set, and the kind byte by the SC8180X rule
+// (QC_SL_RD_STAGE2_KIND, always 0).
 STATIC
 VOID
 AppendStage2Record (
@@ -206,6 +224,10 @@ AppendStage2Record (
   UINT8               Perm;
 
   Ctx = Context;
+  if (IsSocdataExcluded (Leaf->Pa, Leaf->Size)) {
+    return;
+  }
+
   if (Ctx->Full ||
       !RdBlockFits (Ctx->Capacity, Ctx->Start, Ctx->Used, Ctx->Limit,
                     QC_SL_RD_BLOCK_HDR_SIZE + ((Ctx->Count + 1) * QC_SL_RD_RECORD_SIZE)))
@@ -231,7 +253,7 @@ AppendStage2Record (
   *(UINT64 *)(Record + QC_SL_RD_REC_BASE_OFFSET) = Leaf->Pa;
   *(UINT64 *)(Record + QC_SL_RD_REC_SIZE_OFFSET) = Leaf->Size;
   Record[QC_SL_RD_REC_PERM_OFFSET]               = Perm;
-  Record[QC_SL_RD_REC_KIND_OFFSET]               = ((Leaf->Attr & QC_SL_S2_ATTR_MEMATTR_MASK) == 0) ? 1 : 0;
+  Record[QC_SL_RD_REC_KIND_OFFSET]               = (UINT8)QC_SL_RD_STAGE2_KIND (Leaf->Attr);
   ZeroMem (Record + QC_SL_RD_REC_KIND_OFFSET + 1, 6);
   Ctx->Count++;
 }
@@ -292,6 +314,10 @@ BuildRdBlob (
     if (MemListVm) {
       for (Index = 0; Index < RangeCount; Index++) {
         if (!Ranges[Index].Valid || ((Ranges[Index].VmMask & ((UINT64)1 << VmId)) == 0)) {
+          continue;
+        }
+
+        if (IsSocdataExcluded (Ranges[Index].Base, Ranges[Index].Size)) {
           continue;
         }
 

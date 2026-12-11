@@ -13,8 +13,9 @@
                                              QHEE jumps to
     AddToAcpi_ACConfigNodes_CSRT             QcSlPatchCsrtRdBlob (AcpiPlatformUpdateLib)
     hyp_manager_add_region (hyp_mdp_db,      reserved in the UEFI memory map
-      HYP image, g_hyp_pt_addr,              (AndromedaMemoryMapLib)
-      hyp_uncached_ranges[0], hyp_mpss_efs)
+      HYP image, g_hyp_pt_addr,              (AndromedaMemoryMapLib), with the
+      hyp_uncached_ranges[0], hyp_mpss_efs)  SC8180X HypV devcfg ranges
+                                             (QcSecureLaunchDalValues.h)
     hyp_get_available_regions,               not needed: they edit QHEE's own VM 3
       hyp_manager_unmap_skip_dma,            stage-2 tables
       VMCommitMappings (3)

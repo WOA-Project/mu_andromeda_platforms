@@ -16,6 +16,7 @@
   QcSecureLaunchDisplay.c
   QcSecureLaunchGpu.c
   QcSecureLaunchMor.c
+  QcSecureLaunchPmic.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -24,6 +25,7 @@
   QcomModulePkg/QcomModulePkg.dec
 
 [LibraryClasses]
+  AndromedaMemoryMapLib
   ArmLib
   BaseLib
   BaseMemoryLib
@@ -35,6 +37,9 @@
   QcQheeRestoreLib
   UefiBootServicesTableLib
   UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiRamPartitionProtocolGuid        ## SOMETIMES_CONSUMES
 
 [Guids]
   gEfiEventReadyToBootGuid            ## CONSUMES
