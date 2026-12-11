@@ -709,9 +709,9 @@ QcSlSecureMor (
   UINTN                  DescriptorSize;
   RamPartitionEntry      *Partitions;
   UINT32                 PartCount;
-  UINT32                 Index;*/
+  UINT32                 Index;
   BOOLEAN                Halted;
-  /*QC_SL_MOR_RANGE        *Regions;
+  QC_SL_MOR_RANGE        *Regions;
   UINT32                 RegionCount;
   UINTN                  MapKey;
   UINT32                 DescriptorVersion;*/
@@ -736,12 +736,12 @@ QcSlSecureMor (
   if (EFI_ERROR (Status)) {
     // QHEE clears memory when the query fails.
     DEBUG ((DEBUG_ERROR, "QcSecureLaunchLib: ERROR : Failed to get sec halt status (%r)\n", Status));
-    Halted = TRUE;
-  } else {
+    //Halted = TRUE;
+  } /*else {
     Halted = (BOOLEAN)((UINT32)Results[0] == 1);
   }
 
-  /*// The region list (SC8180X: get_HLOS_ddrMap, then hyp_tz_reserved cut out of
+  // The region list (SC8180X: get_HLOS_ddrMap, then hyp_tz_reserved cut out of
   // every partition). Built on every boot: a normal boot hands it to TZ.
   // SC8180X takes the buffer from hyp_alloc_buffer_shm_bridge, which hands out
   // SHM-bridge heap memory only once hypSharedMemoryBridgeInit has run. That
