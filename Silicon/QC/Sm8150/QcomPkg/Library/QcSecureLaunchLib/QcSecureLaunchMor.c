@@ -64,7 +64,7 @@
 #include "QcSecureLaunchDalValues.h"
 #include "QcSecureLaunchInternal.h"
 
-// PSCI SYSTEM_RESET (ArmStdSmc.h ARM_SMC_ID_PSCI_SYSTEM_RESET). QHEE issues it
+/*// PSCI SYSTEM_RESET (ArmStdSmc.h ARM_SMC_ID_PSCI_SYSTEM_RESET). QHEE issues it
 // through hyp_make_smc with the SMC64 and fast-call bits set (0xC4000009), and
 // QcScmSipCall sets the same bits, so the same value reaches the monitor.
 #ifndef ARM_SMC_ID_PSCI_SYSTEM_RESET
@@ -694,7 +694,7 @@ QcSlSendSecureMorRegions (
     Status,
     Results[0]
     ));
-}
+}*/
 
 VOID
 QcSlSecureMor (
