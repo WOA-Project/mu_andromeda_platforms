@@ -58,8 +58,11 @@
 #define MDP_DB_BASE            0x80400000
 #define MDP_DB_HEAD_LENGTH     0x00200000
 
-/* hyp devcfg uncached range 0 is 0x8B700000/0xE600000. hyp leaves the rest of
-   PIL_REGION cacheable, so it keeps the reserved type with cacheable attributes. */
+/* hyp devcfg hyp_uncached_ranges[0] is 0x8B700000/0xE600000. The sde3 hyp_image_manager
+   reports it to the launched image with perm 4 (TZ.XF.5.2.2 hyp.elf reads it from
+   hyp_PILregion_base_address_phys/hyp_PILregion_address_space_size instead). hyp
+   leaves the rest of PIL_REGION cacheable, so it keeps the reserved type with
+   cacheable attributes. */
 
 //
 // PIL Block

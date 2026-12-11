@@ -1,13 +1,36 @@
 /** @file
 
-  Secure Launch setup replicated from QHEE, performed in-process on the
-  ReadyToBoot event, after BDS has patched ACPI. No SMC is issued for the Secure Launch command
-  itself: QHEE is not present on this platform, and EL3/TZ do not handle it.
+  Platform side effects of QHEE's Secure Launch (hyp_image_manager, launch
+  action), replayed on the ReadyToBoot event at EL2. QHEE does not run on this
+  platform and TZ does not register the image-manager SMC, so winload starts
+  the Microsoft hypervisor through hvloader directly. Only the steps that change
+  hardware or TZ state outside QHEE are replayed. Each step of hyp_image_manager's
+  launch path and where it is covered:
 
-  The RESERVE_MEM argument block has no source yet, so the reserve step is
-  skipped until its entries are derived from the loader. The image jump that
-  Secure Launch performs at the end is not part of this library. The whole
-  setup is gated to EL2.
+    hyp_manager_tzapp_send (HYP_IMG_LAUNCH)  not needed: image authentication only
+    hyp_image_soc_config                     QcSlProgramGpuPrr (SMMU_Program_GPU_PRR)
+    ImgParams + hyp_get_xsdt_table_info      not needed: consumed only by the image
+                                             QHEE jumps to
+    AddToAcpi_ACConfigNodes_CSRT             QcSlPatchCsrtRdBlob (AcpiPlatformUpdateLib)
+    hyp_manager_add_region (hyp_mdp_db,      reserved in the UEFI memory map
+      HYP image, g_hyp_pt_addr,              (AndromedaMemoryMapLib)
+      hyp_uncached_ranges[0], hyp_mpss_efs)
+    hyp_get_available_regions,               not needed: they edit QHEE's own VM 3
+      hyp_manager_unmap_skip_dma,            stage-2 tables
+      VMCommitMappings (3)
+    TZ_SMMU_TRANSFER_NS_FAULT_INT_ID         QcSlIssueLaunchTzCalls
+    hyp_enable_shm_bridge                    QcSlEnableShmBridge
+    hyp_cpu_boot_state check                 met: only the boot core runs at ReadyToBoot
+    hyp_int_disable_all, hyp_execute_image   not needed: hvloader enters the hypervisor
+
+  At construction, QcSlSecureMor replays the secure MOR block of QHEE's
+  hyp_mm_cold_init (see QcSecureLaunchMor.c).
+
+  QcSlPrepareDisplaySmmuForHandoff is not a QHEE step. It prepares the display
+  streams that UEFI leaves running for the hypervisor's SMMU adoption.
+
+  The RESERVE_MEM action (3) only records skip regions in QHEE's ImgParams and
+  maps entries into QHEE's EL2 and VM 3 tables, so it has nothing to replay.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 
@@ -17,17 +40,77 @@
 #include <Base.h>
 #include <Guid/EventGroup.h>
 #include <Library/ArmLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/UefiBootServicesTableLib.h>
+
+#include <Protocol/EFIScm.h>
+#include <Library/QcScmSipLib.h>
 
 #include "QcSecureLaunchConstants.h"
 #include "QcSecureLaunchInternal.h"
 
 STATIC EFI_EVENT  mReadyToBootEvent;
 
-// Runs at ReadyToBoot, after the platform has patched ACPI in BDS and before
-// ExitBootServices, so allocations and protocol lookups are still allowed.
-// The RESERVE step is currently skipped (no entry source), and the ACPI and RD steps still run.
+// hyp_enable_shm_bridge: QHEE issues TZ_SHM_BRIDGE_ENABLE only while its
+// bSHMBridgeHypEnabled flag is 0, and sets the flag once TZ returns success.
+// In hyp_image_manager a failure here cancels the launch; UEFI cannot cancel
+// the boot, so the failure is reported as an error.
+STATIC
+VOID
+QcSlEnableShmBridge (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINT64      Parameters[SCM_MAX_NUM_PARAMETERS];
+  UINT64      Results[SCM_MAX_NUM_RESULTS];
+
+  ZeroMem (Parameters, sizeof (Parameters));
+  ZeroMem (Results, sizeof (Results));
+  Status = QcScmSipCall (TZ_SHM_BRIDGE_ENABLE, TZ_SHM_BRIDGE_ENABLE_PARAM_ID, Parameters, Results);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_ERROR, "QcSecureLaunchLib: TZ_SHM_BRIDGE_ENABLE failed: %r (QHEE would cancel the launch)\n", Status));
+    return;
+  }
+
+  DEBUG ((DEBUG_INFO, "QcSecureLaunchLib: TZ_SHM_BRIDGE_ENABLE done\n"));
+}
+
+// The TZ calls hyp_image_manager makes after the CSRT and memory setup and
+// before hyp_execute_image, in the same order.
+STATIC
+VOID
+QcSlIssueLaunchTzCalls (
+  VOID
+  )
+{
+ #if QC_SL_ISSUE_SMMU_TRANSFER_NS_FAULT_INT
+  EFI_STATUS  Status;
+  UINT64      Parameters[SCM_MAX_NUM_PARAMETERS];
+  UINT64      Results[SCM_MAX_NUM_RESULTS];
+
+  // Moves the SMMU fault interrupts to NS EL2. hyp ignores the result; so does
+  // this.
+  ZeroMem (Parameters, sizeof (Parameters));
+  ZeroMem (Results, sizeof (Results));
+  Status = QcScmSipCall (
+             TZ_SMMU_TRANSFER_NS_FAULT_INT_ID,
+             TZ_SMMU_TRANSFER_NS_FAULT_INT_PARAM_ID,
+             Parameters,
+             Results
+             );
+  DEBUG ((DEBUG_INFO, "QcSecureLaunchLib: TZ_SMMU_TRANSFER_NS_FAULT_INT_ID: %r\n", Status));
+ #endif
+
+ #if QC_SL_ISSUE_SHM_BRIDGE_ENABLE
+  QcSlEnableShmBridge ();
+ #endif
+}
+
+// Runs at ReadyToBoot, after the platform has patched ACPI (including the CSRT
+// RD blob) in BDS and before ExitBootServices. The order follows
+// hyp_image_manager: hyp_image_soc_config first, the TZ calls last.
 STATIC
 VOID
 EFIAPI
@@ -36,37 +119,11 @@ SecureLaunchReadyToBoot (
   IN VOID       *Context
   )
 {
-  //EFI_STATUS  Status;
-
   gBS->CloseEvent (Event);
-
-  QcSlReadDeviceInputs ();
-  QcSlRegisterDiagnostics ();
-
-  // The RESERVE_MEM entries have no source yet. They are not taken from the
-  // memory map, so this step is skipped until they are derived from the loader.
-  DEBUG ((DEBUG_WARN, "QcSecureLaunchLib: RESERVE_MEM entries have no source, skipping reserve\n"));
 
   QcSlProgramGpuPrr ();
   QcSlPrepareDisplaySmmuForHandoff ();
-}
-
-#include <Protocol/EFIScm.h>
-#include <Library/QcScmSipLib.h>
-
-STATIC
-BOOLEAN
-TzEnablePSCIMemProtect(VOID)
-{
-  EFI_STATUS Status;
-  UINT64     Parameters[SCM_MAX_NUM_PARAMETERS] = {0};
-  UINT64     Results[SCM_MAX_NUM_RESULTS]       = {0};
-
-  Status = QcScmSipCall(0x2000608, 0x80000000, Parameters, Results);
-  BOOLEAN enabled = !EFI_ERROR(Status) && (Results[0] != 0);
-  DEBUG((DEBUG_INFO, "QcSecureLaunchLib: fault query %r, enabled %d\n", Status, enabled));
-
-  return Status;
+  QcSlIssueLaunchTzCalls ();
 }
 
 EFI_STATUS
@@ -81,11 +138,8 @@ QcSecureLaunchLibConstructor (
     return EFI_SUCCESS;
   }
 
-  // TEMPORARY
-  // I have now seen everything...
-  if (!TzEnablePSCIMemProtect()) {
-    DEBUG ((DEBUG_ERROR, "QcSecureLaunchLib: failed to enable mem protect\n"));
-  }
+  // hyp_mm_cold_init's secure MOR block: may clear DDR and reset, as QHEE does.
+  QcSlSecureMor ();
 
   return gBS->CreateEventEx (
                 EVT_NOTIFY_SIGNAL,

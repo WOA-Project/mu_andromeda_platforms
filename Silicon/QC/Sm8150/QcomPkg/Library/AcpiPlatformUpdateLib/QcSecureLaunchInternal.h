@@ -11,7 +11,7 @@
 #include <Base.h>
 #include <IndustryStandard/Acpi.h>
 
-// Runtime memory-list range, one per hyp memory list node. Node fields:
+// Runtime memory-list range, one per node of hyp's pSharedMemoryTableHead list. Node fields:
 // base (+0x10), size (+0x08), VM mask (+0x18), read mask (+0x20), write mask (+0x28),
 // valid when +0x34 is nonzero. Masks are bit-per-VMID.
 typedef struct {
