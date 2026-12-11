@@ -21,6 +21,7 @@
 
 [LibraryClasses]
   PrePiPlatformHooksLib|Include/Library/PrePiPlatformHooksLib.h
+  QcQheeHandBackLib|Include/Library/QcQheeHandBackLib.h
 
 [Guids.common]
   gAndromedaPkgTokenSpaceGuid = { 0x4c59628e, 0x0a8a, 0x4099, { 0x8d, 0xe5, 0xf2, 0x08, 0xff, 0x80, 0xc4, 0xbe } }
@@ -63,5 +64,13 @@
   gAndromedaPkgTokenSpaceGuid.PcdSystemIntegrityPolicyFile |{ 0x6a, 0x8d, 0xf9, 0xda, 0xe4, 0x6b, 0x60, 0x4b, 0xb8, 0x97, 0x4f, 0x16, 0xe4, 0x58, 0x62, 0x58 }|VOID*|0x00000a604
 
   gAndromedaPkgTokenSpaceGuid.PcdABLProduct|"surfaceduo"|VOID*|0x00000a605
+
+  ## When TRUE, the winload transfer patch arms the QHEE EL2 hand-back bridge
+  #  (resume the resident QHEE when Windows boots without the MS hypervisor).
+  #  Default FALSE: the bridge calls resident firmware from winload's transfer
+  #  point, which is only safe if winload still maps firmware there - validate
+  #  on device (the decision-byte scan logs) before enabling. When FALSE only
+  #  the self-contained errata transfer patch is applied, as before.
+  gAndromedaPkgTokenSpaceGuid.PcdEnableQheeHandBack|FALSE|BOOLEAN|0x0000a606
 
   gAndromedaPkgTokenSpaceGuid.PcdCpuVectorBaseAddress|0xffff0000|UINT64|0x00000004

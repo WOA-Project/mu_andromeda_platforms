@@ -1,0 +1,42 @@
+## @file
+#  SM8150 QHEE EL2 hand-back: resolves the resident resume inputs and builds the
+#  winload transfer-point bridge for KernelErrataPatcherLib.
+#
+#  Copyright (c) 2022-2024 DuoWoA authors
+#  SPDX-License-Identifier: MIT
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QcQheeHandBackLib
+  FILE_GUID                      = 5C9B6F2E-3A4D-4E8B-9C1F-7D2E6A0B5F31
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = QcQheeHandBackLib|DXE_DRIVER
+
+[Sources]
+  QcQheeHandBack.c
+  BridgeShellCode.c
+  HypervisorDetect.c
+  QcQheeHandBackInternal.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiLib
+
+[Guids]
+  gQcQheeResumeInfoGuid               ## CONSUMES ## SystemTable
+
+[FixedPcd]
+  gAndromedaPkgTokenSpaceGuid.PcdEnableQheeHandBack

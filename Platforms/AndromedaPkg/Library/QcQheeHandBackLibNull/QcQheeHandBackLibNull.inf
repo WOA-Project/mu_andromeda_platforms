@@ -1,0 +1,21 @@
+## @file
+#  Null QcQheeHandBackLib for platforms without the QHEE EL2 hand-back.
+#
+#  Copyright (c) 2024 DuoWoA authors
+#  SPDX-License-Identifier: MIT
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QcQheeHandBackLibNull
+  FILE_GUID                      = 2F8A14D7-6B5C-4C9E-8E3A-1B0D9C7E4A62
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = QcQheeHandBackLib
+
+[Sources]
+  QcQheeHandBackLibNull.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec

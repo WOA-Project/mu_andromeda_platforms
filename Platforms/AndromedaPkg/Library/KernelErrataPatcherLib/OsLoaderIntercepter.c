@@ -8,6 +8,9 @@
 #include "KernelErrataPatcherLib.h"
 #include "ShellCode.h"
 
+#include <Library/ArmLib.h>
+#include <Library/QcQheeHandBackLib.h>
+
 #if PLATFORM_HAS_ACTLR_EL1_UNIMPLEMENTED_ERRATA == 0 && \
     PLATFORM_HAS_AMCNTENSET0_EL0_UNIMPLEMENTED_ERRATA == 0 && \
     PLATFORM_HAS_GIC_V3_WITHOUT_IRM_FLAG_SUPPORT_ERRATA == 0 && \
@@ -58,7 +61,14 @@ STATIC CONST TRANSFER_CANDIDATE mCandidates[] =
   Find a transfer call in the validated executable section and redirect it
   through the shellcode placed before the original transfer routine.
 
-  A call already redirected to the same shellcode is left unchanged.
+  When the QHEE hand-back inputs are available, the injected block is the errata
+  shellcode followed by the hand-back bridge: the errata shellcode's own
+  relative exit lands on the bridge (it is immediately after the errata block),
+  and the bridge either returns to winload's transfer routine (hypervisor
+  launching) or hands EL2 back to QHEE. Otherwise only the errata shellcode is
+  injected, matching the original behaviour.
+
+  A call already redirected to the same payload is left unchanged.
 
   @param[in] Image  Validated winload image and executable-section bounds.
 
@@ -69,12 +79,21 @@ STATIC CONST TRANSFER_CANDIDATE mCandidates[] =
 STATIC EFI_STATUS
 PatchTransfer(CONST WINLOAD_IMAGE *Image)
 {
-  EFI_PHYSICAL_ADDRESS CodeEnd = Image->CodeBase + Image->CodeSize;
+  EFI_PHYSICAL_ADDRESS  CodeEnd = Image->CodeBase + Image->CodeSize;
+  QC_QHEE_HANDBACK_PLAN Plan;
+  UINTN                 BridgeSize;
+  UINTN                 TotalSize;
+
+  QcQheeHandBackPlan(Image->Base, Image->Size, Image->HeaderSize,
+                     Image->CodeBase, Image->CodeSize, &Plan);
+  BridgeSize = Plan.Active ? Plan.BridgeWords * sizeof(UINT32) : 0;
+  TotalSize  = sizeof(mTransferShellCode) + BridgeSize;
 
   for (UINTN Index = 0; Index < ARRAY_SIZE(mCandidates); Index++) {
     UINTN                Offset = 0xC00 + mCandidates[Index].Offset;
     EFI_PHYSICAL_ADDRESS Target;
-    EFI_PHYSICAL_ADDRESS Payload;
+    EFI_PHYSICAL_ADDRESS Payload;      // errata base; bl is redirected here
+    EFI_PHYSICAL_ADDRESS BridgeBase;   // = Target - BridgeSize
     EFI_PHYSICAL_ADDRESS End;
 
     if (Offset >= Image->Size) {
@@ -84,13 +103,14 @@ PatchTransfer(CONST WINLOAD_IMAGE *Image)
     Target = Image->Base + Offset;
 
     if (Target < Image->CodeBase || Target >= CodeEnd ||
-        (Target & 3) != 0 || (sizeof(mTransferShellCode) & 3) != 0 ||
-        Target - Image->Base < Image->HeaderSize + sizeof(mTransferShellCode)) {
+        (Target & 3) != 0 || (TotalSize & 3) != 0 ||
+        Target - Image->Base < Image->HeaderSize + TotalSize) {
       continue;
     }
 
-    Payload = Target - sizeof(mTransferShellCode);
-    End     = CodeEnd - Target > SCAN_MAX ? Target + SCAN_MAX : CodeEnd;
+    Payload    = Target - TotalSize;
+    BridgeBase = Target - BridgeSize;
+    End        = CodeEnd - Target > SCAN_MAX ? Target + SCAN_MAX : CodeEnd;
 
     for (EFI_PHYSICAL_ADDRESS Current = Target;
          Current <= End && End - Current >= 2 * sizeof(UINT32);
@@ -108,6 +128,7 @@ PatchTransfer(CONST WINLOAD_IMAGE *Image)
         continue;
       }
 
+      // Already redirected to our errata block on an ExitBootServices retry.
       if (Instruction == NewBranch &&
           CompareMem((VOID *)(UINTN)Payload, mTransferShellCode,
                      sizeof(mTransferShellCode)) == 0) {
@@ -120,6 +141,26 @@ PatchTransfer(CONST WINLOAD_IMAGE *Image)
 
         if (EFI_ERROR(Status)) {
           return Status;
+        }
+
+        if (Plan.Active) {
+          UINT32 Bridge[QC_QHEE_HANDBACK_MAX_BRIDGE_WORDS];
+
+          if (QcQheeHandBackBuildBridge(&Plan, Target, BridgeBase, Bridge,
+                                        ARRAY_SIZE(Bridge)) == 0) {
+            DEBUG((DEBUG_ERROR, "KernelErrataPatcher: bridge build failed\n"));
+          } else {
+            Status = PatchWinloadMemory(BridgeBase, Bridge, BridgeSize);
+            if (EFI_ERROR(Status)) {
+              return Status;
+            }
+
+            DEBUG((DEBUG_WARN,
+                   "KernelErrataPatcher: QHEE hand-back bridge armed at %p "
+                   "(target %p, decision byte %p)\n",
+                   (VOID *)(UINTN)BridgeBase, (VOID *)(UINTN)Target,
+                   (VOID *)(UINTN)Plan.Flag));
+          }
         }
 
         return PatchWinloadMemory(Current, &NewBranch, sizeof(NewBranch));

@@ -32,13 +32,17 @@
 [Packages]
   ArmPkg/ArmPkg.dec
   MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  QcomPkg/QcomPkg.dec
 
 [LibraryClasses]
   ArmLib
   BaseMemoryLib
   CacheMaintenanceLib
   DebugLib
+  MemoryAllocationLib
   PerformanceLib
+  QcQheeHandBackLib
   UefiBootServicesTableLib
   UefiLib
 

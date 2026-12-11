@@ -46,6 +46,7 @@
 
 [LibraryClasses.common]
   AndromedaMemoryMapLib|QcomPkg/Library/AndromedaMemoryMapLib/AndromedaMemoryMapLib.inf
+  QcQheeHandBackLib|AndromedaPkg/Library/QcQheeHandBackLibNull/QcQheeHandBackLibNull.inf
   PlatformDdrBankMapLib|QcomPkg/Library/PlatformDdrBankMapLib/PlatformDdrBankMapLib.inf
   PlatformPeiLib|QcomPkg/PlatformPei/PlatformPeiLib.inf
   PlatformPrePiLib|PlatformReinitPkg/Library/Sm8350/PlatformPrePiLib/PlatformPrePiLib.inf
