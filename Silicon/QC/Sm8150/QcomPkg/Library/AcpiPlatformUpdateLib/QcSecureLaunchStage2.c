@@ -1,7 +1,7 @@
 /** @file
   Reads the per-VM stage-2 page tables that QHEE left in memory and reports
   their leaves the way hyp's IterateThroughPageTableEntries does for the RD
-  blob. The tables and hyp's VM array survive the EL2 handoff because the
+  blob. The tables and hyp's pt_context array survive the EL2 handoff because the
   HYP region and the stage-2 carveout stay reserved.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -29,7 +29,7 @@ STATIC CONST UINT64  mLevelSize[S2_LEVEL_COUNT] = { SIZE_1GB, SIZE_2MB, SIZE_4KB
 
 STATIC BOOLEAN  mHypChecked;
 STATIC BOOLEAN  mHypValid;
-STATIC UINT64   mPaVaOffset;
+STATIC UINT64   mPtMemPhysOffset;
 STATIC UINT64   mHypBase;
 STATIC UINT64   mHypEnd;
 STATIC UINT64   mCarveoutBase;
@@ -92,7 +92,7 @@ FindRegion (
   }
 }
 
-// The VM array and PA/VA offset addresses belong to the sde3 QHEE build. The
+// The pt_context and pt_mem_phys_offset addresses belong to the sde3 QHEE build. The
 // log string hyp uses in PopulatePageTableEntriesIntoAcpiForVM is checked
 // first so a different build is never read with these offsets.
 STATIC
@@ -118,8 +118,8 @@ HypStateValid (
   }
 
   if (!InRange (QC_SL_HYP_STATE_SIGNATURE_ADDR, sizeof (Signature), mHypBase, mHypEnd) ||
-      !InRange (QC_SL_HYP_PA_VA_OFFSET_ADDR, sizeof (UINT64), mHypBase, mHypEnd) ||
-      !InRange (QC_SL_HYP_VM_TABLE_ADDR, (UINT64)QC_SL_RD_VM_COUNT * QC_SL_HYP_VM_STRIDE, mHypBase, mHypEnd))
+      !InRange (QC_SL_HYP_PT_MEM_PHYS_OFFSET_ADDR, sizeof (UINT64), mHypBase, mHypEnd) ||
+      !InRange (QC_SL_HYP_PT_CONTEXT_ADDR, (UINT64)QC_SL_RD_VM_COUNT * QC_SL_HYP_PT_CONTEXT_STRIDE, mHypBase, mHypEnd))
   {
     return FALSE;
   }
@@ -129,8 +129,8 @@ HypStateValid (
     return FALSE;
   }
 
-  mPaVaOffset = *(volatile UINT64 *)(UINTN)QC_SL_HYP_PA_VA_OFFSET_ADDR;
-  mHypValid   = TRUE;
+  mPtMemPhysOffset = *(volatile UINT64 *)(UINTN)QC_SL_HYP_PT_MEM_PHYS_OFFSET_ADDR;
+  mHypValid        = TRUE;
   return TRUE;
 }
 
@@ -168,7 +168,7 @@ AddLeaf (
     {
       DEBUG((
         DEBUG_ERROR,
-        "LEAF IPA=%u PA=%016lx SIZE=%016lx ATTR=%03x XN=%x MEMATTR=%x KIND=%u\n",
+        "LEAF IPA=%016lx PA=%016lx SIZE=%016lx ATTR=%03x XN=%x MEMATTR=%x KIND=%u\n",
         Pending->Ipa,
         Pending->Pa,
         Pending->Size,
@@ -303,13 +303,13 @@ QcSlWalkHypVmStage2 (
     return EFI_UNSUPPORTED;
   }
 
-  RootVa = *(volatile UINT64 *)(UINTN)(QC_SL_HYP_VM_TABLE_ADDR + (UINT64)VmId * QC_SL_HYP_VM_STRIDE + QC_SL_HYP_VM_ROOT_OFFSET);
+  RootVa = *(volatile UINT64 *)(UINTN)(QC_SL_HYP_PT_CONTEXT_ADDR + (UINT64)VmId * QC_SL_HYP_PT_CONTEXT_STRIDE + QC_SL_HYP_PT_CONTEXT_ROOT_OFFSET);
   if (RootVa == 0) {
     return EFI_NOT_FOUND;
   }
 
-  // hyp turns table PAs into VAs by subtracting this offset, so the root PA adds it back.
-  RootPa = RootVa + mPaVaOffset;
+  // hyp turns table PAs into VAs by subtracting pt_mem_phys_offset, so the root PA adds it back.
+  RootPa = RootVa + mPtMemPhysOffset;
   if (!IsTableAllowed (RootPa)) {
     DEBUG ((DEBUG_WARN, "QcSecureLaunchLib: VM 0x%x stage-2 root 0x%lx outside HYP and carveout\n", VmId, RootPa));
     return EFI_NOT_FOUND;

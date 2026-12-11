@@ -194,8 +194,10 @@ S2SetPageReadWrite (
 }
 
 // Sets the stage-2 S2AP of every page in [efsBaseAddr, efsBaseAddr + efsBaseSize)
-// to read/write, so EL2 can reach the region the same way QHEE does before the
-// TrustZone assign call.
+// to read/write in the tables VTTBR_EL2 points to. UEFI's own EL2 runs with
+// stage 2 off, so this returns without changes there. It does not touch the
+// resident QHEE's tables (pt_context): QHEE's hyp_assign keeps those, together
+// with its memory lists, through ACSmmuMapMemoryRange.
 EFI_STATUS
 RFSSetStage2ReadWriteEL2 (
   IN UINT64  efsBaseAddr,
@@ -268,7 +270,7 @@ RFSSetStage2ReadWriteEL2 (
     Status = S2SetPageReadWrite (Root, StartLevel, Ipa, &Pool);
     if (EFI_ERROR (Status)) {
       DEBUG ((DEBUG_ERROR, "RFSSetStage2ReadWriteEL2: failed at IPA 0x%lx: %r\n", Ipa, Status));
-      return Status;
+      break;
     }
 
     __asm__ volatile ("dsb ishst\n  tlbi ipas2e1is, %0" :: "r" (Ipa >> 12) : "memory");
@@ -276,5 +278,10 @@ RFSSetStage2ReadWriteEL2 (
 
   __asm__ volatile ("dsb ish\n  tlbi vmalle1is\n  dsb ish\n  isb" ::: "memory");
 
-  return EFI_SUCCESS;
+  // Tables are taken from the front of the pool, so the unused pages are the tail.
+  if (Pool.Left != 0) {
+    gBS->FreePages ((EFI_PHYSICAL_ADDRESS)Pool.Next, Pool.Left);
+  }
+
+  return Status;
 }

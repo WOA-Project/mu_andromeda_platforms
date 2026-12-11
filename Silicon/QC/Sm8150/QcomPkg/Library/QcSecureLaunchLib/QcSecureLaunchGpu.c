@@ -15,7 +15,11 @@
 #include "QcSecureLaunchDalValues.h"
 #include "QcSecureLaunchInternal.h"
 
-// Enables the gpucc SMMU clock branch and powers its domain on. Returns FALSE on timeout.
+// Enables the gpucc SMMU clock branch and powers its domain on, in the order
+// SMMU_enable_clock passes the static clock descriptors to Clock_EnableClock in
+// hyp: the branch (CBCR) is enabled first, then the power domain is brought up.
+// HAL_clk_WaitForClockOn returns immediately when the branch is under hardware
+// control (CBCR bit 1). Returns FALSE on timeout.
 STATIC
 BOOLEAN
 GpuSmmuClockEnable (
@@ -24,9 +28,8 @@ GpuSmmuClockEnable (
 {
   UINT32  Count;
 
-  // The power domain comes up before the branch is enabled, as in hyp.
-  MmioWrite32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR,
-               MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR) & ~QC_SL_DAL_GPU_SMMU_PD_OFF);
+  MmioOr32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR, QC_SL_DAL_GPU_SMMU_CBCR_ENABLE);
+  MmioAnd32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR, ~QC_SL_DAL_GPU_SMMU_PD_OFF);
 
   for (Count = 0; Count < QC_SL_DAL_GPU_SMMU_POLL_COUNT; Count++) {
     if ((MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR) & QC_SL_DAL_GPU_SMMU_PD_ON_STATUS) != 0) {
@@ -40,8 +43,10 @@ GpuSmmuClockEnable (
     return FALSE;
   }
 
-  MmioWrite32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR,
-               MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR) | QC_SL_DAL_GPU_SMMU_CBCR_ENABLE);
+  // HAL_clk_WaitForClockOn returns at once when the branch is hardware-controlled.
+  if ((MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR) & QC_SL_DAL_GPU_SMMU_CBCR_HW_CTL) != 0) {
+    return TRUE;
+  }
 
   for (Count = 0; Count < QC_SL_DAL_GPU_SMMU_CLK_POLL_COUNT; Count++) {
     if ((MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR) & QC_SL_DAL_GPU_SMMU_CBCR_CLK_OFF) == 0) {
@@ -60,10 +65,8 @@ GpuSmmuClockDisable (
   VOID
   )
 {
-  MmioWrite32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR,
-               MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR) & ~QC_SL_DAL_GPU_SMMU_CBCR_ENABLE);
-  MmioWrite32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR,
-               MmioRead32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR) | QC_SL_DAL_GPU_SMMU_PD_OFF);
+  MmioAnd32 ((UINTN)QC_SL_DAL_GPU_SMMU_CBCR_ADDR, ~QC_SL_DAL_GPU_SMMU_CBCR_ENABLE);
+  MmioOr32 ((UINTN)QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR, QC_SL_DAL_GPU_SMMU_PD_OFF);
 }
 
 // Programs the GPU PRR base register pair, then sets ACTLR bit 5 on every SMMU
@@ -86,9 +89,9 @@ QcSlProgramGpuPrr (
     return;
   }
 
-  // hyp writes the lo value at +4 before the hi value at the config register.
-  MmioWrite32 ((UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR + 4, (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_LO);
-  MmioWrite32 ((UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR, (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_HI);
+  // hyp_gpu_prr_base_addr_phys_lo at +4 first, then _hi at the config register.
+  MmioWrite32 ((UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR + 4, (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_LO);
+  MmioWrite32 ((UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR, (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_HI);
 
   Idr1           = MmioRead32 (QC_SL_SMMU_BASE_ADDR + QC_SL_SMMU_IDR1_OFFSET);
   NumCb          = Idr1 & QC_SL_SMMU_IDR1_NUMCB_MASK;

@@ -23,7 +23,8 @@
 #include "QcSecureLaunchConstants.h"
 #include "QcSecureLaunchInternal.h"
 
-// VMIDs whose RD block is filled from the memory list (hyp VM table flag == 1).
+// VMIDs whose RD block is filled from pSharedMemoryTableHead: those with
+// ACTypeIs (VmId, 1), i.e. type 1 at +0x0C of their vmidCfgArr entry.
 STATIC CONST UINT8  mRdMemListVmids[] = { 0x02, 0x0f, 0x2b };
 
 /**

@@ -13,11 +13,9 @@
 
 [Sources]
   QcSecureLaunchLib.c
-  QcSecureLaunchDevice.c
-  QcSecureLaunchDiag.c
   QcSecureLaunchDisplay.c
   QcSecureLaunchGpu.c
-  QcSecureLaunchReserve.c
+  QcSecureLaunchMor.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -26,7 +24,6 @@
   QcomModulePkg/QcomModulePkg.dec
 
 [LibraryClasses]
-  AndromedaMemoryMapLib
   ArmLib
   BaseLib
   BaseMemoryLib
@@ -34,14 +31,9 @@
   DebugLib
   IoLib
   MemoryAllocationLib
-  RFSProtectionLib
   QcScmSipLib
   UefiBootServicesTableLib
-  UefiLib
-
-[Protocols]
-  gEfiRamPartitionProtocolGuid        ## CONSUMES
+  UefiRuntimeServicesTableLib
 
 [Guids]
-  gEfiAcpi20TableGuid                 ## CONSUMES
   gEfiEventReadyToBootGuid            ## CONSUMES

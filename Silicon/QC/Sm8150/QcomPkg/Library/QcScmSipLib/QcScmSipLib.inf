@@ -25,10 +25,9 @@
 
 [LibraryClasses]
   ArmLib
-  ArmSmcLib
   BaseMemoryLib
   DebugLib
-  MemoryAllocationLib
+  TimerLib
   UefiBootServicesTableLib
 
 [Protocols]

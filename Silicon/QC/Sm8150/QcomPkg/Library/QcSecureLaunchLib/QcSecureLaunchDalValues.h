@@ -14,23 +14,27 @@
 #ifndef QC_SECURE_LAUNCH_DAL_VALUES_H_
 #define QC_SECURE_LAUNCH_DAL_VALUES_H_
 
-#define QC_SL_DAL_HYP_SECURE_MOR_APPS_START     0x85F00000ULL
-#define QC_SL_DAL_HYP_SECURE_MOR_APPS_LEN       0x000C0000ULL
 #define QC_SL_DAL_HYP_MDP_DB_START              0x80400000ULL
 #define QC_SL_DAL_HYP_MDP_DB_LEN                0x00960000ULL
 
-// Values verified in devcfg_b (hyp_gpu_prr_*). hyp.elf writes HI at config reg +0
-// and LO at config reg +4, matching QcSlProgramGpuPrr. The register itself is not
+// /dev/hyp_config_oem properties hyp_gpu_prr_config_reg_addr,
+// hyp_gpu_prr_base_addr_phys_lo and hyp_gpu_prr_base_addr_phys_hi (values from
+// devcfg_b). SMMU_Program_GPU_PRR writes _lo at config reg +4, then _hi at +0,
+// matching QcSlProgramGpuPrr. The register itself is not
 // verified against hardware.
 #define QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR   0x02CA6008ULL
-#define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_LO      0x85F40000ULL
-#define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_HI      0x00000000ULL
+#define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_LO      0x85F40000ULL
+#define QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_HI      0x00000000ULL
 
-// gpucc_gpu_smmu_clk branch (CBCR) and its power-domain control, from the static
-// clock descriptor in hyp.elf. CBCR bit 0 enables the branch and bit 31 is the
-// clock-off status. Power-domain bit 0 set means off, and bit 31 means on.
+// gpucc_gpu_smmu_clk branch control (CBCR) and the GPU SMMU power domain
+// control register. SMMU_Program_GPU_PRR wraps the PRR write in a
+// Clock_EnableClock / Clock_DisableClock pair on this branch. Clock_EnableClock
+// enables the branch (CBCR bit 0) then brings the power domain up; the branch is
+// considered on once CBCR CLK_OFF (bit 31) clears, or immediately when the
+// branch is under hardware control (CBCR HW_CTL, bit 1).
 #define QC_SL_DAL_GPU_SMMU_CBCR_ADDR            0x02C92000ULL
 #define QC_SL_DAL_GPU_SMMU_CBCR_ENABLE          0x00000001U
+#define QC_SL_DAL_GPU_SMMU_CBCR_HW_CTL          0x00000002U
 #define QC_SL_DAL_GPU_SMMU_CBCR_CLK_OFF         0x80000000U
 #define QC_SL_DAL_GPU_SMMU_PD_CTRL_ADDR         0x02C92004ULL
 #define QC_SL_DAL_GPU_SMMU_PD_OFF               0x00000001U

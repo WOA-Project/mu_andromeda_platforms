@@ -7,27 +7,56 @@
 #ifndef QC_SECURE_LAUNCH_CONSTANTS_H_
 #define QC_SECURE_LAUNCH_CONSTANTS_H_
 
-// hyp.elf feature query, cached on first use by RESERVE_MEM.
-#define QC_SL_FEATURE_SMC_ID      0x02000310
-#define QC_SL_FEATURE_PARAM_ID    0x80000000
+#include <Protocol/scm_sip_interface.h>
 
-// hyp.elf RESERVE_MEM argument block, decoded: count (+0x10), entry stride
-// (+0x14), entry format version (+0x18) and entry array pointer (+0x20).
-// Entry: base (+0x00), base again (+0x08), size (+0x10), perm (+0x18),
-// flags (+0x20, read only when version >= 2).
-#define QC_SL_ARG_COUNT_OFFSET    0x10
-#define QC_SL_ARG_STRIDE_OFFSET   0x14
-#define QC_SL_ARG_VERSION_OFFSET  0x18
-#define QC_SL_ARG_ENTRIES_OFFSET  0x20
-#define QC_SL_ARG_MIN_SIZE        0x28
-#define QC_SL_ENTRY_MIN_SIZE      0x28
-#define QC_SL_ENTRY_BASE_OFFSET   0x08
-#define QC_SL_ENTRY_SIZE_OFFSET   0x10
-#define QC_SL_ENTRY_PERM_OFFSET   0x18
-#define QC_SL_ENTRY_FLAGS_OFFSET  0x20
-#define QC_SL_ENTRY_FLAGS_MIN_VERSION 2
-#define QC_SL_ENTRY_SKIP_BIT      BIT0
-#define QC_SL_MAX_RECORDS         0x40
+// TZ syscalls issued on the Secure Launch path, named as in tz_syscall_pub.h
+// (TZ.XF.5.2.2). The repo's scm_sip_interface.h lacks these, so they are defined
+// here from the same TZ_SYSCALL_CREATE_SMC_ID builder.
+#ifndef TZ_SVC_SMMU_PROGRAM
+#define TZ_SVC_SMMU_PROGRAM  21
+#endif
+
+// hyp_image_manager issues these two right before hyp_execute_image, in this
+// order. It ignores the result of the first one. It calls the second only
+// through hyp_enable_shm_bridge, and only while bSHMBridgeHypEnabled is 0, and a
+// failure there cancels the launch (hyp_manager_cancel_launch).
+//
+// TZ_SMMU_TRANSFER_NS_FAULT_INT_ID moves the SMMU stage-2 global and fault
+// interrupts from secure to NS EL2. Neither the device TZ nor the
+// TZ.XF.5.2.2-00117 qsee registers it, so TZ rejects it there.
+//
+// TZ_SHM_BRIDGE_ENABLE (tzbsp_enable_shm_bridge) sets TZ's bSHMBridgeTzEnabled.
+// tz_assign then refuses TZ-owned memory and TZ VMs (1, 0x14, 0x15). QcSkExt (the
+// VTL1 extension hvaa64 loads) creates and deletes bridges (TZ_SHM_BRIDGE_CREATE /
+// TZ_SHM_BRIDGE_DELETE) but never enables the mechanism itself.
+#ifndef TZ_SMMU_TRANSFER_NS_FAULT_INT_ID
+#define TZ_SMMU_TRANSFER_NS_FAULT_INT_ID  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, TZ_SVC_SMMU_PROGRAM, 0x4)
+#endif
+#ifndef TZ_SMMU_TRANSFER_NS_FAULT_INT_PARAM_ID
+#define TZ_SMMU_TRANSFER_NS_FAULT_INT_PARAM_ID  TZ_SYSCALL_CREATE_PARAM_ID_0
+#endif
+#ifndef TZ_SHM_BRIDGE_ENABLE
+#define TZ_SHM_BRIDGE_ENABLE  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, TZ_SVC_MEMORY_PROTECTION, 0x1C)
+#endif
+#ifndef TZ_SHM_BRIDGE_ENABLE_PARAM_ID
+#define TZ_SHM_BRIDGE_ENABLE_PARAM_ID  TZ_SYSCALL_CREATE_PARAM_ID_0
+#endif
+
+// Read-only query of the secure halt, DLOAD cookie and APDP debug flags.
+#ifndef TZ_INFO_GET_SEC_HALT_STATUS_ID
+#define TZ_INFO_GET_SEC_HALT_STATUS_ID  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, TZ_SVC_INFO, 0x08)
+#endif
+#ifndef TZ_INFO_GET_SEC_HALT_STATUS_ID_PARAM_ID
+#define TZ_INFO_GET_SEC_HALT_STATUS_ID_PARAM_ID  TZ_SYSCALL_CREATE_PARAM_ID_0
+#endif
+
+// Build switches for the two launch-time TZ calls, so either can be turned off.
+#ifndef QC_SL_ISSUE_SMMU_TRANSFER_NS_FAULT_INT
+#define QC_SL_ISSUE_SMMU_TRANSFER_NS_FAULT_INT  1
+#endif
+#ifndef QC_SL_ISSUE_SHM_BRIDGE_ENABLE
+#define QC_SL_ISSUE_SHM_BRIDGE_ENABLE           1
+#endif
 
 // SMMU aperture for the GPU PRR setup. The SoC-version aperture select in hyp
 // (tables A and B) resolves to this same base, so it is not repeated.

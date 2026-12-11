@@ -11,17 +11,6 @@
 #include <Base.h>
 #include <IndustryStandard/Acpi.h>
 
-EFI_STATUS
-QcSlReserveRegions (
-  IN UINT8  *Arg,
-  IN UINTN  ArgSize
-  );
-
-VOID
-QcSlReadDeviceInputs (
-  VOID
-  );
-
 VOID
 QcSlProgramGpuPrr (
   VOID
@@ -33,7 +22,7 @@ QcSlPrepareDisplaySmmuForHandoff (
   );
 
 VOID
-QcSlRegisterDiagnostics (
+QcSlSecureMor (
   VOID
   );
 
