@@ -425,14 +425,10 @@ bin_deactive (
 {
   int  i;
 
-  for (i = binNo; i >= 0; i--) {
-    if (((binNo + 1) >= MEMHEAP_MAX_BINS) ||
-        (heap_ptr->BIN[i].binToUseForMalloc != binNo))
-    {
-      break;
+  if ((binNo + 1) < MEMHEAP_MAX_BINS) {
+    for (i = binNo; (i >= 0) && (heap_ptr->BIN[i].binToUseForMalloc == binNo); i--) {
+      heap_ptr->BIN[i].binToUseForMalloc = heap_ptr->BIN[binNo + 1].binToUseForMalloc;
     }
-
-    heap_ptr->BIN[i].binToUseForMalloc = heap_ptr->BIN[binNo + 1].binToUseForMalloc;
   }
 }
 
