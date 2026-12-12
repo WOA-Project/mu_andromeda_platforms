@@ -1,10 +1,32 @@
 /** @file
   QHYP port of core/kernel/mmu/src/vm.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  VM manager: the front end over the LPAE page table code, the CPU MMU
+  (CMMU) and the SMMU. Translates VMMapAttr_t requests into LPAE stage 1
+  (hypervisor) or stage 2 (guest VM) block attributes.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// Local definitions
+//
+#define HYP_LOG_INFO   3u
+#define HYP_LOG_ERROR  4u
+
+#define VM_PAGE_MASK  0xFFFull
+
+//
+// Device (MMIO) space. Hypervisor mappings outside of it are already covered
+// by the EL2 mapping of HLOS memory once bHlosRegionMappedinEl2 is set.
+//
+#define VM_DEVICE_MEM_START  0x00020000ull
+#define VM_DEVICE_MEM_END    0x1D000000ull
+
+#define TZ_SAFE_ECO_SWA_ID     0x02001502u
+#define TZ_SAFE_ECO_SWA_PARAM  1u
 
 //
 // Local functions
@@ -28,59 +50,62 @@ encodeStage2PTAttr (
   );
 
 //
-// Data without debug information (types and values recovered from the image)
-//
-/* 0x857437c0 */
-int64  qword_857437C0[15] =
-{
-  1LL,
-  17179869188LL,
-  17179869190LL,
-  12884901891LL,
-  17179869187LL,
-  25769803780LL,
-  25769803781LL,
-  25769803780LL,
-  25769803782LL,
-  25769803782LL,
-  17179869190LL,
-  25769803780LL,
-  25769803782LL,
-  17179869190LL,
-  17179869188LL
-};
-
-//
 // Code
 //
 
-// Original: 0x8571ce84
+/**
+  Initializes the LPAE page table allocator (cold boot of the primary CPU
+  only), then the SMMU and CMMU managers.
+
+  Original: 0x8571ce84
+**/
 IxErrnoType
 VMManagerInit (
   boolean  primaryCpuColdBoot
   )
 {
-  void         *hypPTAddrStartGet2;
-  uint32_t     ret;
-  int64        hypPTPhysOffsetGet2;
-  IxErrnoType  result;
+  int  ret;
 
-  if (  !primaryCpuColdBoot
-     || (hypPTAddrStartGet2 = (void *)hypPTAddrStartGet (),
-         ret = hypPTSpaceSize (),
-         hypPTPhysOffsetGet2 = hypPTPhysOffsetGet (),
-         ((result = LPAE_Init (hypPTAddrStartGet2, ret, hypPTPhysOffsetGet2, clean_dcache_region_wrapper)) == E_SUCCESS)))
-  {
-    result = SMMUDriverInit (primaryCpuColdBoot);
-    if (result == E_SUCCESS) {
-      return CMMUManagerInit (primaryCpuColdBoot);
+  if (primaryCpuColdBoot) {
+    ret = LPAE_Init (
+            (void *)hypPTAddrStartGet (),
+            hypPTSpaceSize (),
+            hypPTPhysOffsetGet (),
+            clean_dcache_region_wrapper
+            );
+    if (ret != E_SUCCESS) {
+      return ret;
     }
   }
 
-  return result;
+  ret = SMMUDriverInit (primaryCpuColdBoot);
+  if (ret != E_SUCCESS) {
+    return ret;
+  }
+
+  return CMMUManagerInit (primaryCpuColdBoot);
 }
 
-// Original: 0x8571cf04
+/**
+  Page table cache maintenance callback for LPAE_Init.
+
+  Original: 0x8571cf00
+**/
+static void
+clean_dcache_region_wrapper (
+  void    *addr,
+  size_t  length
+  )
+{
+  cache_d_clean_region ((v_addr_t)addr, length);
+}
+
+/**
+  Creates the stage 2 page table of vmid and attaches it to the CPU MMU and
+  the SMMUs. E_NOT_SUPPORTED from either MMU is not an error.
+
+  Original: 0x8571cf04
+**/
 IxErrnoType
 VMCreate (
   ACVirtualMachineId       vmid,
@@ -88,355 +113,436 @@ VMCreate (
   const VMPageTableAttr_t  *pPageTableAttr
   )
 {
-  IxErrnoType  inited;
-  IxErrnoType  status;
+  IxErrnoType  ret;
+  IxErrnoType  cmmuRet;
 
-  inited = LPAE_InitPT (vmid, pPageTableAttr, 0);
-  if (inited == E_SUCCESS) {
-    inited = CMMUAttach (vmid, translationEnable);
-    if ((inited | 4) == 4) {
-      status = SMMUAttach (vmid, translationEnable);
-      if (status != E_NOT_SUPPORTED) {
-        return status;
-      }
-    }
+  ret = LPAE_InitPT (vmid, pPageTableAttr, NULL);
+  if (ret != E_SUCCESS) {
+    return ret;
   }
 
-  return inited;
+  cmmuRet = CMMUAttach (vmid, translationEnable);
+  if ((cmmuRet != E_SUCCESS) && (cmmuRet != E_NOT_SUPPORTED)) {
+    return cmmuRet;
+  }
+
+  ret = SMMUAttach (vmid, translationEnable);
+  if (ret == E_NOT_SUPPORTED) {
+    return cmmuRet;
+  }
+
+  return ret;
 }
 
-// Original: 0x8571cf7c
+/**
+  Enables or disables stage 2 translation of vmid in the CPU MMU and the
+  SMMUs. E_NOT_SUPPORTED from either MMU is not an error.
+
+  Original: 0x8571cf7c
+**/
 IxErrnoType
 VMSetTranslationStatus (
   ACVirtualMachineId  vmid,
   boolean             enable
   )
 {
-  IxErrnoType  status;
-  IxErrnoType  status2;
+  IxErrnoType  cmmuRet;
+  IxErrnoType  ret;
 
-  status = CMMUSetTranslationStatus (vmid, enable);
-  if ((status | 4) == 4) {
-    status2 = SMMUSetTranslationStatus (vmid, enable);
-    if (status2 != E_NOT_SUPPORTED) {
-      return status2;
-    }
+  cmmuRet = CMMUSetTranslationStatus (vmid, enable);
+  if ((cmmuRet != E_SUCCESS) && (cmmuRet != E_NOT_SUPPORTED)) {
+    return cmmuRet;
   }
 
-  return status;
+  ret = SMMUSetTranslationStatus (vmid, enable);
+  if (ret == E_NOT_SUPPORTED) {
+    return cmmuRet;
+  }
+
+  return ret;
 }
 
-// Original: 0x8571cfd8
+/**
+  Commits pending page table updates of vmid (TLB maintenance).
+
+  Original: 0x8571cfd4. Also inlined into VMCommitMappings_With_Boost,
+  VMMap, VMMapExt, VMMapRange, VMUnmapRange and VMUnmap in stock.
+**/
+__attribute__ ((always_inline))
+IxErrnoType
+VMCommitMappings (
+  ACVirtualMachineId  vmid
+  )
+{
+  return LPAE_Post_Update (vmid);
+}
+
+/**
+  VMCommitMappings, then for guest VMs on parts that need the safe ECO
+  workaround, asks TZ to apply it for vmid.
+
+  Original: 0x8571cfd8
+**/
 IxErrnoType
 VMCommitMappings_With_Boost (
   ACVirtualMachineId  vmid
   )
 {
-  IxErrnoType  result;
+  IxErrnoType  ret;
 
-  result = LPAE_Post_Update (vmid);
-  if ((vmid != AC_VM_HYP) && (result == E_SUCCESS)) {
-    if (hyp_safe_eco_swa) {
-      return hyp_make_smc (0x2001502u, 1u, 0x7FFFFFFFu, 1u, 1u, (uint32)vmid);
-    }
+  ret = VMCommitMappings (vmid);
+  if ((vmid != AC_VM_HYP) && (ret == E_SUCCESS) && hyp_safe_eco_swa) {
+    ret = hyp_make_smc (TZ_SAFE_ECO_SWA_ID, TZ_SAFE_ECO_SWA_PARAM, 0x7FFFFFFFu, 1u, 1u, (uint32)vmid);
   }
 
-  return result;
+  return ret;
 }
 
-// Original: 0x8571d038
+/**
+  Maps a page-aligned (rounded out) range into the page table of vmid,
+  without committing. The VM flags of the request are ignored.
+
+  Original: 0x8571d038
+**/
 IxErrnoType
 VMMap_NoCommit_Forced (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  uint64           value;
-  uint64_t         inputAddr2;
+  VMMapAttr_t      pmap;
+  VMMapAttr_t      *pMapAttr = &pmap;
   uint64_t         end_addr;
-  IxErrnoType      result;
-  VMMapAttr_t      pInMapAttr;
-  LPAE_map_attr_t  pOutMapAttr;
+  IxErrnoType      ret;
+  LPAE_map_attr_t  map_attr;
 
-  if (!pMapAttrvar) {
+  if (pMapAttrvar == NULL) {
     return E_BAD_ADDRESS;
   }
 
-  memcpy ((int64)&pInMapAttr, (int64)pMapAttrvar, sizeof (pInMapAttr));
-  value                            = pMapAttrvar->size + pMapAttrvar->inputAddr;
-  pOutMapAttr.table_attr.raw       = 0;
-  inputAddr2                       = pInMapAttr.inputAddr & 0xFFFFFFFFFFFFF000LL;
-  pOutMapAttr.lower_block_attr.raw = 0;
-  end_addr                         = pInMapAttr.outputAddr & 0xFFFFFFFFFFFFF000LL;
-  pOutMapAttr.upper_block_attr.raw = 0;
-  pInMapAttr.vmParam.vmFlags       = VM_FLAGS_NONE;
-  pInMapAttr.inputAddr            &= 0xFFFFFFFFFFFFF000LL;
-  pInMapAttr.outputAddr           &= 0xFFFFFFFFFFFFF000LL;
-  if ((value & 0xFFF) != 0) {
-    value = (value + 4096) & 0xFFFFFFFFFFFFF000LL;
+  memcpy (pMapAttr, pMapAttrvar, sizeof (VMMapAttr_t));
+
+  end_addr = pMapAttrvar->inputAddr + pMapAttrvar->size;
+  if ((end_addr & VM_PAGE_MASK) != 0) {
+    end_addr = (end_addr + VM_PAGE_MASK + 1) & ~VM_PAGE_MASK;
   }
 
-  pOutMapAttr.input_addr  = inputAddr2;
-  pOutMapAttr.output_addr = end_addr;
-  pOutMapAttr.size        = value - inputAddr2;
-  pInMapAttr.size         = value - inputAddr2;
+  pMapAttr->inputAddr  &= ~VM_PAGE_MASK;
+  map_attr.input_addr   = pMapAttr->inputAddr;
+  pMapAttr->outputAddr &= ~VM_PAGE_MASK;
+  map_attr.output_addr  = pMapAttr->outputAddr;
+
+  map_attr.size  = end_addr - pMapAttr->inputAddr;
+  pMapAttr->size = map_attr.size;
+
+  map_attr.table_attr.raw       = 0;
+  map_attr.lower_block_attr.raw = 0;
+  map_attr.upper_block_attr.raw = 0;
+
+  pMapAttr->vmParam.vmFlags = VM_FLAGS_NONE;
+
   if (vmid == AC_VM_HYP) {
-    result = encodeStage1PTAttr (&pOutMapAttr, &pInMapAttr);
-    if (result) {
-      return result;
+    ret = encodeStage1PTAttr (&map_attr, pMapAttr);
+    if (ret != E_SUCCESS) {
+      return ret;
     }
   } else {
-    encodeStage2PTAttr (&pOutMapAttr, &pInMapAttr);
+    encodeStage2PTAttr (&map_attr, pMapAttr);
   }
 
-  return LPAE_Map (vmid, &pOutMapAttr);
+  return LPAE_Map (vmid, &map_attr);
 }
 
-// Original: 0x8571d114
-IxErrnoType
+/**
+  Encodes stage 1 (EL2) block attributes. Only RO and RW mappings exist,
+  and writable mappings may not be executable.
+
+  Original: 0x8571d114
+**/
+static IxErrnoType
 encodeStage1PTAttr (
   LPAE_map_attr_t    *pOutMapAttr,
   const VMMapAttr_t  *pInMapAttr
   )
 {
-  VMPerm_t     perm;
-  uint16_t     raw2;
-  IxErrnoType  ret;
-  uint16_t     raw3;
+  switch (pInMapAttr->perm & (VM_PERM_R | VM_PERM_W)) {
+    case VM_PERM_RW:
+      if (pInMapAttr->perm & VM_PERM_X) {
+        hyp_log (HYP_LOG_INFO, "DEP violated");
+        return E_NOT_ALLOWED;
+      }
 
-  perm = pInMapAttr->perm;
-  if ((perm & 6) == 4) {
-    if ((perm & 1) == 0) {
-      pOutMapAttr->upper_block_attr.raw |= 2u;
-    }
+      pOutMapAttr->upper_block_attr.S1.XN = 1;
+      pOutMapAttr->lower_block_attr.S1.AP = 0; /* EL2 RW */
+      break;
 
-    raw2 = pOutMapAttr->lower_block_attr.raw & 0xFFCF | 0x20;
-  } else {
-    if ((perm & 6) != 6) {
+    case VM_PERM_R:
+      if ((pInMapAttr->perm & VM_PERM_X) == 0) {
+        pOutMapAttr->upper_block_attr.S1.XN = 1;
+      }
+
+      pOutMapAttr->lower_block_attr.S1.AP = 2; /* EL2 RO */
+      break;
+
+    default:
       return E_NOT_ALLOWED;
-    }
-
-    if ((perm & 1) != 0) {
-      hyp_log (3u, "DEP violated");
-      return E_NOT_ALLOWED;
-    }
-
-    raw2                               = pOutMapAttr->lower_block_attr.raw & 0xFFCF;
-    pOutMapAttr->upper_block_attr.raw |= 2u;
   }
 
-  pOutMapAttr->lower_block_attr.raw = raw2;
-  ret                               = E_NOT_ALLOWED;
+  //
+  // AttrIndx selects the HMAIR attribute set up for each cache type.
+  //
   switch (pInMapAttr->cacheAttr) {
     case VM_CACHE_DEVICE_nGnRnE:
-      raw3 = raw2 | 7;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 7;
+      break;
     case VM_CACHE_DEVICE_nGnRE:
-      raw3 = raw2 & 0xFFF8 | 6;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 6;
+      break;
     case VM_CACHE_DEVICE_nGRE:
-      raw3 = raw2 & 0xFFF8 | 5;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 5;
+      break;
     case VM_CACHE_DEVICE_GRE:
-      raw3 = raw2 & 0xFFF8 | 4;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 4;
+      break;
     case VM_CACHE_OUTER_NC_INNER_NC:
-      raw3 = raw2 & 0xFFF8;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 0;
+      break;
     case VM_CACHE_OUTER_NC_INNER_WB:
-      raw3 = raw2 & 0xFFF8 | 2;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 2;
+      break;
     case VM_CACHE_OUTER_WT_INNER_WT:
-      raw3 = raw2 & 0xFFF8 | 3;
-      goto LABEL_19;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 3;
+      break;
     case VM_CACHE_OUTER_WB_INNER_WB:
-      raw3 = raw2 & 0xFFF8 | 1;
-LABEL_19:
-      pOutMapAttr->lower_block_attr.raw = raw3;
-      ret                               = E_SUCCESS;
-      pOutMapAttr->lower_block_attr.raw = raw3 & 0xFE3F | ((pInMapAttr->shareAttr & 3) << 6) | 0x100;
+      pOutMapAttr->lower_block_attr.S1.AttrIndx = 1;
       break;
     default:
-      return ret;
+      return E_NOT_ALLOWED;
   }
 
-  return ret;
+  pOutMapAttr->lower_block_attr.S1.SH = pInMapAttr->shareAttr;
+  pOutMapAttr->lower_block_attr.S1.AF = 1;
+
+  return E_SUCCESS;
 }
 
-// Original: 0x8571d230
-IxErrnoType
+/**
+  Encodes stage 2 block attributes (MemAttr takes the VMCache_t value).
+
+  As in stock, nothing is returned: x0 still holds pOutMapAttr, and the
+  callers ignore the result.
+
+  Original: 0x8571d230
+**/
+static IxErrnoType
 encodeStage2PTAttr (
   LPAE_map_attr_t    *pOutMapAttr,
   const VMMapAttr_t  *pInMapAttr
   )
 {
-  VMPerm_t  perm;
-  uint16_t  raw;
-  uint16_t  raw2;
-
-  perm = pInMapAttr->perm;
-  if ((perm & 1) == 0) {
-    pOutMapAttr->upper_block_attr.raw |= 2u;
-    perm                               = pInMapAttr->perm;
+  if ((pInMapAttr->perm & VM_PERM_X) == 0) {
+    pOutMapAttr->upper_block_attr.S2.XN = 1;
   }
 
-  if ((perm & 2) != 0) {
-    pOutMapAttr->lower_block_attr.raw |= 0x20u;
-    perm                               = pInMapAttr->perm;
+  if (pInMapAttr->perm & VM_PERM_W) {
+    pOutMapAttr->lower_block_attr.S2.HAP |= 2;
   }
 
-  raw = pOutMapAttr->lower_block_attr.raw;
-  if ((perm & 4) != 0) {
-    raw                              |= 0x10u;
-    pOutMapAttr->lower_block_attr.raw = raw;
+  if (pInMapAttr->perm & VM_PERM_R) {
+    pOutMapAttr->lower_block_attr.S2.HAP |= 1;
   }
 
-  raw2                              = raw & 0xFFF0 | pInMapAttr->cacheAttr & 0xF;
-  pOutMapAttr->lower_block_attr.raw = raw2;
-  pOutMapAttr->lower_block_attr.raw = raw2 & 0xFE3F | ((pInMapAttr->shareAttr & 3) << 6) | 0x100;
-  return pOutMapAttr;
+  pOutMapAttr->lower_block_attr.S2.MemAttr = pInMapAttr->cacheAttr;
+  pOutMapAttr->lower_block_attr.S2.SH      = pInMapAttr->shareAttr;
+  pOutMapAttr->lower_block_attr.S2.AF      = 1;
+
+  return (IxErrnoType)(uintptr_t)pOutMapAttr;
 }
 
-// Original: 0x8571d298
+/**
+  As VMMap_NoCommit_Forced, keeping the VM flags of the request.
+
+  Original: 0x8571d298
+**/
 IxErrnoType
 VMMapExt_NoCommit_Forced (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  uint64           value;
-  uint64_t         inputAddr2;
+  VMMapAttr_t      pmap;
+  VMMapAttr_t      *pMapAttr = &pmap;
   uint64_t         end_addr;
-  IxErrnoType      result;
-  VMMapAttr_t      pInMapAttr;
-  LPAE_map_attr_t  pOutMapAttr;
+  IxErrnoType      ret;
+  LPAE_map_attr_t  map_attr;
 
-  if (!pMapAttrvar) {
+  if (pMapAttrvar == NULL) {
     return E_BAD_ADDRESS;
   }
 
-  memcpy ((int64)&pInMapAttr, (int64)pMapAttrvar, sizeof (pInMapAttr));
-  value                            = pMapAttrvar->size + pMapAttrvar->inputAddr;
-  pOutMapAttr.table_attr.raw       = 0;
-  inputAddr2                       = pInMapAttr.inputAddr & 0xFFFFFFFFFFFFF000LL;
-  pOutMapAttr.lower_block_attr.raw = 0;
-  end_addr                         = pInMapAttr.outputAddr & 0xFFFFFFFFFFFFF000LL;
-  pOutMapAttr.upper_block_attr.raw = 0;
-  pInMapAttr.inputAddr            &= 0xFFFFFFFFFFFFF000LL;
-  pInMapAttr.outputAddr           &= 0xFFFFFFFFFFFFF000LL;
-  if ((value & 0xFFF) != 0) {
-    value = (value + 4096) & 0xFFFFFFFFFFFFF000LL;
+  memcpy (pMapAttr, pMapAttrvar, sizeof (VMMapAttr_t));
+
+  end_addr = pMapAttrvar->inputAddr + pMapAttrvar->size;
+  if ((end_addr & VM_PAGE_MASK) != 0) {
+    end_addr = (end_addr + VM_PAGE_MASK + 1) & ~VM_PAGE_MASK;
   }
 
-  pOutMapAttr.input_addr  = inputAddr2;
-  pOutMapAttr.output_addr = end_addr;
-  pOutMapAttr.size        = value - inputAddr2;
-  pInMapAttr.size         = value - inputAddr2;
+  pMapAttr->inputAddr  &= ~VM_PAGE_MASK;
+  map_attr.input_addr   = pMapAttr->inputAddr;
+  pMapAttr->outputAddr &= ~VM_PAGE_MASK;
+  map_attr.output_addr  = pMapAttr->outputAddr;
+
+  map_attr.size  = end_addr - pMapAttr->inputAddr;
+  pMapAttr->size = map_attr.size;
+
+  map_attr.table_attr.raw       = 0;
+  map_attr.lower_block_attr.raw = 0;
+  map_attr.upper_block_attr.raw = 0;
+
   if (vmid == AC_VM_HYP) {
-    result = encodeStage1PTAttr (&pOutMapAttr, &pInMapAttr);
-    if (result) {
-      return result;
+    ret = encodeStage1PTAttr (&map_attr, pMapAttr);
+    if (ret != E_SUCCESS) {
+      return ret;
     }
   } else {
-    encodeStage2PTAttr (&pOutMapAttr, &pInMapAttr);
+    encodeStage2PTAttr (&map_attr, pMapAttr);
   }
 
-  return LPAE_Map (vmid, &pOutMapAttr);
+  return LPAE_Map (vmid, &map_attr);
 }
 
-// Original: 0x8571d370
+/**
+  Returns TRUE when the range starts or ends in device (MMIO) space.
+
+  Inlined into VMMap_NoCommit, VMMapExt_NoCommit and VMUnmap_NoCommit in
+  stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+boolean
+isDeviceMemory (
+  uint64_t  baseAddr,
+  uint64_t  size
+  )
+{
+  if (((baseAddr >= VM_DEVICE_MEM_START) && (baseAddr < VM_DEVICE_MEM_END)) ||
+      (((baseAddr + size) >= VM_DEVICE_MEM_START) && ((baseAddr + size) < VM_DEVICE_MEM_END)))
+  {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+/**
+  Maps a range into the page table of vmid, without committing. Hypervisor
+  mappings of memory already covered by the EL2 HLOS mapping only get their
+  cache lines cleaned.
+
+  Original: 0x8571d370
+**/
 IxErrnoType
 VMMap_NoCommit (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  v_addr_t  inputAddr;
-  bool      flag;
-
-  inputAddr = pMapAttrvar->inputAddr;
-  flag      = (inputAddr - 0x20000) >> 17 >= 0xE7F && inputAddr - 0x20000 + pMapAttrvar->size >= 0x1CFE0000;
-  if (!flag || (vmid != AC_VM_HYP) || !bHlosRegionMappedinEl2) {
+  if (!isDeviceMemory (pMapAttrvar->inputAddr, pMapAttrvar->size) && (vmid == AC_VM_HYP) && bHlosRegionMappedinEl2) {
+    cache_d_clean_and_inval_region (pMapAttrvar->inputAddr, pMapAttrvar->size);
+  } else {
     return VMMap_NoCommit_Forced (vmid, pMapAttrvar);
   }
 
-  cache_d_clean_and_inval_region (inputAddr, pMapAttrvar->size);
   return E_SUCCESS;
 }
 
-// Original: 0x8571d3c8
+/**
+  As VMMap_NoCommit, keeping the VM flags of the request.
+
+  Original: 0x8571d3c8
+**/
 IxErrnoType
 VMMapExt_NoCommit (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  v_addr_t  inputAddr;
-  bool      flag;
-
-  inputAddr = pMapAttrvar->inputAddr;
-  flag      = (inputAddr - 0x20000) >> 17 >= 0xE7F && inputAddr - 0x20000 + pMapAttrvar->size >= 0x1CFE0000;
-  if (!flag || (vmid != AC_VM_HYP) || !bHlosRegionMappedinEl2) {
+  if (!isDeviceMemory (pMapAttrvar->inputAddr, pMapAttrvar->size) && (vmid == AC_VM_HYP) && bHlosRegionMappedinEl2) {
+    cache_d_clean_and_inval_region (pMapAttrvar->inputAddr, pMapAttrvar->size);
+  } else {
     return VMMapExt_NoCommit_Forced (vmid, pMapAttrvar);
   }
 
-  cache_d_clean_and_inval_region (inputAddr, pMapAttrvar->size);
   return E_SUCCESS;
 }
 
-// Original: 0x8571d420
+/**
+  Maps a range into the page table of vmid and commits it.
+
+  Original: 0x8571d420
+**/
 IxErrnoType
 VMMap (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  IxErrnoType  status;
+  IxErrnoType  ret;
 
-  status = VMMap_NoCommit (vmid, pMapAttrvar);
-  if (status == E_SUCCESS) {
-    return VMCommitMappings_With_Boost (vmid);
+  ret = VMMap_NoCommit (vmid, pMapAttrvar);
+  if (ret != E_SUCCESS) {
+    hyp_log (
+      HYP_LOG_INFO,
+      "VMMap_NoCommit failed inside of VMMap 0x%x 0x%x 0x%x 0x%x",
+      ret,
+      pMapAttrvar->inputAddr,
+      pMapAttrvar->outputAddr,
+      pMapAttrvar->size
+      );
+    VMCommitMappings (vmid);
+  } else {
+    ret = VMCommitMappings_With_Boost (vmid);
   }
 
-  hyp_log (
-    3u,
-    "VMMap_NoCommit failed inside of VMMap 0x%x 0x%x 0x%x 0x%x",
-    status,
-    pMapAttrvar->inputAddr,
-    pMapAttrvar->outputAddr,
-    pMapAttrvar->size
-    );
-  LPAE_Post_Update (vmid);
-  return status;
+  return ret;
 }
 
-// Original: 0x8571d490
+/**
+  As VMMap, keeping the VM flags of the request.
+
+  Original: 0x8571d490
+**/
 IxErrnoType
 VMMapExt (
   ACVirtualMachineId  vmid,
   const VMMapAttr_t   *pMapAttrvar
   )
 {
-  IxErrnoType  status;
+  IxErrnoType  ret;
 
-  status = VMMapExt_NoCommit (vmid, pMapAttrvar);
-  if (status == E_SUCCESS) {
-    return VMCommitMappings_With_Boost (vmid);
+  ret = VMMapExt_NoCommit (vmid, pMapAttrvar);
+  if (ret != E_SUCCESS) {
+    hyp_log (
+      HYP_LOG_INFO,
+      "VMMapExt_NoCommit failed inside of VMMapExt 0x%x 0x%x 0x%x 0x%x",
+      ret,
+      pMapAttrvar->inputAddr,
+      pMapAttrvar->outputAddr,
+      pMapAttrvar->size
+      );
+    VMCommitMappings (vmid);
+  } else {
+    ret = VMCommitMappings_With_Boost (vmid);
   }
 
-  hyp_log (
-    3u,
-    "VMMapExt_NoCommit failed inside of VMMapExt 0x%x 0x%x 0x%x 0x%x",
-    status,
-    pMapAttrvar->inputAddr,
-    pMapAttrvar->outputAddr,
-    pMapAttrvar->size
-    );
-  LPAE_Post_Update (vmid);
-  return status;
+  return ret;
 }
 
-// Original: 0x8571d500
+/**
+  Maps numMappings ranges into the page table of vmid, then commits.
+  Stops at the first failure (what was mapped so far is still committed).
+
+  Original: 0x8571d500
+**/
 IxErrnoType
 VMMapRange (
   ACVirtualMachineId  vmid,
@@ -444,38 +550,31 @@ VMMapRange (
   uint32              numMappings
   )
 {
-  const VMMapAttr_t  **vmMapAttr;
-  int                ret;
-  IxErrnoType        status;
+  int          i;
+  IxErrnoType  ret;
 
-  vmMapAttr = pMapAttrvar;
-  if (!pMapAttrvar) {
+  if (pMapAttrvar == NULL) {
     return E_INVALID_ARG;
   }
 
-  if (!numMappings) {
-    return LPAE_Post_Update (vmid);
-  }
-
-  ret = 0;
-  while (1) {
-    status = VMMap_NoCommit (vmid, *vmMapAttr);
-    if (status) {
-      break;
-    }
-
-    ++vmMapAttr;
-    if (++ret >= numMappings) {
-      return LPAE_Post_Update (vmid);
+  for (i = 0; i < numMappings; i++) {
+    ret = VMMap_NoCommit (vmid, pMapAttrvar[i]);
+    if (ret != E_SUCCESS) {
+      hyp_log (HYP_LOG_INFO, "VMMap_NoCommit failed inside of VMMapRange");
+      VMCommitMappings (vmid);
+      return ret;
     }
   }
 
-  hyp_log (3u, "VMMap_NoCommit failed inside of VMMapRange");
-  LPAE_Post_Update (vmid);
-  return status;
+  return VMCommitMappings (vmid);
 }
 
-// Original: 0x8571d5a0
+/**
+  Unmaps a page-aligned (rounded out) range from the page table of vmid,
+  without committing.
+
+  Original: 0x8571d5a0
+**/
 IxErrnoType
 VMUnmap_NoCommit_Forced (
   ACVirtualMachineId  vmid,
@@ -483,30 +582,44 @@ VMUnmap_NoCommit_Forced (
   uint64_t            sizevar
   )
 {
-  uint64_t         value;
-  uint64_t         value2;
+  uint64_t         end_addr;
   LPAE_map_attr_t  map_attr;
+  IxErrnoType      ret;
+  uint64_t         inputAddr;
+  uint64_t         size;
 
-  value               = inputAddrvar & 0xFFFFFFFFFFFFF000LL;
-  map_attr.input_addr = inputAddrvar & 0xFFFFFFFFFFFFF000LL;
-  if (~inputAddrvar < sizevar) {
-    hyp_log (4u, "Bad size given to VMUnmap which causes overflow!");
+  inputAddr           = inputAddrvar & ~VM_PAGE_MASK;
+  map_attr.input_addr = inputAddr;
+
+  /* As in stock, an overflowing range is only logged. */
+  if ((inputAddrvar + sizevar) < inputAddrvar) {
+    hyp_log (HYP_LOG_ERROR, "Bad size given to VMUnmap which causes overflow!");
   }
 
-  value2                        = sizevar + inputAddrvar;
+  end_addr = inputAddrvar + sizevar;
+  if ((end_addr & VM_PAGE_MASK) != 0) {
+    end_addr = (end_addr + VM_PAGE_MASK + 1) & ~VM_PAGE_MASK;
+  }
+
+  size = end_addr - inputAddr;
+
+  map_attr.output_addr          = 0;
+  map_attr.size                 = size;
   map_attr.table_attr.raw       = 0;
   map_attr.lower_block_attr.raw = 0;
   map_attr.upper_block_attr.raw = 0;
-  if (((sizevar + inputAddrvar) & 0xFFF) != 0) {
-    value2 = (sizevar + inputAddrvar + 4096) & 0xFFFFFFFFFFFFF000LL;
-  }
 
-  map_attr.output_addr = 0;
-  map_attr.size        = value2 - value;
-  return LPAE_Unmap (vmid, &map_attr);
+  ret = LPAE_Unmap (vmid, &map_attr);
+
+  return ret;
 }
 
-// Original: 0x8571d650
+/**
+  Unmaps numMappings ranges of sizevar bytes from the page table of vmid,
+  then commits. Stops at the first failure.
+
+  Original: 0x8571d650
+**/
 IxErrnoType
 VMUnmapRange (
   ACVirtualMachineId  vmid,
@@ -515,32 +628,28 @@ VMUnmapRange (
   uint32              numMappings
   )
 {
-  int          ret;
-  IxErrnoType  status;
+  int          i;
+  IxErrnoType  ret;
 
-  if (!numMappings) {
-    return LPAE_Post_Update (vmid);
-  }
-
-  ret = 0;
-  while (1) {
-    status = VMUnmap_NoCommit (vmid, *inputAddrvar, sizevar);
-    if (status) {
-      break;
-    }
-
-    ++inputAddrvar;
-    if (++ret >= numMappings) {
-      return LPAE_Post_Update (vmid);
+  for (i = 0; i < numMappings; i++) {
+    ret = VMUnmap_NoCommit (vmid, inputAddrvar[i], sizevar);
+    if (ret != E_SUCCESS) {
+      hyp_log (HYP_LOG_INFO, "VMUnmap_NoCommit failed inside of VMUnmapRange");
+      VMCommitMappings (vmid);
+      return ret;
     }
   }
 
-  hyp_log (3u, "VMUnmap_NoCommit failed inside of VMUnmapRange");
-  LPAE_Post_Update (vmid);
-  return status;
+  return VMCommitMappings (vmid);
 }
 
-// Original: 0x8571d6ec
+/**
+  Unmaps a range from the page table of vmid, without committing. As for
+  VMMap_NoCommit, hypervisor ranges covered by the EL2 HLOS mapping stay
+  mapped and only get their cache lines cleaned.
+
+  Original: 0x8571d6ec
+**/
 IxErrnoType
 VMUnmap_NoCommit (
   ACVirtualMachineId  vmid,
@@ -548,19 +657,20 @@ VMUnmap_NoCommit (
   uint64_t            sizevar
   )
 {
-  if (  ((inputAddrvar - 0x20000) >> 17 < 0xE7F)
-     || (inputAddrvar - 0x20000 + sizevar < 0x1CFE0000)
-     || (vmid != AC_VM_HYP)
-     || !bHlosRegionMappedinEl2)
-  {
+  if (!isDeviceMemory (inputAddrvar, sizevar) && (vmid == AC_VM_HYP) && bHlosRegionMappedinEl2) {
+    cache_d_clean_and_inval_region (inputAddrvar, sizevar);
+  } else {
     return VMUnmap_NoCommit_Forced (vmid, inputAddrvar, sizevar);
   }
 
-  cache_d_clean_and_inval_region (inputAddrvar, sizevar);
   return E_SUCCESS;
 }
 
-// Original: 0x8571d744
+/**
+  Unmaps a range from the page table of vmid and commits it.
+
+  Original: 0x8571d744
+**/
 IxErrnoType
 VMUnmap (
   ACVirtualMachineId  vmid,
@@ -568,19 +678,24 @@ VMUnmap (
   uint64_t            sizevar
   )
 {
-  IxErrnoType  status;
+  IxErrnoType  ret;
 
-  status = VMUnmap_NoCommit (vmid, inputAddrvar, sizevar);
-  if (status == E_SUCCESS) {
-    return VMCommitMappings_With_Boost (vmid);
+  ret = VMUnmap_NoCommit (vmid, inputAddrvar, sizevar);
+  if (ret != E_SUCCESS) {
+    hyp_log (HYP_LOG_INFO, "VMUnmap_NoCommit failed inside of VMUnmap");
+    VMCommitMappings (vmid);
+  } else {
+    ret = VMCommitMappings_With_Boost (vmid);
   }
 
-  hyp_log (3u, "VMUnmap_NoCommit failed inside of VMUnmap");
-  LPAE_Post_Update (vmid);
-  return status;
+  return ret;
 }
 
-// Original: 0x8571d798
+/**
+  Reports whether a page-aligned (rounded out) range is mapped for vmid.
+
+  Original: 0x8571d798
+**/
 IxErrnoType
 VMIsMapped (
   ACVirtualMachineId  vmid,
@@ -589,10 +704,17 @@ VMIsMapped (
   VMMapStatus_t       *pMapStatus
   )
 {
-  return LPAE_IsMapped (vmid, inputAddr & 0xFFFFFFFFFFFFF000LL, (size + 4095) & 0xFFFFFFFFFFFFF000LL, pMapStatus);
+  inputAddr &= ~VM_PAGE_MASK;
+  size       = (size + VM_PAGE_MASK) & ~VM_PAGE_MASK;
+
+  return LPAE_IsMapped (vmid, inputAddr, size, pMapStatus);
 }
 
-// Original: 0x8571d7a8
+/**
+  As VMIsMapped, also returning the permissions of the mapping.
+
+  Original: 0x8571d7a8
+**/
 IxErrnoType
 VMIsMappedExt (
   ACVirtualMachineId  vmid,
@@ -601,28 +723,51 @@ VMIsMappedExt (
   VMMapPermInfo_t     *pMapPermInfo
   )
 {
-  return LPAE_IsMappedExt (vmid, inputAddr & 0xFFFFFFFFFFFFF000LL, (size + 4095) & 0xFFFFFFFFFFFFF000LL, pMapPermInfo);
+  inputAddr &= ~VM_PAGE_MASK;
+  size       = (size + VM_PAGE_MASK) & ~VM_PAGE_MASK;
+
+  return LPAE_IsMappedExt (vmid, inputAddr, size, pMapPermInfo);
 }
 
-// Original: 0x8571d7b8
+/**
+  Classifies an AC VM by how the hypervisor translates it.
+
+  Original: 0x8571d7b8
+**/
 ac_vmid_classifier_t
 vm_classify_ac_vmid (
   ACVirtualMachineId  acvm
   )
 {
-  if ((uint32)(acvm - 3) > 0x1D) {
-    return VMTYPE_OTHER;
-  } else {
-    return *((_DWORD *)&qword_857437C0[-1] + acvm - 1);
-  }
-}
+  switch (acvm) {
+    case AC_VM_HYP:
+      return VMTYPE_EL2_TREGIME;
 
-// Original: 0x8571cf00
-void
-clean_dcache_region_wrapper (
-  void    *addr,
-  size_t  length
-  )
-{
-  cache_d_clean_region ((v_addr_t)addr, length);
+    case AC_VM_HLOS:
+      return VMTYPE_NORMAL_NESTED;
+
+    case AC_VM_CP_BITSTREAM:
+    case AC_VM_CP_PIXEL:
+    case AC_VM_CP_NON_PIXEL:
+      return VMTYPE_HEADLESS_NESTED;
+
+    case AC_VM_SSC_Q6_ELF:
+    case AC_VM_ADSP_Q6_ELF:
+    case AC_VM_CP_TOUCH:
+    case AC_VM_VIDEO_FW:
+    case AC_VM_CP_CAMERA:
+    case AC_VM_CP_SECDISP:
+    case AC_VM_WLAN:
+    case AC_VM_WLAN_COPYENG:
+    case AC_VM_CDSP_Q6_ELF:
+    case AC_VM_CVP_FW:
+    case AC_VM_HLOS_GSI:
+      return VMTYPE_HEADLESS_S2ONLY;
+
+    case AC_VM_MSS_MSA:
+      return VMTYPE_MSMPU;
+
+    default:
+      return VMTYPE_OTHER;
+  }
 }

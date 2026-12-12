@@ -10,18 +10,6 @@
 // Code
 //
 
-/**
-  Unmaps SMEM after chip info has been read; SMEM stays mapped here.
-
-  Original: 0x85731948
-**/
-void
-ChipInfo_UnmapSMem (
-  void
-  )
-{
-}
-
 // Original: 0x857318f0
 DalPlatformInfoSMemType *
 ChipInfo_GetSocInfo (
@@ -44,6 +32,18 @@ ChipInfo_GetSocInfo (
   }
 
   return result;
+}
+
+/**
+  Unmaps SMEM after chip info has been read; SMEM stays mapped here.
+
+  Original: 0x85731948
+**/
+void
+ChipInfo_UnmapSMem (
+  void
+  )
+{
 }
 
 // Original: 0x8573194c

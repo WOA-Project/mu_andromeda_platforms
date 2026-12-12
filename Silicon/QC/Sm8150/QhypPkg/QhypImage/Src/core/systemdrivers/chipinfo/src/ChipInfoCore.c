@@ -1,16 +1,3 @@
-/**
-  RCINIT entry point of the chip info driver.
-
-  Original: 0x857317d4
-**/
-void
-ChipInfo_Init_RCINIT (
-  void
-  )
-{
-  ChipInfo_Init ();
-}
-
 /** @file
   QHYP port of core/systemdrivers/chipinfo/src/ChipInfoCore.c (SC8180X hyp.elf, TZ.XF.5.7).
 
@@ -29,6 +16,19 @@ ChipInfoCtxtType  ChipInfoCtxt;
 //
 // Code
 //
+
+/**
+  RCINIT entry point of the chip info driver.
+
+  Original: 0x857317d4
+**/
+void
+ChipInfo_Init_RCINIT (
+  void
+  )
+{
+  ChipInfo_Init ();
+}
 
 // Original: 0x857317d8
 DALResult

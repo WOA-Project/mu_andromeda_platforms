@@ -22,6 +22,18 @@ int_mask_at_cpu (
   return cpu_exp_mask (ic_int_type_to_cpu_exp_mask2);
 }
 
+// Original: 0x85725f28
+uint32_t
+int_unmask_at_cpu (
+  uint32_t  int_type
+  )
+{
+  short  ic_int_type_to_cpu_exp_mask2;
+
+  ic_int_type_to_cpu_exp_mask2 = ic_int_type_to_cpu_exp_mask (int_type);
+  return cpu_exp_unmask (ic_int_type_to_cpu_exp_mask2);
+}
+
 /**
   Restores the CPU exception mask state saved by the matching disable.
 
@@ -33,18 +45,6 @@ int_restore_at_cpu (
   )
 {
   cpu_exp_state_restore (prev_state);
-}
-
-// Original: 0x85725f28
-uint32_t
-int_unmask_at_cpu (
-  uint32_t  int_type
-  )
-{
-  short  ic_int_type_to_cpu_exp_mask2;
-
-  ic_int_type_to_cpu_exp_mask2 = ic_int_type_to_cpu_exp_mask (int_type);
-  return cpu_exp_unmask (ic_int_type_to_cpu_exp_mask2);
 }
 
 // Original: 0x85725f40

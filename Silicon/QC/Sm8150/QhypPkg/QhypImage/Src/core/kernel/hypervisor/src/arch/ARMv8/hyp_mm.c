@@ -875,18 +875,6 @@ hypGetRamPartitionTable (
   return E_SUCCESS;
 }
 
-/**
-  Maps the ADSP secure table; nothing to do on this target.
-
-  Original: 0x85712f4c
-**/
-void
-map_ADSP_Secure_Table (
-  void
-  )
-{
-}
-
 // Original: 0x85712e38
 IxErrnoType
 isHypMemory (
@@ -927,6 +915,18 @@ isHypMemory (
     *isHyp = 1;
     return E_BAD_ADDRESS;
   }
+}
+
+/**
+  Maps the ADSP secure table; nothing to do on this target.
+
+  Original: 0x85712f4c
+**/
+void
+map_ADSP_Secure_Table (
+  void
+  )
+{
 }
 
 // Original: 0x85712f50
@@ -1628,20 +1628,6 @@ hyp_mm_cold_init (
   bHypColdBootComplete = 1;
 }
 
-/**
-  Test hook around hyp_mm_cold_init.
-
-  Original: 0x85714414
-**/
-void
-hyp_mm_cold_init_test_wrapper (
-  uint64_t  image_data_start_addr,
-  uint64_t  image_data_end_addr
-  )
-{
-  hyp_mm_cold_init (image_data_start_addr, image_data_end_addr);
-}
-
 // Original: 0x857141b8
 void
 hypPTAddrStartInit (
@@ -1772,6 +1758,20 @@ LABEL_17:
     *((_QWORD *)ptr4 + 11)           = value11;
     ramPartExportTableEntry3->length = available_DDR_length;
   }
+}
+
+/**
+  Test hook around hyp_mm_cold_init.
+
+  Original: 0x85714414
+**/
+void
+hyp_mm_cold_init_test_wrapper (
+  uint64_t  image_data_start_addr,
+  uint64_t  image_data_end_addr
+  )
+{
+  hyp_mm_cold_init (image_data_start_addr, image_data_end_addr);
 }
 
 // Original: 0x85714418

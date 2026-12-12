@@ -7,6 +7,24 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define DAL_SUCCESS  0
+
+#define TCSR_SOC_HW_VERSION_ADDR  0x01FC8000u
+#define SOC_HW_VERSION_V2         0x60060200u /* smmuConfigInfoV2 from this version on */
+
+#define SMMU_GPU_CLOCK_ERR       14 /* SMMU_enable_clock / SMMU_disable_clock failure */
+#define GPU_APERTURE_REG_COUNT   4u
+#define GPU_APERTURE_ADDR_MASK   0xFFFFFu
+
+#define GPU_APERTURE_CNTL_LO_ADDR  0x02C60000u
+#define GPU_APERTURE_CNTL_HI_ADDR  0x02C60004u
+#define GPU_APERTURE_CNTL_ADDR     0x02C60008u
+
+#define SMMU_MAX_SECURE_MIDS  20u
+
+//
 // Local functions
 //
 static void
@@ -21,6 +39,14 @@ validate_and_program_pair (
 // Data
 //
 static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4];
+
+static void
+validate_and_program_pair (
+  uint32_t  baseVirtAddr,
+  uint32_t  first_s2cb_idx,
+  uint32_t  cb_idx,
+  uint32_t  reg_idx
+  );
 
 /* No address: declared in the stock debug info, not placed in the image. */
 struct smmu_tlb_info_s  smmu_tlb_info_table[2];
@@ -60,7 +86,38 @@ static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4] = {
 // Code
 //
 
-// Original: 0x857284c4
+/**
+  Returns the configuration entry of an SMMU instance, from the table that
+  matches the SoC hardware version.
+
+  Original: 0x857285fc. Also inlined into smmu_tz_dyn_gpu_aper_reg_syscall
+  and SMMU_Program_GPU_PRR in stock.
+**/
+__attribute__ ((always_inline))
+SMMUDeviceConfigEntry_t *
+SMMU_GetDeviceConfigEntry (
+  SMMUDeviceId_t  smmuDeviceID
+  )
+{
+  uint32  socVersion;
+
+  socVersion = *(volatile uint32 *)(uintptr_t)TCSR_SOC_HW_VERSION_ADDR;
+
+  if (socVersion < SOC_HW_VERSION_V2) {
+    return &smmuConfigInfo[0].SMMUDeviceConfig[smmuDeviceID];
+  }
+
+  return &smmuConfigInfoV2[0].SMMUDeviceConfig[smmuDeviceID];
+}
+
+/**
+  Syscall: points GPU aperture registers at GPU SMMU S1 context banks.
+
+  Each reg_cb_pair_n packs two (context bank, aperture register) pairs:
+  cb1 in bits 7:0, reg1 in 15:8, cb2 in 23:16, reg2 in 31:24.
+
+  Original: 0x857284c4
+**/
 int
 smmu_tz_dyn_gpu_aper_reg_syscall (
   uint32_t  reg_cb_pair_1,
@@ -69,73 +126,79 @@ smmu_tz_dyn_gpu_aper_reg_syscall (
   uint32_t  reg_cb_pair_4
   )
 {
+  uint32_t                 reg_pairs[4] = { reg_cb_pair_1, reg_cb_pair_2, reg_cb_pair_3, reg_cb_pair_4 };
   uint32_t                 first_s2cb_idx;
-  SMMUDeviceConfigEntry_t  **p_SMMUDeviceConfig;
+  SMMUAddr_t               baseVirtAddr;
+  uint32_t                 reg2;
+  uint32_t                 cb2;
+  uint32_t                 cb1;
+  uint32_t                 reg1;
+  uint32_t                 i;
   SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
-  uint32_t                 baseVirtAddr;
-  int64                    value;
-  uint32_t                 *i;
-  uint32_t                 value2;
-  _DWORD                   reg_pairs[3];
 
-  reg_pairs[0]   = reg_cb_pair_2;
-  reg_pairs[1]   = reg_cb_pair_3;
-  reg_pairs[2]   = reg_cb_pair_4;
-  first_s2cb_idx = -1;
-  if ((*(volatile _DWORD *)0x1FC8000ULL) >= 0x60060200u) {
-    p_SMMUDeviceConfig = &smmuConfigInfoV2[0].SMMUDeviceConfig;
-  } else {
-    p_SMMUDeviceConfig = &smmuConfigInfo[0].SMMUDeviceConfig;
+  pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry (SMMU_MMSS_OXILI);
+  baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+  //
+  // S1 context banks come first; the first S2 bank ends the valid range.
+  //
+  first_s2cb_idx = 0;
+  while (pSMMUDeviceConfigEntry->ctxBankConfigEntry[first_s2cb_idx].eCBType != SMMU_CB_S2_CTX) {
+    first_s2cb_idx++;
   }
 
-  pSMMUDeviceConfigEntry = *p_SMMUDeviceConfig;
-  baseVirtAddr           = pSMMUDeviceConfigEntry[1].baseVirtAddr;
-  do {
-    ++first_s2cb_idx;
-  } while (pSMMUDeviceConfigEntry[1].ctxBankConfigEntry[first_s2cb_idx].eCBType);
-
-  if (SMMU_enable_clock (SMMU_MMSS_OXILI)) {
-    return 14;
+  if (SMMU_enable_clock (SMMU_MMSS_OXILI) != 0) {
+    return SMMU_GPU_CLOCK_ERR;
   }
 
-  value = 0;
-  for (i = reg_pairs; ; ++i) {
-    validate_and_program_pair (baseVirtAddr, first_s2cb_idx, (uint8)reg_cb_pair_1, BYTE1 (reg_cb_pair_1));
-    validate_and_program_pair (baseVirtAddr, first_s2cb_idx, BYTE2 (reg_cb_pair_1), HIBYTE (reg_cb_pair_1));
-    if (++value == 4) {
-      break;
-    }
+  for (i = 0; i < 4; i++) {
+    cb1  = reg_pairs[i] & 0xFF;
+    reg1 = (reg_pairs[i] >> 8) & 0xFF;
+    cb2  = (reg_pairs[i] >> 16) & 0xFF;
+    reg2 = reg_pairs[i] >> 24;
 
-    value2        = *i;
-    reg_cb_pair_1 = value2;
+    validate_and_program_pair (baseVirtAddr, first_s2cb_idx, cb1, reg1);
+    validate_and_program_pair (baseVirtAddr, first_s2cb_idx, cb2, reg2);
   }
 
-  if (SMMU_disable_clock (SMMU_MMSS_OXILI)) {
-    return 14;
-  } else {
-    return 0;
+  if (SMMU_disable_clock (SMMU_MMSS_OXILI) != 0) {
+    return SMMU_GPU_CLOCK_ERR;
   }
+
+  return 0;
 }
 
-// Original: 0x857285fc
-SMMUDeviceConfigEntry_t *
-SMMU_GetDeviceConfigEntry (
-  SMMUDeviceId_t  smmuDeviceID
+/**
+  Returns the offset of context bank 0 from the SMMU base: the global
+  register space is (2 << NUMPAGENDXB) pages of 4 KB or 64 KB.
+
+  Inlined into validate_and_program_pair in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+uint32
+SMMU_HAL_CTX_BANK0_OFFSET (
+  uint32  baseAddr
   )
 {
-  SMMUDeviceConfigEntry_t  **p_SMMUDeviceConfig;
+  uint32                  uNumPage;
+  uint32                  uPageSize;
+  SMMU_HAL_Secure_IDR1_t  uIDR1Val;
 
-  if ((*(volatile uint32 *)0x1FC8000ULL) >= 0x60060200u) {
-    p_SMMUDeviceConfig = &smmuConfigInfoV2[0].SMMUDeviceConfig;
-  } else {
-    p_SMMUDeviceConfig = &smmuConfigInfo[0].SMMUDeviceConfig;
-  }
+  uIDR1Val.raw = 0;
+  SMMUHAL_GetSecureIDR1 (baseAddr, &uIDR1Val);
+  uPageSize = uIDR1Val.formatted.PAGESIZE ? 0x10000 : 0x1000;
+  uNumPage  = 2 << uIDR1Val.formatted.NUMPAGENDXB;
 
-  return &(*p_SMMUDeviceConfig)[smmuDeviceID];
+  return uPageSize * uNumPage;
 }
 
-// Original: 0x85728640
-void
+/**
+  Points GPU aperture register reg_idx at S1 context bank cb_idx, when the
+  bank is an S1 bank and the register exists.
+
+  Original: 0x85728640
+**/
+static void
 validate_and_program_pair (
   uint32_t  baseVirtAddr,
   uint32_t  first_s2cb_idx,
@@ -143,129 +206,158 @@ validate_and_program_pair (
   uint32_t  reg_idx
   )
 {
-  aperture_reg_map_element  *regaddr;
-  SMMU_HAL_Secure_IDR1_t    uIDR1Val;
+  uint32_t  s1cboffset;
+  uint32_t  s1cbaddr;
+  uint64_t  regaddr;
 
-  uIDR1Val.raw = 0;
-  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &uIDR1Val);
-  if ((cb_idx < first_s2cb_idx) && (reg_idx <= 3)) {
-    regaddr                      = &g_tzbsp_gpu_aperture_reg_map[reg_idx];
-    *(_DWORD *)regaddr->reg_addr = (baseVirtAddr
-                                    + (cb_idx << 12)
-                                    + ((((int)uIDR1Val.raw >> 31) & 0xF000) + 4096) * (2 << ((uIDR1Val.raw >> 28) & 7)))
-                                   & 0xFFFFF;
-    regaddr->cb_idx = cb_idx;
+  s1cboffset = cb_idx << 12;
+  s1cbaddr   = baseVirtAddr + SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + s1cboffset;
+
+  if ((cb_idx < first_s2cb_idx) && (reg_idx < GPU_APERTURE_REG_COUNT)) {
+    regaddr                                     = g_tzbsp_gpu_aperture_reg_map[reg_idx].reg_addr;
+    *(volatile uint32_t *)(uintptr_t)regaddr    = s1cbaddr & GPU_APERTURE_ADDR_MASK;
+    g_tzbsp_gpu_aperture_reg_map[reg_idx].cb_idx = cb_idx;
   }
 }
 
-// Original: 0x857286f8
+/**
+  Programs the GPU SMMU PRR (partially resident) page address from the OEM
+  devcfg and enables PRR in every context bank.
+
+  @retval 0                   Success.
+  @retval -1 .. -4            OEM devcfg handle or property missing.
+  @retval SMMU_GPU_CLOCK_ERR  SMMU clock failure.
+
+  Original: 0x857286f8
+**/
 int
 SMMU_Program_GPU_PRR (
   void
   )
 {
-  SMMUDeviceConfigEntry_t  **p_SMMUDeviceConfig;
-  uint32                   baseVirtAddr;
-  uint32                   *dwVal;
-  uint32                   value;
-  uint32                   value2;
-  int                      ctxBankNumber;
-  SMMU_HAL_Secure_IDR1_t   SecureIdr1;
-  DALSYSPropertyVar        pDALPropVar;
+  DevCfgMemAddr            hProps_oem[2];
+  uint32_t                 prr_base_addr_phys_hi;
+  uint32_t                 prr_base_addr_phys_lo;
+  SMMUAddr_t               baseVirtAddr;
+  DALSYSPropertyVar        PropVar;
+  SMMU_HAL_Secure_IDR1_t   idr1Val;
+  int                      i;
   SMMU_HAL_CBn_ACTLR_t     actlr;
-  DALSYSMemAddr            hDALProps[2];
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  volatile uint32_t        *prr_cfg_reg_addr_lo;
+  volatile uint32_t        *prr_cfg_reg_addr_hi;
 
-  SecureIdr1.raw     = 0;
-  p_SMMUDeviceConfig = &smmuConfigInfoV2[0].SMMUDeviceConfig;
-  if ((*(volatile _DWORD *)0x1FC8000ULL) < 0x60060200u) {
-    p_SMMUDeviceConfig = &smmuConfigInfo[0].SMMUDeviceConfig;
-  }
+  idr1Val.raw = 0;
 
-  baseVirtAddr = (*p_SMMUDeviceConfig)[1].baseVirtAddr;
-  if (DALSYS_GetDALPropertyHandleStrEx ("/dev/hyp_config_oem", hDALProps, DEVCFG_PROP_INFO_OEM)) {
+  pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry (SMMU_MMSS_OXILI);
+  baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+  if (DALSYS_GetDALPropertyHandleStrEx ("/dev/hyp_config_oem", hProps_oem, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
     return -1;
   }
 
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_gpu_prr_config_reg_addr", 0, &pDALPropVar)) {
+  if (DALSYS_GetPropertyValue (hProps_oem, "hyp_gpu_prr_config_reg_addr", 0, &PropVar) != DAL_SUCCESS) {
     return -2;
   }
 
-  dwVal = (uint32 *)pDALPropVar.Val.dwVal;
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_gpu_prr_base_addr_phys_hi", 0, &pDALPropVar)) {
+  prr_cfg_reg_addr_lo = (volatile uint32_t *)(uintptr_t)PropVar.Val.dwVal;
+  prr_cfg_reg_addr_hi = prr_cfg_reg_addr_lo + 1;
+
+  if (DALSYS_GetPropertyValue (hProps_oem, "hyp_gpu_prr_base_addr_phys_hi", 0, &PropVar) != DAL_SUCCESS) {
     return -3;
   }
 
-  value = pDALPropVar.Val.dwVal;
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_gpu_prr_base_addr_phys_lo", 0, &pDALPropVar)) {
+  prr_base_addr_phys_hi = PropVar.Val.dwVal;
+
+  if (DALSYS_GetPropertyValue (hProps_oem, "hyp_gpu_prr_base_addr_phys_lo", 0, &PropVar) != DAL_SUCCESS) {
     return -4;
   }
 
-  value2 = pDALPropVar.Val.dwVal;
-  if (SMMU_enable_clock (SMMU_MMSS_OXILI)) {
-    return 14;
+  prr_base_addr_phys_lo = PropVar.Val.dwVal;
+
+  if (SMMU_enable_clock (SMMU_MMSS_OXILI) != 0) {
+    return SMMU_GPU_CLOCK_ERR;
   }
 
-  *dwVal   = value2;
-  dwVal[1] = value;
-  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &SecureIdr1);
-  if (SecureIdr1.raw) {
-    ctxBankNumber = 0;
-    do {
-      SMMUHAL_GetACTLR (baseVirtAddr, ctxBankNumber, &actlr);
-      actlr.raw |= 0x20u;
-      SMMUHAL_SetACTLR (baseVirtAddr, ctxBankNumber++, actlr);
-    } while (ctxBankNumber < LOBYTE (SecureIdr1.raw));
+  *prr_cfg_reg_addr_lo = prr_base_addr_phys_lo;
+  *prr_cfg_reg_addr_hi = prr_base_addr_phys_hi;
+
+  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
+  for (i = 0; i < idr1Val.formatted.NUMCB; i++) {
+    SMMUHAL_GetACTLR (baseVirtAddr, i, &actlr);
+    actlr.formatted.PRR_ENABLE = 1;
+    SMMUHAL_SetACTLR (baseVirtAddr, i, actlr);
   }
 
-  if (SMMU_disable_clock (SMMU_MMSS_OXILI)) {
-    return 14;
-  } else {
-    return 0;
+  if (SMMU_disable_clock (SMMU_MMSS_OXILI) != 0) {
+    return SMMU_GPU_CLOCK_ERR;
   }
+
+  return 0;
 }
 
-// Original: 0x857288a4
+/**
+  Programs the GPU aperture control registers.
+
+  Original: 0x857288a4
+**/
 void
 SMMU_ProgramGPUAPRegisters (
   void
   )
 {
-  (*(volatile uint32 *)0x2C60000ULL) = 688128;
-  (*(volatile uint32 *)0x2C60004ULL) = 692224;
-  (*(volatile uint32 *)0x2C60008ULL) = 0;
+  *(volatile uint32 *)(uintptr_t)GPU_APERTURE_CNTL_LO_ADDR = 0x000A8000;
+  *(volatile uint32 *)(uintptr_t)GPU_APERTURE_CNTL_HI_ADDR = 0x000A9000;
+  *(volatile uint32 *)(uintptr_t)GPU_APERTURE_CNTL_ADDR    = 0;
 }
 
-// Original: 0x857288c4
+/**
+  Returns the number of secure SMMU masters.
+
+  Original: 0x857288c4
+**/
 uint32
 SMMU_GetMaxSecureMIDs (
   void
   )
 {
-  return 20;
+  return SMMU_MAX_SECURE_MIDS;
 }
 
-// Original: 0x857288cc
+/**
+  Maps a TZ device to the SMMU instance that translates it.
+
+  Original: 0x857288cc
+**/
 SMMUDeviceId_t
 SMMU_map_tzDev_to_smmuDev (
   tz_device_e_type  tzDev
   )
 {
-  if ((uint32)tzDev > TZ_DEVICE_JPEG) {
-    return SMMU_MASTER_DEV_ID_COUNT;
-  }
-
-  if (((1 << tzDev) & 0xF600047) != 0) {
-    return SMMU_APPS_TCU;
-  }
-
-  if (tzDev == TZ_DEVICE_GPU) {
-    return SMMU_MMSS_OXILI;
-  } else {
-    return SMMU_MASTER_DEV_ID_COUNT;
+  switch (tzDev) {
+    case TZ_DEVICE_VIDEO:
+    case TZ_DEVICE_MDSS:
+    case TZ_DEVICE_LPASS:
+    case TZ_DEVICE_LPASS_CORE:
+    case TZ_DEVICE_ROT:
+    case TZ_DEVICE_VFE:
+    case TZ_DEVICE_ANOC1:
+    case TZ_DEVICE_ANOC2:
+    case TZ_DEVICE_CPP:
+    case TZ_DEVICE_JPEG:
+      return SMMU_APPS_TCU;
+    case TZ_DEVICE_GPU:
+      return SMMU_MMSS_OXILI;
+    default:
+      return SMMU_MASTER_DEV_ID_COUNT;
   }
 }
 
-// Original: 0x8572890c
+/**
+  Maps an SMMU instance back to its TZ device (only the GPU SMMU has one).
+
+  Original: 0x8572890c
+**/
 tz_device_e_type
 SMMU_map_smmuDev_to_tzDev (
   SMMUDeviceId_t  sDev
@@ -273,7 +365,7 @@ SMMU_map_smmuDev_to_tzDev (
 {
   if (sDev == SMMU_MMSS_OXILI) {
     return TZ_DEVICE_GPU;
-  } else {
-    return TZ_DEVICE_COUNT;
   }
+
+  return TZ_DEVICE_COUNT;
 }

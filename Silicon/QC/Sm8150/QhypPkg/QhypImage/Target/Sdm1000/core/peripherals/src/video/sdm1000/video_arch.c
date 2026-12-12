@@ -78,18 +78,6 @@ pil_video_program_cpa_vars (
   (*(volatile uint32 *)0xAAE1024ULL) = cpa_end;
 }
 
-/**
-  Enables the video clocks needed for PIL; nothing to do on this target.
-
-  Original: 0x8571fcbc
-**/
-void
-pil_video_enable_clocks (
-  void
-  )
-{
-}
-
 // Original: 0x8571fc1c
 void
 pil_video_program_nonpix_vars (
@@ -132,6 +120,18 @@ pil_video_program_nonpix_vars (
   (*(volatile uint32 *)0xAAE1148ULL) = 0;
   (*(volatile uint32 *)0xAAE114CULL) = 0;
   (*(volatile uint32 *)0xAAE1150ULL) = 0;
+}
+
+/**
+  Enables the video clocks needed for PIL; nothing to do on this target.
+
+  Original: 0x8571fcbc
+**/
+void
+pil_video_enable_clocks (
+  void
+  )
+{
 }
 
 // Original: 0x8571fcc0

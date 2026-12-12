@@ -1,28 +1,57 @@
 /** @file
   QHYP port of core/dal/framework/sys/src/DALModEnv.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Minimal DALSYS environment: only callback events are supported, sync
+  objects are no-ops (DAL runs single-threaded), work loops do not exist.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define DAL_SUCCESS  0
+#define DAL_ERROR    (-1)
+
+#define DALSYSCMN_EVENT_OBJECT_ID         0x01u
+#define DALSYS_EVENT_ATTR_CALLBACK_EVENT  0x20u
+#define DALSYS_EVENT_CTRL_TRIGGER         0x100u
+
+#define DALSYSCMN_HANDLE_TO_OBJECT(h)  ((_DALSYSEventObj *)((uintptr_t)(h) & ~(uintptr_t)1))
+
+//
 // Data
 //
+static int             modHasInit;
 static DALEventObject  commonObject;
+
+/* 0x858bf214 HYP_ZI */
+static int  modHasInit;
 
 /* 0x858bf218 HYP_ZI */
 static DALEventObject  commonObject;
 
 //
-// Data without debug information (types and values recovered from the image)
-//
-/* 0x858bf214 */
-char  modHasInit;
-
-//
 // Code
 //
+
+/**
+  Initializes the DAL module environment (once).
+
+  Original: 0x8573c530
+**/
+void
+DALSYS_InitMod (
+  DALSYSConfig  *pCfg
+  )
+{
+  if (!modHasInit) {
+    DALDeviceFwk_Init ();
+    modHasInit = 1;
+  }
+}
 
 /**
   De-initializes the DAL module environment.
@@ -37,38 +66,38 @@ DALSYS_DeInitMod (
   DALDeviceFwk_DeInit ();
 }
 
-// Original: 0x8573c530
-void
-DALSYS_InitMod (
-  DALSYSConfig  *pCfg
-  )
-{
-  if ((modHasInit & 1) == 0) {
-    DALDeviceFwk_Init ();
-    modHasInit = 1;
-  }
-}
+/**
+  Destroys a DALSYS object; objects are caller-owned, nothing to do.
 
-// Original: 0x8573c564
+  Original: 0x8573c564
+**/
 DALResult
 DALSYS_DestroyObject (
   DALSYSObjHandle  hObj
   )
 {
-  return 0;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x8573c56c
+/**
+  Not supported.
+
+  Original: 0x8573c56c
+**/
 DALResult
 DALSYS_CopyObject (
   DALSYSObjHandle  hObjOrig,
   DALSYSObjHandle  *phObjCopy
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c574
+/**
+  Not supported.
+
+  Original: 0x8573c574
+**/
 DALResult
 DALSYS_RegisterWorkLoop (
   uint32                dwPriority,
@@ -77,10 +106,14 @@ DALSYS_RegisterWorkLoop (
   DALSYSWorkLoopObj     *pWorkLoopObj
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c57c
+/**
+  Not supported.
+
+  Original: 0x8573c57c
+**/
 DALResult
 DALSYS_AddEventToWorkLoop (
   DALSYSWorkLoopHandle   hWorkLoop,
@@ -90,20 +123,29 @@ DALSYS_AddEventToWorkLoop (
   DALSYSSyncHandle       hSync
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c584
+/**
+  Not supported.
+
+  Original: 0x8573c584
+**/
 DALResult
 DALSYS_DeleteEventFromWorkLoop (
   DALSYSWorkLoopHandle  hWorkLoop,
   DALSYSEventHandle     hEvent
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c58c
+/**
+  Creates an event in the caller-provided pEventObj. Only callback events
+  are supported.
+
+  Original: 0x8573c58c
+**/
 DALResult
 DALSYS_EventCreate (
   uint32             dwEvtAttrib,
@@ -111,23 +153,24 @@ DALSYS_EventCreate (
   DALSYSEventObj     *pEventObj
   )
 {
-  char       byteValue;
-  DALResult  result;
+  _DALSYSEventObj  *_pEventObj = (_DALSYSEventObj *)pEventObj;
 
-  byteValue = dwEvtAttrib;
-  result    = -1;
-  if (((byteValue & 0x20) != 0) && phEvent) {
-    if (pEventObj) {
-      *phEvent                        = pEventObj;
-      LODWORD (pEventObj->_bSpace[0]) = 33;
-      return 0;
-    }
+  if (((dwEvtAttrib & DALSYS_EVENT_ATTR_CALLBACK_EVENT) == 0) || (phEvent == NULL) || (_pEventObj == NULL)) {
+    return DAL_ERROR;
   }
 
-  return result;
+  _pEventObj->dwObjInfo = DALSYSCMN_EVENT_OBJECT_ID | DALSYS_EVENT_ATTR_CALLBACK_EVENT;
+  *phEvent              = _pEventObj;
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x8573c5b4
+/**
+  Controls an event. Triggering a callback event invokes its callback;
+  every other control is accepted and ignored.
+
+  Original: 0x8573c5b4
+**/
 DALResult
 DALSYS_EventCtrlEx (
   DALSYSEventHandle  hEvent,
@@ -137,45 +180,43 @@ DALSYS_EventCtrlEx (
   uint32             dwPayloadSize
   )
 {
-  uint64  pEventObj;
+  DALResult        nErr = DAL_SUCCESS;
+  _DALSYSEventObj  *pEventObj;
 
-  void  (*value)(
-    _QWORD,
-    _QWORD,
-    void *,
-    _QWORD
-    );
-
-  pEventObj = (uint64)hEvent & 0xFFFFFFFFFFFFFFFELL;
-  if (((uint64)hEvent & 0xFFFFFFFFFFFFFFFELL) == 0) {
-    return -1;
+  pEventObj = DALSYSCMN_HANDLE_TO_OBJECT (hEvent);
+  if (pEventObj == NULL) {
+    return DAL_ERROR;
   }
 
-  if (dwCtrl == 256) {
-    if ((*(_BYTE *)pEventObj & 0x20) != 0) {
-      value = *(void (* *)(_QWORD, _QWORD, void *, _QWORD))(pEventObj + 16);
-      if (value) {
-        value (*(_QWORD *)(pEventObj + 24), dwParam, pPayload, dwPayloadSize);
-        return 0;
-      }
+  if (dwCtrl == DALSYS_EVENT_CTRL_TRIGGER) {
+    if (((pEventObj->dwObjInfo & DALSYS_EVENT_ATTR_CALLBACK_EVENT) != 0) && (pEventObj->cbFunc != NULL)) {
+      pEventObj->cbFunc (pEventObj->cbFuncCtx, dwParam, pPayload, dwPayloadSize);
+    } else {
+      nErr = DAL_ERROR;
     }
-
-    return -1;
   }
 
-  return 0;
+  return nErr;
 }
 
-// Original: 0x8573c60c
+/**
+  Not supported.
+
+  Original: 0x8573c60c
+**/
 DALResult
 DALSYS_EventWait (
   DALSYSEventHandle  hEvent
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c614
+/**
+  Not supported.
+
+  Original: 0x8573c614
+**/
 DALResult
 DALSYS_EventMultipleWait (
   DALSYSEventHandle  *phEvent,
@@ -184,10 +225,14 @@ DALSYS_EventMultipleWait (
   uint32             *pdwEventIdx
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x8573c61c
+/**
+  Sets the callback of a callback event.
+
+  Original: 0x8573c61c
+**/
 DALResult
 DALSYS_SetupCallbackEvent (
   DALSYSEventHandle      hEvent,
@@ -195,16 +240,38 @@ DALSYS_SetupCallbackEvent (
   DALSYSCallbackFuncCtx  cbFuncCtx
   )
 {
-  uint64  pEventObj;
+  _DALSYSEventObj  *pEventObj;
 
-  pEventObj = (uint64)hEvent & 0xFFFFFFFFFFFFFFFELL;
-  if ((((uint64)hEvent & 0xFFFFFFFFFFFFFFFELL) == 0) || ((*(_BYTE *)pEventObj & 0x20) == 0)) {
-    return -1;
+  pEventObj = DALSYSCMN_HANDLE_TO_OBJECT (hEvent);
+  if ((pEventObj == NULL) || ((pEventObj->dwObjInfo & DALSYS_EVENT_ATTR_CALLBACK_EVENT) == 0)) {
+    return DAL_ERROR;
   }
 
-  *(_QWORD *)(pEventObj + 16) = cbFunc;
-  *(_QWORD *)(pEventObj + 24) = cbFuncCtx;
-  return 0;
+  pEventObj->cbFunc    = cbFunc;
+  pEventObj->cbFuncCtx = cbFuncCtx;
+
+  return DAL_SUCCESS;
+}
+
+/**
+  Creates a sync object: pSyncObj if given, else the shared commonObject.
+
+  Original: 0x8573c640
+**/
+DALResult
+DALSYS_SyncCreate (
+  uint32            dwAttribs,
+  DALSYSSyncHandle  *phSync,
+  DALSYSSyncObj     *pSyncObj
+  )
+{
+  if (pSyncObj == NULL) {
+    *phSync = (DALSYSSyncHandle)&commonObject;
+  } else {
+    *phSync = (DALSYSSyncHandle)pSyncObj;
+  }
+
+  return DAL_SUCCESS;
 }
 
 /**
@@ -244,26 +311,11 @@ DALSYS_BusyWait (
   busywait (pause_time_us);
 }
 
-// Original: 0x8573c640
-DALResult
-DALSYS_SyncCreate (
-  uint32            dwAttribs,
-  DALSYSSyncHandle  *phSync,
-  DALSYSSyncObj     *pSyncObj
-  )
-{
-  DALSYSSyncObj  *dalsysSyncObj;
+/**
+  DAL event logging; discarded.
 
-  dalsysSyncObj = (DALSYSSyncObj *)&commonObject;
-  if (pSyncObj) {
-    dalsysSyncObj = pSyncObj;
-  }
-
-  *phSync = dalsysSyncObj;
-  return 0;
-}
-
-// Original: 0x8573c668
+  Original: 0x8573c668
+**/
 void
 DALSYS_LogEvent (
   DALDEVICEID  DeviceId,

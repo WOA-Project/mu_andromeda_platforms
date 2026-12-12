@@ -312,11 +312,13 @@ GetNameOffsetOrIdVal (
   uint32  *pdwId
   )
 {
+  uint32  dwName = dwTypeNameOffset & 0xFFFFFF;
+
   if (dwTypeNameOffset & DALPROP_NAME_IS_ID) {
-    return dwTypeNameOffset & 0x7FFFFF;
+    dwName &= ~DALPROP_NAME_IS_ID;
   }
 
-  return dwTypeNameOffset & 0xFFFFFF;
+  return dwName;
 }
 
 /**

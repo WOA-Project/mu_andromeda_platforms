@@ -10,22 +10,6 @@
 // Code
 //
 
-/**
-  hyp_alloc_buffer_aligned with the default attributes.
-
-  As in stock (a single B), x1-x3 are passed through unchanged rather than
-  set to explicit perm/share/cache values.
-
-  Original: 0x85718994
-**/
-uint64 *
-hyp_alloc_buffer_aligned_def (
-  uint64  size
-  )
-{
-  return ((uint64 *(*)(uint64)) hyp_alloc_buffer_aligned)(size);
-}
-
 // Original: 0x85718958
 uint64 *
 hyp_alloc_buffer_aligned (
@@ -49,6 +33,22 @@ hyp_alloc_buffer_aligned (
   }
 
   return 0;
+}
+
+/**
+  hyp_alloc_buffer_aligned with the default attributes.
+
+  As in stock (a single B), x1-x3 are passed through unchanged rather than
+  set to explicit perm/share/cache values.
+
+  Original: 0x85718994
+**/
+uint64 *
+hyp_alloc_buffer_aligned_def (
+  uint64  size
+  )
+{
+  return ((uint64 *(*)(uint64)) hyp_alloc_buffer_aligned)(size);
 }
 
 // Original: 0x85718998

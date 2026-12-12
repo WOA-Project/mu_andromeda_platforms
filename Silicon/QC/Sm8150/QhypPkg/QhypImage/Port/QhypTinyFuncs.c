@@ -31,19 +31,6 @@ uint8  hyp_s2_fatal_flag;
 //
 
 /**
-  Commits pending stage 2 mapping updates of vmid.
-
-  Original: 0x8571cfd4 (stock: a single B)
-**/
-IxErrnoType
-VMCommitMappings (
-  ACVirtualMachineId  vmid
-  )
-{
-  return LPAE_Post_Update (vmid);
-}
-
-/**
   Writes a character to the hyp log (printf backend).
 
   Original: 0x85714f84 (stock: a single B)
