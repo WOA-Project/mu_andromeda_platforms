@@ -1,48 +1,61 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/hyp/AccessControlSMC.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  HLOS-facing memory assignment SMCs: hyp_assign (move IPA ranges between
+  VMs) and ACAllowAccessToSmmuProtectedRegions (debug access to SMMU
+  protected regions on non-secure devices).
+
+  The HLOS buffers are validated, mapped into the hypervisor, copied into
+  hypervisor-owned buffers and unmapped again before anything is parsed.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
-//
-// Local functions
-//
-static err_ret_t
-mapBuffersToHyp (
-  const hyp_memprot_ipa_info_t         *IPAinfo,
-  uint32                               IPAinfolistsize,
-  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
-  const uint32                         *sourceVMlist,
-  uint32                               srcVMlistsize,
-  uint32                               **srcVMlist_hyp,
-  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
-  );
+#define HYP_LOG_ERROR  3u
 
-static err_ret_t
-unmapBuffersFromHyp (
-  const hyp_memprot_ipa_info_t         *IPAinfo,
-  uint32                               IPAinfolistsize,
-  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
-  const uint32                         *sourceVMlist,
-  uint32                               srcVMlistsize,
-  uint32                               **srcVMlist_hyp,
-  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
-  );
+//
+// Buffer limits enforced on the HLOS lists. Stock compiles the IPA list
+// limit as "> 0x2000F": the list size is already known to be a multiple
+// of 16 there, so both bounds accept the same sizes.
+//
+#define HYP_ASSIGN_IPA_LIST_MAX_SIZE    0x20000u
+#define HYP_ASSIGN_SRC_VM_LIST_MAX_SIZE 0x17Fu
+#define HYP_ASSIGN_DST_VM_LIST_MAX_SIZE 0x47Fu
+
+//
+// Page alignment checked on every IPA range.
+//
+#define HYP_ASSIGN_PAGE_MASK  0xFFFull
+
+//
+// Content protection (CPZ) VMs: an assignment touching one of them goes
+// through ACRemapCPZVmList and cpz_secdisp_validate.
+//
+#define IS_CPZ_VM(vm)                     \
+  (((vm) == AC_VM_CP_TOUCH) ||            \
+   ((vm) == AC_VM_CP_BITSTREAM) ||        \
+   ((vm) == AC_VM_CP_PIXEL) ||            \
+   ((vm) == AC_VM_CP_NON_PIXEL) ||        \
+   ((vm) == AC_VM_CP_CAMERA) ||           \
+   ((vm) == AC_VM_CP_SECDISP) ||          \
+   ((vm) == AC_VM_CP_APP) ||              \
+   ((vm) == AC_VM_CP_CAMERA_PREVIEW) ||   \
+   ((vm) == AC_VM_CP_NPU) ||              \
+   ((vm) == AC_VM_CP_CDSP))
 
 //
 // Data
 //
-extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_assign;
-extern hyp_syscall_entry_t  hyp_syscall_entry_ACAllowAccessToSmmuProtectedRegions;
 
 /* 0x85759520 HYP_CODE2 */
-hyp_syscall_entry_t  hyp_syscall_entry_hyp_assign = { .smc_id = 0x2000c16, .param_id = 0x1117, .flags = 0x80000000, .func = hyp_assign };
+hyp_syscall_entry_t  hyp_syscall_entry_hyp_assign = {
+  .smc_id   = 0x2000c16,
+  .param_id = 0x1117,
+  .flags    = 0x80000000,
+  .func     = hyp_assign
+};
 
 /* 0x85759538 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_ACAllowAccessToSmmuProtectedRegions = {
@@ -55,6 +68,286 @@ hyp_syscall_entry_t  hyp_syscall_entry_ACAllowAccessToSmmuProtectedRegions = {
 //
 // Code
 //
+
+/**
+  Check that every IPA range is non-empty and page aligned.
+
+  Inlined into hyp_assign in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32
+validate_IPAinfolist (
+  hyp_memprot_ipa_info_t  *IPAinfo,
+  uint32                  IPAinfoentrycnt
+  )
+{
+  uint32         i;
+  cpz_hyp_err_t  ret_status;
+
+  ret_status = CPZ_HYP_SUCCESS;
+
+  for (i = 0; i < IPAinfoentrycnt; i++) {
+    if (IPAinfo[i].IPAaddr == 0) {
+      ret_status = CPZ_HYP_IPA_ADDRLIST_PTR_ERR;
+      break;
+    }
+
+    if ((IPAinfo[i].IPAaddr & HYP_ASSIGN_PAGE_MASK) != 0) {
+      ret_status = CPZ_HYP_IPA_ADDRUNALIGNED_ERR;
+      break;
+    }
+
+    if (IPAinfo[i].IPAsize == 0) {
+      ret_status = CPZ_HYP_IPA_ADDZEROSIZE_ERR;
+      break;
+    }
+
+    if ((IPAinfo[i].IPAsize & HYP_ASSIGN_PAGE_MASK) != 0) {
+      ret_status = CPZ_HYP_IPA_ADDRSIZEUNALIGNED_ERR;
+      break;
+    }
+  }
+
+  return ret_status;
+}
+
+/**
+  Validate the HLOS IPA list buffer (pointer, size and wrap-around).
+
+  Inlined into hyp_assign and ACAllowAccessToSmmuProtectedRegions in stock
+  (no symbol).
+**/
+static inline __attribute__ ((always_inline)) err_ret_t
+validate_IPAlistBuffer (
+  const hyp_memprot_ipa_info_t  *IPAinfo,
+  uint32                        IPAinfolistsize
+  )
+{
+  err_ret_t  ipa_err;
+
+  ipa_err = hyp_smc_ac_success;
+
+  if (IPAinfo == NULL) {
+    ipa_err = hyp_smc_ac_IPAinfonull;
+  } else if (IPAinfolistsize == 0) {
+    ipa_err = hyp_smc_ac_IPAzerosz;
+  } else if ((IPAinfolistsize % sizeof (hyp_memprot_ipa_info_t)) != 0) {
+    ipa_err = hyp_smc_ac_IPAsz_na;
+  } else if (IPAinfolistsize > HYP_ASSIGN_IPA_LIST_MAX_SIZE) {
+    ipa_err = hyp_smc_ac_IPAsz_ovf;
+  } else if (((uintptr_t)IPAinfo + IPAinfolistsize) < (uintptr_t)IPAinfo) {
+    ipa_err = hyp_smc_ac_IPAsz_ovf;
+  }
+
+  return ipa_err;
+}
+
+/**
+  Validate the HLOS source VM list buffer.
+
+  Inlined into hyp_assign and ACAllowAccessToSmmuProtectedRegions in stock
+  (no symbol).
+**/
+static inline __attribute__ ((always_inline)) err_ret_t
+validate_srcVMlistBuffer (
+  const uint32  *VMlist,
+  uint32        VMlistsize
+  )
+{
+  err_ret_t  vm_err;
+
+  vm_err = hyp_smc_ac_success;
+
+  if (VMlist == NULL) {
+    vm_err = hyp_smc_ac_vmnull;
+  } else if (VMlistsize == 0) {
+    vm_err = hyp_smc_ac_vm_zerosz;
+  } else if (VMlistsize < sizeof (uint32)) {
+    vm_err = hyp_smc_ac_vm_smlsz;
+  } else if (((uintptr_t)VMlist + VMlistsize) < (uintptr_t)VMlist) {
+    vm_err = hyp_smc_ac_vm_ovf;
+  } else if (VMlistsize > HYP_ASSIGN_SRC_VM_LIST_MAX_SIZE) {
+    vm_err = hyp_smc_ac_srcvmSize_fail;
+  }
+
+  return vm_err;
+}
+
+/**
+  Validate the HLOS destination VM list buffer.
+
+  Inlined into hyp_assign in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) err_ret_t
+validate_dstVMlistBuffer (
+  const hyp_memprot_dstVM_perm_info_t  *VMlist,
+  uint32                               VMlistsize
+  )
+{
+  err_ret_t  vm_err;
+
+  vm_err = hyp_smc_ac_success;
+
+  if (VMlist == NULL) {
+    vm_err = hyp_smc_ac_vmnull;
+  } else if (VMlistsize == 0) {
+    vm_err = hyp_smc_ac_vm_zerosz;
+  } else if (  (VMlistsize < sizeof (hyp_memprot_dstVM_perm_info_t))
+            || ((VMlistsize % sizeof (hyp_memprot_dstVM_perm_info_t)) != 0))
+  {
+    vm_err = hyp_smc_ac_vm_smlsz;
+  } else if (VMlistsize > HYP_ASSIGN_DST_VM_LIST_MAX_SIZE) {
+    vm_err = hyp_smc_ac_dstvmSize_fail;
+  } else if (((uintptr_t)VMlist + VMlistsize) < (uintptr_t)VMlist) {
+    vm_err = hyp_smc_ac_vm_ovf;
+  }
+
+  return vm_err;
+}
+
+/**
+  Allocate the hypervisor copies of the HLOS lists and map the HLOS buffers
+  RW into the hypervisor stage-1 so they can be copied.
+
+  The destination list is optional (dstVMlistsize == 0). Each HLOS buffer
+  is rejected if it overlaps hypervisor memory.
+
+  On failure every allocated copy is freed but, as in stock, the caller's
+  pointers are not cleared.
+
+  Original: 0x857230f0
+**/
+static err_ret_t
+mapBuffersToHyp (
+  const hyp_memprot_ipa_info_t         *IPAinfo,
+  uint32                               IPAinfolistsize,
+  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
+  const uint32                         *sourceVMlist,
+  uint32                               srcVMlistsize,
+  uint32                               **srcVMlist_hyp,
+  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
+  uint32                               dstVMlistsize,
+  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
+  )
+{
+  boolean      isHypMem;
+  err_ret_t    err;
+  IxErrnoType  ret;
+  VMMapAttr_t  map_attr;
+
+  err      = hyp_smc_ac_failure;
+  isHypMem = FALSE;
+
+  if ((IPAinfo_hyp == NULL) || ((*IPAinfo_hyp = hyp_malloc (IPAinfolistsize)) == NULL)) {
+    err = hyp_smc_ac_IPAS_malloc;
+    goto cleanup;
+  }
+
+  if (srcVMlist_hyp == NULL) {
+    err = hyp_smc_ac_vmSnull;
+    goto cleanup;
+  }
+
+  *srcVMlist_hyp = hyp_malloc (srcVMlistsize);
+  if (*srcVMlist_hyp == NULL) {
+    err = hyp_smc_ac_vmSmalloc;
+    goto cleanup;
+  }
+
+  if (dstVMlistsize != 0) {
+    *destVMlist_hyp = hyp_malloc (dstVMlistsize);
+    if (*destVMlist_hyp == NULL) {
+      err = hyp_smc_ac_vmSmalloc;
+      goto cleanup;
+    }
+  }
+
+  //
+  // IPA list
+  //
+  ret = isHypMemory ((uint64_t)IPAinfo, IPAinfolistsize, &isHypMem);
+  if ((ret != E_SUCCESS) || (isHypMem == TRUE)) {
+    hyp_log (HYP_LOG_ERROR, "HLOS attempted to pass Hypervisor memory as IPAinfo ptr - EC: %d isHypMem: %d", ret, isHypMem);
+    goto cleanup;
+  }
+
+  map_attr.size            = IPAinfolistsize;
+  map_attr.inputAddr       = (uint64_t)IPAinfo;
+  map_attr.outputAddr      = (uint64_t)IPAinfo;
+  map_attr.perm            = VM_PERM_RW;
+  map_attr.shareAttr       = VM_SHARE_INNER;
+  map_attr.cacheAttr       = VM_CACHE_OUTER_WB_INNER_WB;
+  map_attr.vmParam.vmFlags = VM_FLAGS_VERIFY_OWNER;
+  if (VMMapExt (AC_VM_HYP, &map_attr) != E_SUCCESS) {
+    err = hyp_smc_ac_IPAvmm_fail;
+    goto cleanup;
+  }
+
+  //
+  // Source VM list
+  //
+  ret = isHypMemory ((uint64_t)sourceVMlist, srcVMlistsize, &isHypMem);
+  if ((ret != E_SUCCESS) || (isHypMem == TRUE)) {
+    hyp_log (HYP_LOG_ERROR, "HLOS attempted to pass Hypervisor memory as sourceVMlist ptr - EC: %d isHypMem: %d", ret, isHypMem);
+    goto cleanup;
+  }
+
+  map_attr.size            = srcVMlistsize;
+  map_attr.inputAddr       = (uint64_t)sourceVMlist;
+  map_attr.outputAddr      = (uint64_t)sourceVMlist;
+  map_attr.perm            = VM_PERM_RW;
+  map_attr.shareAttr       = VM_SHARE_INNER;
+  map_attr.cacheAttr       = VM_CACHE_OUTER_WB_INNER_WB;
+  map_attr.vmParam.vmFlags = VM_FLAGS_VERIFY_OWNER;
+  if (VMMapExt (AC_VM_HYP, &map_attr) != E_SUCCESS) {
+    err = hyp_smc_ac_vm_vmm;
+    goto cleanup;
+  }
+
+  //
+  // Destination VM list (optional)
+  //
+  if (dstVMlistsize != 0) {
+    ret = isHypMemory ((uint64_t)destVMlist, dstVMlistsize, &isHypMem);
+    if ((ret != E_SUCCESS) || (isHypMem == TRUE)) {
+      hyp_log (HYP_LOG_ERROR, "HLOS attempted to pass Hypervisor memory as destVMlist ptr - EC: %d isHypMem: %d", ret, isHypMem);
+      goto cleanup;
+    }
+
+    map_attr.size            = dstVMlistsize;
+    map_attr.inputAddr       = (uint64_t)destVMlist;
+    map_attr.outputAddr      = (uint64_t)destVMlist;
+    map_attr.perm            = VM_PERM_RW;
+    map_attr.shareAttr       = VM_SHARE_INNER;
+    map_attr.cacheAttr       = VM_CACHE_OUTER_WB_INNER_WB;
+    map_attr.vmParam.vmFlags = VM_FLAGS_VERIFY_OWNER;
+    if (VMMapExt (AC_VM_HYP, &map_attr) != E_SUCCESS) {
+      err = hyp_smc_ac_vm_vmm;
+      goto cleanup;
+    }
+
+    cache_d_inval_region ((v_addr_t)destVMlist, dstVMlistsize);
+  }
+
+  cache_d_inval_region ((v_addr_t)sourceVMlist, srcVMlistsize);
+  cache_d_inval_region ((v_addr_t)IPAinfo, IPAinfolistsize);
+
+  return hyp_smc_ac_success;
+
+cleanup:
+  if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
+    hyp_free (*IPAinfo_hyp);
+  }
+
+  if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
+    hyp_free (*srcVMlist_hyp);
+  }
+
+  if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
+    hyp_free (*destVMlist_hyp);
+  }
+
+  return err;
+}
 
 /**
   Copy the IPA, source VM and destination VM lists (already mapped into the
@@ -99,492 +392,15 @@ copyBuffersToHyp (
   }
 }
 
-// Original: 0x85722bfc
-uint64
-hyp_assign (
-  const hyp_memprot_ipa_info_t         *IPAinfo,
-  uint32                               IPAinfolistsize,
-  const uint32                         *sourceVMlist,
-  uint32                               srcVMlistsize,
-  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  uint64                               spare,
-  hyp_smc_rsp_t                        *rsp
-  )
-{
-  int                            value;
-  int                            acRemapCPZVmList;
-  int64                          value2;
-  int                            ret_status;
-  uint32                         srcVMlistcnt;
-  uint32                         *VMlist;
-  uint32                         value3;
-  int                            value4;
-  hyp_memprot_dstVM_perm_info_t  *dstVMlist2;
-  uint32                         value5;
-  hyp_memprot_dstVM_perm_info_t  *IPAinfo_hyp;
-  uint64                         value6;
-  hyp_memprot_dstVM_perm_info_t  *destVMlist_hyp;
-  uint32                         uNumMappings;
-  int64                          value7;
-  uint32                         value8;
-  bool                           flag;
-  int64                          value9;
-  uint32                         *srcVMlist_hyp;
-  uint32                         value10;
-  uint8                          *ptr;
-  uint32                         dstVMlistcnt;
-  hyp_memprot_dstVM_perm_info_t  *dstVMlist;
-  uint32                         *srcVMlist;
-  void                           *pmem;
+/**
+  Unmap the HLOS buffers mapped by mapBuffersToHyp.
 
-  srcVMlist = 0;
-  pmem      = 0;
-  dstVMlist = 0;
-  if (!rsp) {
-    return -2;
-  }
+  On failure the hypervisor copies are freed but, as in stock, the caller's
+  pointers are not cleared.
 
-  value = 268435462;
-  if (!spare) {
-    if (!IPAinfo) {
-      acRemapCPZVmList = 268435458;
-      goto LABEL_4;
-    }
-
-    if (!IPAinfolistsize) {
-      acRemapCPZVmList = 268435460;
-      goto LABEL_4;
-    }
-
-    if ((IPAinfolistsize & 0xF) != 0) {
-      acRemapCPZVmList = 268435461;
-      goto LABEL_4;
-    }
-
-    if ((IPAinfolistsize <= 0x2000F) && !__CFADD__ (IPAinfolistsize, IPAinfo)) {
-      if (!sourceVMlist) {
-        goto LABEL_42;
-      }
-
-      if (!srcVMlistsize) {
-        acRemapCPZVmList = 268435467;
-        goto LABEL_4;
-      }
-
-      if (srcVMlistsize < 4) {
-        acRemapCPZVmList = 268435469;
-        goto LABEL_4;
-      }
-
-      if (__CFADD__ (sourceVMlist, srcVMlistsize)) {
-        acRemapCPZVmList = 268435470;
-        goto LABEL_4;
-      }
-
-      if (srcVMlistsize > 0x17F) {
-        acRemapCPZVmList = 268435478;
-        goto LABEL_4;
-      }
-
-      value = 536870922;
-      if (destVMlist) {
-        if (!dstVMlistsize) {
-          acRemapCPZVmList = 536870923;
-          goto LABEL_4;
-        }
-
-        acRemapCPZVmList = 536870925;
-        value2           = 0xFFFFFFFE00000000LL;
-        if ((dstVMlistsize < 0x18) || dstVMlistsize % 0x18) {
-          goto LABEL_5;
-        }
-
-        dstVMlistcnt = dstVMlistsize / 0x18;
-        if (dstVMlistsize > 0x47F) {
-          acRemapCPZVmList = 536870933;
-          goto LABEL_4;
-        }
-
-        if (!__CFADD__ (dstVMlistsize, destVMlist)) {
-          ret_status = mapBuffersToHyp (
-                         IPAinfo,
-                         IPAinfolistsize,
-                         (hyp_memprot_ipa_info_t **)&pmem,
-                         sourceVMlist,
-                         srcVMlistsize,
-                         &srcVMlist,
-                         destVMlist,
-                         dstVMlistsize,
-                         (void **)&dstVMlist
-                         );
-          if (  ret_status
-             || (copyBuffersToHyp (
-                   IPAinfo,
-                   IPAinfolistsize,
-                   (hyp_memprot_ipa_info_t **)&pmem,
-                   sourceVMlist,
-                   srcVMlistsize,
-                   &srcVMlist,
-                   destVMlist,
-                   dstVMlistsize,
-                   &dstVMlist
-                   ),
-                 ((ret_status = unmapBuffersFromHyp (
-                                  IPAinfo,
-                                  IPAinfolistsize,
-                                  (hyp_memprot_ipa_info_t **)&pmem,
-                                  sourceVMlist,
-                                  srcVMlistsize,
-                                  &srcVMlist,
-                                  destVMlist,
-                                  dstVMlistsize,
-                                  (void **)&dstVMlist
-                                  )) != 0)))
-          {
-            acRemapCPZVmList = ret_status + 0x10000000;
-          } else if (qhee_hyp_assign_pre_validation (
-                       (const hyp_memprot_ipa_info_t *)pmem,
-                       IPAinfolistsize,
-                       srcVMlist,
-                       srcVMlistsize,
-                       dstVMlist,
-                       dstVMlistsize
-                       ))
-          {
-            acRemapCPZVmList = 268435480;
-          } else {
-            srcVMlistcnt = srcVMlistsize >> 2;
-            if (bSHMBridgeHypEnabled) {
-              VMlist = srcVMlist;
-              value3 = 0;
-              while (*VMlist != 1) {
-                ++value3;
-                ++VMlist;
-                if (value3 >= srcVMlistcnt) {
-                  value4 = 0;
-                  goto LABEL_55;
-                }
-              }
-
-              value4 = 268435479;
-LABEL_55:
-              dstVMlist2  = dstVMlist;
-              value5      = 0;
-              IPAinfo_hyp = dstVMlist;
-              do {
-                if (IPAinfo_hyp->dstVM == 1) {
-                  value4 = 268435479;
-                  goto LABEL_87;
-                }
-
-                ++value5;
-                ++IPAinfo_hyp;
-              } while (value5 < dstVMlistcnt);
-
-              if (!value4) {
-                goto LABEL_59;
-              }
-
-LABEL_87:
-              acRemapCPZVmList = value4 + 0x10000000;
-            } else {
-              dstVMlist2 = dstVMlist;
-LABEL_59:
-              value6         = 0;
-              destVMlist_hyp = dstVMlist2;
-              uNumMappings   = IPAinfolistsize >> 4;
-              do {
-                if ((destVMlist_hyp->dstVM <= 0x2A) && (((1LL << destVMlist_hyp->dstVM) & 0x60020062F00LL) != 0)) {
-                  srcVMlist_hyp = srcVMlist;
-                  goto LABEL_75;
-                }
-
-                ++value6;
-                ++destVMlist_hyp;
-              } while (value6 < dstVMlistcnt);
-
-              if (!srcVMlistcnt) {
-                goto LABEL_77;
-              }
-
-              srcVMlist_hyp = srcVMlist;
-              value7        = 0;
-              while (1) {
-                value8 = srcVMlist[value7];
-                flag   = value8 > 0x2A;
-                value9 = (1LL << value8) & 0x60020062F00LL;
-                if (!flag && (value9 != 0)) {
-                  break;
-                }
-
-                if (++value7 >= (uint64)srcVMlistcnt) {
-                  goto LABEL_77;
-                }
-              }
-
-LABEL_75:
-              acRemapCPZVmList = ACRemapCPZVmList (srcVMlist_hyp, srcVMlistcnt, dstVMlist2, dstVMlistcnt);
-              if (acRemapCPZVmList) {
-                goto LABEL_4;
-              }
-
-              acRemapCPZVmList = cpz_secdisp_validate (
-                                   (const hyp_memprot_ipa_info_t *)pmem,
-                                   uNumMappings,
-                                   srcVMlist,
-                                   srcVMlistcnt,
-                                   dstVMlist,
-                                   dstVMlistcnt
-                                   );
-              if (acRemapCPZVmList) {
-                goto LABEL_4;
-              }
-
-LABEL_77:
-              if (!uNumMappings) {
-LABEL_84:
-                acRemapCPZVmList = ACMapMemoryRange (dstVMlist, dstVMlistcnt, srcVMlist, srcVMlistcnt, (hyp_memprot_ipa_info_t *)pmem, uNumMappings);
-                if (acRemapCPZVmList) {
-                  goto LABEL_4;
-                }
-
-                value2 = 0;
-                goto LABEL_5;
-              }
-
-              value10          = 0;
-              ptr              = (uint8 *)pmem + 8;
-              acRemapCPZVmList = 11;
-              while (1) {
-                if (!(*(ptr - 8)
-                      | (uint16)(*(ptr - 7) << 8)
-                      | ((uint16)(*(ptr - 6) | (*(ptr - 5) << 8)) << 16)
-                      | ((uint64)((uint16)(*(ptr - 4) | (*(ptr - 3) << 8))
-                                  | ((uint16)(*(ptr - 2) | (*(ptr - 1) << 8)) << 16)) << 32)))
-                {
-                  acRemapCPZVmList = 7;
-                  goto LABEL_4;
-                }
-
-                if (((*(ptr - 8)
-                      | (uint16)(*(ptr - 7) << 8)
-                      | ((uint16)(*(ptr - 6) | (*(ptr - 5) << 8)) << 16))
-                     & 0xFFFLL) != 0)
-                {
-                  goto LABEL_4;
-                }
-
-                if (!(*ptr
-                      | (uint16)(ptr[1] << 8)
-                      | ((uint16)(ptr[2] | (ptr[3] << 8)) << 16)
-                      | ((uint64)((uint16)(ptr[4] | (ptr[5] << 8))
-                                  | ((uint16)(ptr[6] | (ptr[7] << 8)) << 16)) << 32)))
-                {
-                  value2           = 0xFFFFFFFE00000000LL;
-                  acRemapCPZVmList = 13;
-                  goto LABEL_5;
-                }
-
-                if (((*ptr | (uint16)(ptr[1] << 8) | ((uint16)(ptr[2] | (ptr[3] << 8)) << 16))
-                     & 0xFFFLL) != 0)
-                {
-                  break;
-                }
-
-                ++value10;
-                ptr += 16;
-                if (value10 >= uNumMappings) {
-                  goto LABEL_84;
-                }
-              }
-
-              acRemapCPZVmList = 12;
-            }
-          }
-
-          goto LABEL_4;
-        }
-
-LABEL_42:
-        acRemapCPZVmList = value + 4;
-        goto LABEL_4;
-      }
-    }
-
-    value2           = 0xFFFFFFFE00000000LL;
-    acRemapCPZVmList = value;
-    goto LABEL_5;
-  }
-
-  acRemapCPZVmList = 268435457;
-LABEL_4:
-  value2 = 0xFFFFFFFE00000000LL;
-LABEL_5:
-  if (pmem) {
-    hyp_free (pmem);
-  }
-
-  if (srcVMlist) {
-    hyp_free (srcVMlist);
-  }
-
-  if (dstVMlist) {
-    hyp_free (dstVMlist);
-  }
-
-  rsp->data[1] = 0;
-  rsp->data[2] = 0;
-  rsp->data[0] = acRemapCPZVmList;
-  return value2 >> 32;
-}
-
-// Original: 0x857230f0
-err_ret_t
-mapBuffersToHyp (
-  const hyp_memprot_ipa_info_t         *IPAinfo,
-  uint32                               IPAinfolistsize,
-  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
-  const uint32                         *sourceVMlist,
-  uint32                               srcVMlistsize,
-  uint32                               **srcVMlist_hyp,
-  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
-  )
-{
-  uint32                  ret;
-  uint64_t                size2;
-  hyp_memprot_ipa_info_t  *pmem;
-  uint32                  *buffer;
-  void                    *buffer2;
-  IxErrnoType             status;
-  IxErrnoType             status2;
-  IxErrnoType             status3;
-  boolean                 isHyp[4];
-  VMMapAttr_t             pMapAttrvar;
-
-  ret      = 268435457;
-  isHyp[0] = 0;
-  if (  !IPAinfo_hyp
-     || (size2 = IPAinfolistsize, pmem = (hyp_memprot_ipa_info_t *)hyp_malloc (IPAinfolistsize), ((*IPAinfo_hyp = pmem) == 0)))
-  {
-    ret = 268435463;
-    if (srcVMlist_hyp) {
-      goto LABEL_18;
-    }
-
-    goto LABEL_20;
-  }
-
-  if (!srcVMlist_hyp) {
-    ret = 268435468;
-    goto LABEL_17;
-  }
-
-  buffer         = (uint32 *)hyp_malloc (srcVMlistsize);
-  *srcVMlist_hyp = buffer;
-  if (!buffer || dstVMlistsize && (buffer2 = hyp_malloc (dstVMlistsize), ((*destVMlist_hyp = buffer2) == 0))) {
-    ret = 268435471;
-    goto LABEL_16;
-  }
-
-  status = isHypMemory ((uint64_t)IPAinfo, size2, isHyp);
-  if (status || (isHyp[0] == 1)) {
-    hyp_log (
-      3u,
-      "HLOS attempted to pass Hypervisor memory as IPAinfo ptr - EC: %d isHypMem: %d",
-      (uint32)status,
-      isHyp[0]
-      );
-    goto LABEL_16;
-  }
-
-  pMapAttrvar.size                   = size2;
-  pMapAttrvar.inputAddr              = (uint64_t)IPAinfo;
-  pMapAttrvar.outputAddr             = (uint64_t)IPAinfo;
-  *(_QWORD *) &pMapAttrvar.perm      = 0x300000006LL;
-  *(_QWORD *) &pMapAttrvar.cacheAttr = 0x10000000FLL;
-  if (VMMapExt (AC_VM_HYP, &pMapAttrvar)) {
-    ret = 268435464;
-    goto LABEL_16;
-  }
-
-  status2 = isHypMemory ((uint64_t)sourceVMlist, srcVMlistsize, isHyp);
-  if (status2 || (isHyp[0] == 1)) {
-    hyp_log (
-      3u,
-      "HLOS attempted to pass Hypervisor memory as sourceVMlist ptr - EC: %d isHypMem: %d",
-      (uint32)status2,
-      isHyp[0]
-      );
-  } else {
-    pMapAttrvar.size                   = srcVMlistsize;
-    pMapAttrvar.inputAddr              = (uint64_t)sourceVMlist;
-    pMapAttrvar.outputAddr             = (uint64_t)sourceVMlist;
-    *(_QWORD *) &pMapAttrvar.perm      = 0x300000006LL;
-    *(_QWORD *) &pMapAttrvar.cacheAttr = 0x10000000FLL;
-    if (VMMapExt (AC_VM_HYP, &pMapAttrvar)) {
-LABEL_27:
-      ret = 268435472;
-      goto LABEL_16;
-    }
-
-    if (!dstVMlistsize) {
-LABEL_34:
-      cache_d_inval_region ((v_addr_t)sourceVMlist, srcVMlistsize);
-      cache_d_inval_region ((v_addr_t)IPAinfo, size2);
-      return 0;
-    }
-
-    status3 = isHypMemory ((uint64_t)destVMlist, dstVMlistsize, isHyp);
-    if ((status3 == E_SUCCESS) && (isHyp[0] != 1)) {
-      pMapAttrvar.outputAddr             = (uint64_t)destVMlist;
-      *(_QWORD *) &pMapAttrvar.perm      = 0x300000006LL;
-      pMapAttrvar.size                   = dstVMlistsize;
-      pMapAttrvar.inputAddr              = (uint64_t)destVMlist;
-      *(_QWORD *) &pMapAttrvar.cacheAttr = 0x10000000FLL;
-      if (VMMapExt (AC_VM_HYP, &pMapAttrvar)) {
-        goto LABEL_27;
-      }
-
-      cache_d_inval_region ((v_addr_t)destVMlist, dstVMlistsize);
-      goto LABEL_34;
-    }
-
-    hyp_log (
-      3u,
-      "HLOS attempted to pass Hypervisor memory as destVMlist ptr - EC: %d isHypMem: %d",
-      (uint32)status3,
-      isHyp[0]
-      );
-  }
-
-LABEL_16:
-  pmem = *IPAinfo_hyp;
-  if (!*IPAinfo_hyp) {
-    goto LABEL_18;
-  }
-
-LABEL_17:
-  hyp_free (pmem);
-  if (srcVMlist_hyp) {
-LABEL_18:
-    if (*srcVMlist_hyp) {
-      hyp_free (*srcVMlist_hyp);
-    }
-  }
-
-LABEL_20:
-  if (destVMlist_hyp && *destVMlist_hyp) {
-    hyp_free (*destVMlist_hyp);
-  }
-
-  return ret;
-}
-
-// Original: 0x8572336c
-err_ret_t
+  Original: 0x8572336c
+**/
+static err_ret_t
 unmapBuffersFromHyp (
   const hyp_memprot_ipa_info_t         *IPAinfo,
   uint32                               IPAinfolistsize,
@@ -597,30 +413,257 @@ unmapBuffersFromHyp (
   hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
   )
 {
-  uint32  ret;
+  err_ret_t  err;
 
-  ret = 268435473;
-  if (VMUnmap (AC_VM_HYP, (uint64_t)IPAinfo, IPAinfolistsize)) {
-    ret = 268435465;
-  } else if (  (VMUnmap (AC_VM_HYP, (uint64_t)sourceVMlist, srcVMlistsize) == E_SUCCESS)
-            && (!dstVMlistsize || (VMUnmap (AC_VM_HYP, (uint64_t)destVMlist, dstVMlistsize) == E_SUCCESS)))
-  {
-    return 0;
+  err = hyp_smc_ac_vm_vmu;
+
+  if (VMUnmap (AC_VM_HYP, (uint64_t)IPAinfo, IPAinfolistsize) != E_SUCCESS) {
+    err = hyp_smc_ac_IPAvmu_fail;
+    goto cleanup;
   }
 
-  if (IPAinfo_hyp && *IPAinfo_hyp) {
+  if (VMUnmap (AC_VM_HYP, (uint64_t)sourceVMlist, srcVMlistsize) != E_SUCCESS) {
+    goto cleanup;
+  }
+
+  if (dstVMlistsize != 0) {
+    if (VMUnmap (AC_VM_HYP, (uint64_t)destVMlist, dstVMlistsize) != E_SUCCESS) {
+      goto cleanup;
+    }
+  }
+
+  return hyp_smc_ac_success;
+
+cleanup:
+  if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
     hyp_free (*IPAinfo_hyp);
   }
 
-  if (srcVMlist_hyp && *srcVMlist_hyp) {
+  if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
     hyp_free (*srcVMlist_hyp);
   }
 
-  if (destVMlist_hyp && *destVMlist_hyp) {
+  if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
     hyp_free (*destVMlist_hyp);
   }
 
-  return ret;
+  return err;
+}
+
+/**
+  hyp_assign SMC: reassign IPA ranges from the source VMs to the
+  destination VMs with the requested permissions.
+
+  The result code goes to rsp->data[0]: hyp_smc_ac_* (0x1xxxxxxx) for
+  buffer errors, the same plus hyp_smc_ac_marker (0x2xxxxxxx) for errors
+  on the destination list and from the map/unmap helpers, or the
+  cpz_hyp_err_t / ACMapMemoryRange result.
+
+  As in stock, a map/unmap helper failure frees the hypervisor copies
+  without clearing the pointers, so they are freed again on exit.
+
+  Original: 0x85722bfc
+**/
+uint64
+hyp_assign (
+  const hyp_memprot_ipa_info_t         *IPAinfo,
+  uint32                               IPAinfolistsize,
+  const uint32                         *sourceVMlist,
+  uint32                               srcVMlistsize,
+  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
+  uint32                               dstVMlistsize,
+  uint64                               spare,
+  hyp_smc_rsp_t                        *rsp
+  )
+{
+  hyp_memprot_dstVM_perm_info_t  *destVMlist_hyp;
+  uint32                         *srcVMlist_hyp;
+  hyp_memprot_ipa_info_t         *IPAinfo_hyp;
+  SmcErrnoType                   smc_err;
+  uint32                         assign_call;
+  int32                          final_res;
+  int                            err;
+  err_ret_t                      int_err;
+  uint32                         dstVMlistcnt;
+  uint32                         srcVMlistcnt;
+  uint32                         i;
+  uint32                         ipaentrycount;
+
+  destVMlist_hyp = NULL;
+  srcVMlist_hyp  = NULL;
+  IPAinfo_hyp    = NULL;
+  smc_err        = SMC_ERR_SYSCALL_FAILED;
+  assign_call    = 0;
+  err            = 0;
+
+  if (rsp == NULL) {
+    return SMC_ERR_SYSCALL_FAILED;
+  }
+
+  if (spare != 0) {
+    final_res = hyp_smc_ac_failure;
+    goto exit;
+  }
+
+  int_err = validate_IPAlistBuffer (IPAinfo, IPAinfolistsize);
+  if (int_err != hyp_smc_ac_success) {
+    final_res = int_err;
+    goto exit;
+  }
+
+  int_err = validate_srcVMlistBuffer (sourceVMlist, srcVMlistsize);
+  if (int_err != hyp_smc_ac_success) {
+    final_res = int_err;
+    goto exit;
+  }
+
+  int_err = validate_dstVMlistBuffer (destVMlist, dstVMlistsize);
+  if (int_err != hyp_smc_ac_success) {
+    final_res = int_err + hyp_smc_ac_marker;
+    goto exit;
+  }
+
+  //
+  // Bring the lists into hypervisor memory before parsing them.
+  //
+  int_err = mapBuffersToHyp (
+              IPAinfo,
+              IPAinfolistsize,
+              &IPAinfo_hyp,
+              sourceVMlist,
+              srcVMlistsize,
+              &srcVMlist_hyp,
+              destVMlist,
+              dstVMlistsize,
+              &destVMlist_hyp
+              );
+  if (int_err != hyp_smc_ac_success) {
+    final_res = int_err + hyp_smc_ac_marker;
+    goto exit;
+  }
+
+  copyBuffersToHyp (
+    IPAinfo,
+    IPAinfolistsize,
+    &IPAinfo_hyp,
+    sourceVMlist,
+    srcVMlistsize,
+    &srcVMlist_hyp,
+    destVMlist,
+    dstVMlistsize,
+    &destVMlist_hyp
+    );
+
+  int_err = unmapBuffersFromHyp (
+              IPAinfo,
+              IPAinfolistsize,
+              &IPAinfo_hyp,
+              sourceVMlist,
+              srcVMlistsize,
+              &srcVMlist_hyp,
+              destVMlist,
+              dstVMlistsize,
+              &destVMlist_hyp
+              );
+  if (int_err != hyp_smc_ac_success) {
+    final_res = int_err + hyp_smc_ac_marker;
+    goto exit;
+  }
+
+  if (qhee_hyp_assign_pre_validation (IPAinfo_hyp, IPAinfolistsize, srcVMlist_hyp, srcVMlistsize, destVMlist_hyp, dstVMlistsize) != 0) {
+    final_res = hyp_smc_ac_prevalidation_fail;
+    goto exit;
+  }
+
+  ipaentrycount = IPAinfolistsize / sizeof (hyp_memprot_ipa_info_t);
+  srcVMlistcnt  = srcVMlistsize / sizeof (uint32);
+  dstVMlistcnt  = dstVMlistsize / sizeof (hyp_memprot_dstVM_perm_info_t);
+
+  //
+  // With the SHM bridge enabled, TZ can be neither a source nor a
+  // destination.
+  //
+  if (bSHMBridgeHypEnabled) {
+    for (i = 0; i < srcVMlistcnt; i++) {
+      if (srcVMlist_hyp[i] == AC_VM_TZ) {
+        err = hyp_smc_ac_tz_vm_not_allowed;
+        break;
+      }
+    }
+
+    for (i = 0; i < dstVMlistcnt; i++) {
+      if (destVMlist_hyp[i].dstVM == AC_VM_TZ) {
+        err = hyp_smc_ac_tz_vm_not_allowed;
+        break;
+      }
+    }
+
+    if (err != 0) {
+      final_res = err + hyp_smc_ac_marker;
+      goto exit;
+    }
+  }
+
+  //
+  // Content protection assignments: the destination list is searched
+  // first, the source list only if no destination is a CPZ VM.
+  //
+  for (i = 0; i < dstVMlistcnt; i++) {
+    if (IS_CPZ_VM (destVMlist_hyp[i].dstVM)) {
+      assign_call = 1;
+      break;
+    }
+  }
+
+  if (assign_call == 0) {
+    for (i = 0; i < srcVMlistcnt; i++) {
+      if (IS_CPZ_VM (srcVMlist_hyp[i])) {
+        assign_call = 1;
+        break;
+      }
+    }
+  }
+
+  if (assign_call != 0) {
+    final_res = ACRemapCPZVmList (srcVMlist_hyp, srcVMlistcnt, destVMlist_hyp, dstVMlistcnt);
+    if (final_res != 0) {
+      goto exit;
+    }
+
+    final_res = cpz_secdisp_validate (IPAinfo_hyp, ipaentrycount, srcVMlist_hyp, srcVMlistcnt, destVMlist_hyp, dstVMlistcnt);
+    if (final_res != 0) {
+      goto exit;
+    }
+  }
+
+  final_res = validate_IPAinfolist (IPAinfo_hyp, ipaentrycount);
+  if (final_res != 0) {
+    goto exit;
+  }
+
+  final_res = ACMapMemoryRange (destVMlist_hyp, dstVMlistcnt, srcVMlist_hyp, srcVMlistcnt, IPAinfo_hyp, ipaentrycount);
+  if (final_res == 0) {
+    smc_err = SMC_SUCCESS;
+  }
+
+exit:
+  if (IPAinfo_hyp != NULL) {
+    hyp_free (IPAinfo_hyp);
+  }
+
+  if (srcVMlist_hyp != NULL) {
+    hyp_free (srcVMlist_hyp);
+  }
+
+  if (destVMlist_hyp != NULL) {
+    hyp_free (destVMlist_hyp);
+  }
+
+  rsp->data[1] = 0;
+  rsp->data[2] = 0;
+  rsp->data[0] = final_res;
+
+  return smc_err;
 }
 
 /**
@@ -642,200 +685,180 @@ ACAllowAccessToSmmuProtectedRegions (
   hyp_smc_rsp_t                 *rsp
   )
 {
-  int                     status;
-  int                     map_status;
-  bool32                  ns;
+  boolean                 bIsWithinWhiteList;
+  uint64                  uSmcRet;
+  uint32                  pRetVal;
   uint32                  *srcVMlist_hyp;
-  hyp_memprot_ipa_info_t  *ipa_list;
-  uint32                  num_vms;
-  uint32                  num_ipas;
-  uint32                  vm_idx;
-  uint32                  ipa_idx;
-  uint32                  wl_idx;
-  uint32                  range_check;
-  uint32                  mem_type;
-  boolean                 found;
-  uint64                  addr;
-  uint64                  size;
-  VMMapAttr_t             map_attr;
+  hyp_memprot_ipa_info_t  *IPAinfo_hyp;
+  AC_ERROR_CODE           eRet;
+  int32                   final_res;
+  err_ret_t               uErr;
+  uint32                  i;
+  uint32                  uNumVMList;
+  uint32                  uNumMappings;
+  uint32                  j;
+  ACVirtualMachineId      eVm;
+  uint32                  uStatus;
+  VMMapAttr_t             mapattr;
 
-  srcVMlist_hyp = NULL;
-  ipa_list      = NULL;
-  range_check   = 0xFF;
+  uSmcRet            = (uint64)SMC_ERR_SYSCALL_FAILED;
+  pRetVal            = 0xFF;
+  srcVMlist_hyp      = NULL;
+  IPAinfo_hyp        = NULL;
+  bIsWithinWhiteList = FALSE;
 
-  if (ACSmmuIsDeviceNonSecure (&ns)) {
-    hyp_log (3u, "Cannot determine device is secure or non-secure");
-    status = AC_ERR_INCORRECT_DEVICE;
-    goto Exit;
+  {
+    bool32  bIsNonSecureDevice;
+
+    if (ACSmmuIsDeviceNonSecure (&bIsNonSecureDevice) != AC_SUCCESS) {
+      hyp_log (HYP_LOG_ERROR, "Cannot determine device is secure or non-secure");
+      final_res = AC_ERR_INCORRECT_DEVICE;
+      goto exit;
+    }
+
+    if (!bIsNonSecureDevice) {
+      hyp_log (HYP_LOG_ERROR, "Cannot use this feature on secure devices");
+      final_res = AC_ERR_ITS_A_SECURE_DEVICE;
+      goto exit;
+    }
+
+    uErr = validate_IPAlistBuffer (IPAinfo, IPAinfolistsize);
+    if (uErr != hyp_smc_ac_success) {
+      final_res = uErr;
+      hyp_log (HYP_LOG_ERROR, "validate_IPAlist failed");
+      goto exit;
+    }
+
+    uErr = validate_srcVMlistBuffer (VMlist, VMlistsize);
+    if (uErr != hyp_smc_ac_success) {
+      final_res = uErr;
+      hyp_log (HYP_LOG_ERROR, "validate_VMlist src failed");
+      goto exit;
+    }
   }
 
-  if (!ns) {
-    hyp_log (3u, "Cannot use this feature on secure devices");
-    status = AC_ERR_ITS_A_SECURE_DEVICE;
-    goto Exit;
+  uErr = mapBuffersToHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
+  if (uErr != hyp_smc_ac_success) {
+    final_res = uErr + hyp_smc_ac_marker;
+    hyp_log (HYP_LOG_ERROR, "mapAndCopyIPAList failed");
+    goto exit;
   }
 
-  //
-  // validate_IPAlist
-  //
-  if (!IPAinfo) {
-    status = 0x10000002;
-  } else if (!IPAinfolistsize) {
-    status = 0x10000004;
-  } else if ((IPAinfolistsize & 0xF) != 0) {
-    status = 0x10000005;
-  } else if ((IPAinfolistsize > 0x2000F) || ((uint64)IPAinfo + IPAinfolistsize < (uint64)IPAinfo)) {
-    status = 0x10000006;
-  } else {
-    status = 0;
+  copyBuffersToHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
+
+  uErr = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
+  if (uErr != hyp_smc_ac_success) {
+    final_res = uErr + hyp_smc_ac_marker;
+    hyp_log (HYP_LOG_ERROR, "mapAndCopyDestVMList failed");
+    goto exit;
   }
 
-  if (status) {
-    hyp_log (3u, "validate_IPAlist failed");
-    goto Exit;
-  }
-
-  //
-  // validate_VMlist
-  //
-  if (!VMlist) {
-    status = 0x1000000A;
-  } else if (!VMlistsize) {
-    status = 0x1000000B;
-  } else if (VMlistsize < 4) {
-    status = 0x1000000D;
-  } else if ((uint64)VMlist + VMlistsize < (uint64)VMlist) {
-    status = 0x1000000E;
-  } else if (VMlistsize >= 0x180) {
-    status = 0x10000016;
-  }
-
-  if (status) {
-    hyp_log (3u, "validate_VMlist src failed");
-    goto Exit;
-  }
-
-  status = mapBuffersToHyp (IPAinfo, IPAinfolistsize, &ipa_list, VMlist, VMlistsize, &srcVMlist_hyp, 0, 0, 0);
-  if (status) {
-    status += 0x10000000;
-    hyp_log (3u, "mapAndCopyIPAList failed");
-    goto Exit;
-  }
-
-  copyBuffersToHyp (IPAinfo, IPAinfolistsize, &ipa_list, VMlist, VMlistsize, &srcVMlist_hyp, 0, 0, 0);
-  status = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, &ipa_list, VMlist, VMlistsize, &srcVMlist_hyp, 0, 0, 0);
-  if (status) {
-    status += 0x10000000;
-    hyp_log (3u, "mapAndCopyDestVMList failed");
-    goto Exit;
-  }
-
-  num_vms = VMlistsize >> 2;
-  for (vm_idx = 0; vm_idx < num_vms; vm_idx++) {
-    if (srcVMlist_hyp[vm_idx] >= AC_VM_LAST) {
-      hyp_log (3u, "Invalid Source");
-      status = AC_ERR_INCORRECT_VM;
-      goto Exit;
+  uNumVMList = VMlistsize / sizeof (uint32);
+  for (i = 0; i < uNumVMList; i++) {
+    if (srcVMlist_hyp[i] >= AC_VM_LAST) {
+      hyp_log (HYP_LOG_ERROR, "Invalid Source");
+      final_res = AC_ERR_INCORRECT_VM;
+      goto exit;
     }
   }
 
   //
-  // Every IPA range must be covered by a whitelist region. range_check keeps
-  // its last value between ranges, as in stock.
+  // Every IPA range must be covered by a whitelist region. As in stock,
+  // pRetVal keeps its last value between ranges, and a range check failure
+  // only stops the scan if the current range is not yet whitelisted.
   //
-  num_ipas = IPAinfolistsize >> 4;
-  found    = FALSE;
-  for (ipa_idx = 0; ipa_idx < num_ipas; ipa_idx++) {
-    addr = ipa_list[ipa_idx].IPAaddr;
-    size = ipa_list[ipa_idx].IPAsize;
-
-    found = FALSE;
-    for (wl_idx = 0; wl_idx < uDebugWhiteListCount; wl_idx++) {
-      if (ACIsWithinRange (
-            addr,
-            size,
-            debugWhiteList[wl_idx].uMemoryStart,
-            debugWhiteList[wl_idx].uMemorySize,
-            &range_check
-            ))
-      {
-        hyp_log (3u, "ACIsWithinRange failed");
-        status = AC_ERR_API_FAILED;
+  uNumMappings = IPAinfolistsize / sizeof (hyp_memprot_ipa_info_t);
+  final_res    = 0;
+  for (i = 0; i < uNumMappings; i++) {
+    bIsWithinWhiteList = FALSE;
+    for (j = 0; j < uDebugWhiteListCount; j++) {
+      eRet = ACIsWithinRange (
+               IPAinfo_hyp[i].IPAaddr,
+               IPAinfo_hyp[i].IPAsize,
+               debugWhiteList[j].uMemoryStart,
+               debugWhiteList[j].uMemorySize,
+               &pRetVal
+               );
+      if (eRet != AC_SUCCESS) {
+        hyp_log (HYP_LOG_ERROR, "ACIsWithinRange failed");
+        final_res = AC_ERR_API_FAILED;
         break;
       }
 
-      if (range_check == 0) {
-        found = TRUE;
+      if (pRetVal == 0) {
+        bIsWithinWhiteList = TRUE;
       }
     }
 
-    if (!found) {
+    if (!bIsWithinWhiteList) {
       break;
     }
   }
 
-  if (status) {
-    goto Exit;
+  if (final_res != 0) {
+    goto exit;
   }
 
-  if (!found) {
-    hyp_log (3u, "Not Allowed to open up the given ranges");
-    status = AC_ERR_NOT_IN_WHITELIST;
-    goto Exit;
+  if (!bIsWithinWhiteList) {
+    hyp_log (HYP_LOG_ERROR, "Not Allowed to open up the given ranges");
+    final_res = AC_ERR_NOT_IN_WHITELIST;
+    goto exit;
   }
 
   //
   // Map every range into every source VM. A range check failure or an
   // invalid range abandons the current VM and moves on to the next one;
-  // only the outcome for the last VM is reported, as in stock.
-  // ACIsDeviceMemoryRange only reports types 0, 1 and 2, so cacheAttr is
-  // always set before VMMap.
+  // only the outcome for the last VM is reported and the VMMap result is
+  // ignored, as in stock. As in stock, cacheAttr is left unset for a range
+  // type other than 0, 1 or 2 (ACIsDeviceMemoryRange only reports those).
   //
-  map_status = 0;
-  for (vm_idx = 0; vm_idx < num_vms; vm_idx++) {
-    for (ipa_idx = 0; ipa_idx < num_ipas; ipa_idx++) {
-      addr = ipa_list[ipa_idx].IPAaddr;
-      size = ipa_list[ipa_idx].IPAsize;
-      map_attr.size       = size;
-      map_attr.inputAddr  = addr;
-      map_attr.outputAddr = addr;
-      map_attr.perm       = VM_PERM_RW;
-      map_attr.shareAttr  = VM_SHARE_NONE;
+  eRet = AC_SUCCESS;
+  for (i = 0; i < uNumVMList; i++) {
+    eVm = srcVMlist_hyp[i];
+    for (j = 0; j < uNumMappings; j++) {
+      mapattr.size       = IPAinfo_hyp[j].IPAsize;
+      mapattr.inputAddr  = IPAinfo_hyp[j].IPAaddr;
+      mapattr.outputAddr = IPAinfo_hyp[j].IPAaddr;
+      mapattr.perm       = VM_PERM_RW;
+      mapattr.shareAttr  = VM_SHARE_NONE;
 
-      map_status = ACIsDeviceMemoryRange (addr, size, &mem_type);
-      if (map_status) {
+      eRet = ACIsDeviceMemoryRange (IPAinfo_hyp[j].IPAaddr, IPAinfo_hyp[j].IPAsize, &uStatus);
+      if (eRet != AC_SUCCESS) {
         break;
       }
 
-      if (mem_type == 0) {
-        map_attr.cacheAttr = VM_CACHE_DEVICE_nGnRE;
-      } else if (mem_type == 1) {
-        map_attr.cacheAttr = VM_CACHE_OUTER_WB_INNER_WB;
-      } else if (mem_type == 2) {
-        map_status = AC_ERR_OVERLAPPING_MEMORY;
+      if (uStatus == 0) {
+        mapattr.cacheAttr = VM_CACHE_DEVICE_nGnRE;
+      } else if (uStatus == 1) {
+        mapattr.cacheAttr = VM_CACHE_OUTER_WB_INNER_WB;
+      } else if (uStatus == 2) {
+        eRet = AC_ERR_OVERLAPPING_MEMORY;
         break;
       }
 
-      VMMap (srcVMlist_hyp[vm_idx], &map_attr);
+      VMMap (eVm, &mapattr);
     }
   }
 
-  status = map_status;
+  final_res = eRet;
+  if (eRet == AC_SUCCESS) {
+    uSmcRet = SMC_SUCCESS;
+  }
 
-Exit:
-  if (rsp) {
+exit:
+  if (rsp != NULL) {
     rsp->data[1] = 0;
     rsp->data[2] = 0;
-    rsp->data[0] = status;
+    rsp->data[0] = final_res;
   }
 
-  if (ipa_list) {
-    hyp_free (ipa_list);
+  if (IPAinfo_hyp != NULL) {
+    hyp_free (IPAinfo_hyp);
   }
 
-  if (srcVMlist_hyp) {
+  if (srcVMlist_hyp != NULL) {
     hyp_free (srcVMlist_hyp);
   }
 
-  return status ? -2 : 0;
+  return uSmcRet;
 }
