@@ -5152,7 +5152,7 @@ _Static_assert(__builtin_offsetof(struct __anon_XSDT_TABLE, memsize) == 0x10, "_
 struct __anon_ACPI_HEADER_INFO {
   UINT32 signature;
   UINT32 number_of_tables;
-};
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_ACPI_HEADER_INFO) == 0x8, "__anon_ACPI_HEADER_INFO");
 
@@ -5164,7 +5164,7 @@ struct __anon_ACPI_TABLE_INFO {
   UINT32 offset;
   UINT32 filesize;
   UINT32 memsize;
-};
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_ACPI_TABLE_INFO) == 0xc, "__anon_ACPI_TABLE_INFO");
 
