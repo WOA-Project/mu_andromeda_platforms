@@ -1,10 +1,47 @@
 /** @file
   QHYP port of ssg/securemsm/pil/src/pilsubsys.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Peripheral image loader subsystem layer: one PILSubsys per peripheral,
+  created on first use, and the non-secure PIL API (init image, set memory
+  area, auth and reset, set state, unlock) driving each subsystem through
+  its states:
+
+    INIT -> VERIFIED_METADATA -> MEM_RANGE_SET -> UNMAPPED
+         -> SEGMENTS_VERIFIED -> RUNNING
+
+  Peripherals without a PILSubsys are forwarded to the *_unsupported
+  handlers.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// Error codes.
+//
+#define PILSUBSYS_ERR_ADDR_OUT_OF_RANGE    0x300009
+#define PILSUBSYS_ERR_BRING_UP             0x30000F
+#define PILSUBSYS_ERR_TEAR_DOWN            0x300010
+#define PILSUBSYS_ERR_SET_STATE_STATE      0x300011
+#define PILSUBSYS_ERR_SET_STATE            0x300012
+#define PILSUBSYS_ERR_MEM_ASSIGN           0x300013
+#define PILSUBSYS_ERR_RESET                0x300014
+#define PILSUBSYS_ERR_MEM_AREA_STATE       0x300015
+#define PILSUBSYS_ERR_MEM_AREA_OVERLAP     0x300016
+#define PILSUBSYS_ERR_AUTH_RESET_STATE     0x300017
+#define PILSUBSYS_ERR_SET_STATE_ARG        0x300018
+#define PILSUBSYS_ERR_MEM_AREA_ARG         0x300019
+#define PILSUBSYS_ERR_UNLOCK_ARG           0x30001A
+#define PILSUBSYS_ERR_INIT_IMAGE_ARG       0x30001B
+#define PILSUBSYS_ERR_AUTH_RESET_ARG       0x30001C
+#define PILSUBSYS_ERR_SOURCE_RANGE         0x300033
+#define PILSUBSYS_ERR_NOT_SUPPORTED        0x300040
+
+//
+// Log an error with the name of the reporting function.
+//
+#define PILSUBSYS_LOG_ERR(err)  hyp_log (3u, "%s [%lx]\n", __func__, (int64)(err))
 
 //
 // Local functions
@@ -15,12 +52,6 @@ pil_register_subsys (
   );
 
 static int
-PILSubsys_setState (
-  PILSubsys  *me,
-  uint32_t   state
-  );
-
-static int
 PILSubsys_setMemArea (
   PILSubsys  *me,
   uintptr_t  start,
@@ -28,24 +59,8 @@ PILSubsys_setMemArea (
   );
 
 static int
-PILSubsys_tearDown (
-  PILSubsys  *me
-  );
-
-static int
 PILSubsys_dtor (
   PILSubsys  *subsys
-  );
-
-static int
-PILSubsys_verifyMetadata (
-  PILSubsys   *subsys,
-  const void  *fw_metadata
-  );
-
-static int
-PILSubsys_bringUp (
-  PILSubsys  *me
   );
 
 static int
@@ -71,70 +86,88 @@ PILSourceNS_freeData (
 //
 // Data
 //
-static PILSubsys    *pil_subsys_list[28];
-static pil_mutex_t  pil_subsys_locks[28];
 
 /* 0x858a9e00 HYP_ZI */
-static PILSubsys  *pil_subsys_list[28];
+static PILSubsys  *pil_subsys_list[TZ_PIL_AUTH_UNSUPPORTED_PROC];
 
 /* 0x858a9f00 HYP_ZI */
-static pil_mutex_t  pil_subsys_locks[28];
+static pil_mutex_t  pil_subsys_locks[TZ_PIL_AUTH_UNSUPPORTED_PROC];
 
 //
 // Code
 //
 
-// Original: 0x85724624
+/**
+  0 if the peripheral has a PILSubsys (creating it on first use).
+
+  Original: 0x85724624
+**/
 int
 pil_is_subsystem_supported (
-  uint32  proc
+  unsigned int  proc
   )
 {
-  int  ret;
-
-  ret = 3145792;
-  if (proc <= 0x1B) {
+  if (proc < TZ_PIL_AUTH_UNSUPPORTED_PROC) {
     pil_register_subsys ((tz_pil_proc_e_type)proc);
-    if (pil_subsys_list[proc]) {
+    if (pil_subsys_list[proc] != NULL) {
       return 0;
-    } else {
-      return 3145792;
     }
   }
 
-  return ret;
+  return PILSUBSYS_ERR_NOT_SUPPORTED;
 }
 
-// Original: 0x85724670
-void
+/**
+  Initialise a new PILSubsys.
+  Inlined into pil_register_subsys in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_ctor (
+  PILSubsys  *me
+  )
+{
+  _PIL  *parent;
+
+  parent = &me->parent;
+  PIL_ctor (parent);
+
+  secure_memset (&me->state_vars, 0, sizeof (me->state_vars));
+
+  return PILSubsys_envCtor (me);
+}
+
+/**
+  Create the PILSubsys of a peripheral the first time it is used, if the
+  target supports it.
+
+  Original: 0x85724670
+**/
+static void
 pil_register_subsys (
   tz_pil_proc_e_type  subsys
   )
 {
-  int64        value;
-  pil_mutex_t  *pilMutex;
-  PILSubsys    *peripheralRegister;
-  PILSubsys    *me;
+  hyp_mutex_lock (&pil_subsys_locks[subsys]);
 
-  value    = (uint32)subsys;
-  pilMutex = &pil_subsys_locks[(uint64)(uint32)subsys];
-  hyp_mutex_lock ((uint32 *)&pilMutex->lock);
-  if (!pil_subsys_list[subsys]) {
-    peripheralRegister = peripheral_register (subsys);
-    me                 = peripheralRegister;
-    if (peripheralRegister) {
-      PIL_ctor (&peripheralRegister->parent);
-      secure_memset (&me->state_vars, 0, 8u);
-      PILSubsys_envCtor (me);
+  if (pil_subsys_list[subsys] == NULL) {
+    PILSubsys  *ctx;
+
+    ctx = peripheral_register (subsys);
+    if (ctx != NULL) {
+      PILSubsys_ctor (ctx);
     }
 
-    pil_subsys_list[value] = me;
+    pil_subsys_list[subsys] = ctx;
   }
 
-  hyp_mutex_unlock ((uint32 *)&pilMutex->lock);
+  hyp_mutex_unlock (&pil_subsys_locks[subsys]);
 }
 
-// Original: 0x857246f4
+/**
+  Current owner of the subsystem memory.
+
+  Original: 0x857246f4
+**/
 pil_mem_owner_t
 PILSubsys_getMemOwner (
   PILSubsys  *me
@@ -143,7 +176,11 @@ PILSubsys_getMemOwner (
   return me->state_vars.mem_owner;
 }
 
-// Original: 0x857246fc
+/**
+  Peripheral of the subsystem.
+
+  Original: 0x857246fc
+**/
 tz_pil_proc_e_type
 PILSubsys_getImageID (
   PILSubsys  *me
@@ -152,8 +189,13 @@ PILSubsys_getImageID (
   return me->cfg.proc;
 }
 
-// Original: 0x85724704
-uintptr_t
+/**
+  Start of the subsystem memory area. Also inlined into PILSubsys_setMemArea
+  in stock.
+
+  Original: 0x85724704
+**/
+__attribute__ ((always_inline)) uintptr_t
 PILSubsys_getMemStart (
   PILSubsys  *me
   )
@@ -161,7 +203,11 @@ PILSubsys_getMemStart (
   return me->parent.state_vars.mem.start;
 }
 
-// Original: 0x8572470c
+/**
+  End of the subsystem memory area.
+
+  Original: 0x8572470c
+**/
 uintptr_t
 PILSubsys_getMemEnd (
   PILSubsys  *me
@@ -170,7 +216,11 @@ PILSubsys_getMemEnd (
   return me->parent.state_vars.mem.end;
 }
 
-// Original: 0x85724714
+/**
+  Offset from the image (ELF physical) addresses to the memory area.
+
+  Original: 0x85724714
+**/
 ptrdiff_t
 PILSubsys_getMemOffset (
   PILSubsys  *me
@@ -179,7 +229,11 @@ PILSubsys_getMemOffset (
   return me->parent.state_vars.mem.start - me->parent.state_vars.paddr_start;
 }
 
-// Original: 0x85724724
+/**
+  Size of the image address range.
+
+  Original: 0x85724724
+**/
 ptrdiff_t
 PILSubsys_getImageRange (
   PILSubsys  *me
@@ -188,7 +242,11 @@ PILSubsys_getImageRange (
   return me->parent.state_vars.paddr_end - me->parent.state_vars.paddr_start;
 }
 
-// Original: 0x85724730
+/**
+  Translate an image address into the memory area.
+
+  Original: 0x85724730
+**/
 int
 PILSubsys_getAddress (
   PILSubsys  *me,
@@ -196,20 +254,22 @@ PILSubsys_getAddress (
   uintptr_t  *load_addr
   )
 {
-  uintptr_t  paddr_start;
-  int        ret;
-
-  paddr_start = me->parent.state_vars.paddr_start;
-  ret         = 3145737;
-  if ((paddr_start <= img_addr) && (me->parent.state_vars.paddr_end >= img_addr)) {
-    ret        = 0;
-    *load_addr = img_addr - paddr_start + me->parent.state_vars.mem.start;
+  if ((img_addr < me->parent.state_vars.paddr_start) ||
+      (img_addr > me->parent.state_vars.paddr_end))
+  {
+    return PILSUBSYS_ERR_ADDR_OUT_OF_RANGE;
   }
 
-  return ret;
+  *load_addr = (img_addr - me->parent.state_vars.paddr_start) +
+               me->parent.state_vars.mem.start;
+  return 0;
 }
 
-// Original: 0x8572476c
+/**
+  ELF file of the subsystem image.
+
+  Original: 0x8572476c
+**/
 const ElfFile *
 PILSubsys_getELF (
   PILSubsys  *me
@@ -218,66 +278,80 @@ PILSubsys_getELF (
   return &me->parent.state_vars.ef;
 }
 
-// Original: 0x85724774
+/**
+  Pass a state change (suspend, resume, ...) to a running subsystem.
+  Inlined into pil_set_state_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_setState (
+  PILSubsys  *me,
+  uint32_t   state
+  )
+{
+  int  ret;
+
+  if (me->state_vars.state != PILSUBSYS_STATE_RUNNING) {
+    ret = PILSUBSYS_ERR_SET_STATE_STATE;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
+  }
+
+  if (me->cfg.subsys_set_state != NULL) {
+    if (me->cfg.subsys_set_state (me, state) != 0) {
+      ret = PILSUBSYS_ERR_SET_STATE;
+      PILSUBSYS_LOG_ERR (ret);
+      return ret;
+    }
+  }
+
+  return 0;
+}
+
+/**
+  Non-secure API: set the state of a peripheral. Peripheral 0 stands for
+  video.
+
+  Original: 0x85724774
+**/
 int
 pil_set_state_api_ns (
   uint32_t            state,
   tz_pil_proc_e_type  proc
   )
 {
-  int          pilSetStateUnsupported;
-  PILSubsys    *subsys;
-  pil_mutex_t  *me;
+  int        ret;
+  PILSubsys  *subsys;
 
-  int  (*subsys_set_state)(
-    PILSubsys_s *,
-    uint32_t
-    );
-
-  pilSetStateUnsupported = 3145745;
-  if (proc) {
-    if ((uint32)proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
-      hyp_log (3u, "%s [%lx]\n", "pil_set_state_api_ns", 3145752);
-      return 3145752;
-    }
-  } else {
+  if (proc == TZ_PIL_AUTH_MODEM_PROC) {
     proc = TZ_PIL_AUTH_VIDEO_PROC;
+  } else if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
+    ret = PILSUBSYS_ERR_SET_STATE_ARG;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
   }
 
   subsys = pil_subsys_list[proc];
-  if (!subsys) {
-    pilSetStateUnsupported = pil_set_state_unsupported (state, proc);
-    if (!pilSetStateUnsupported) {
-      return pilSetStateUnsupported;
-    }
-
-    goto LABEL_15;
-  }
-
-  me = &pil_subsys_locks[(uint64)(uint32)proc];
-  hyp_mutex_lock ((uint32 *)&me->lock);
-  if (subsys->state_vars.state == PILSUBSYS_STATE_RUNNING) {
-    subsys_set_state = subsys->cfg.subsys_set_state;
-    if (subsys_set_state && subsys_set_state (subsys, state)) {
-      hyp_log (3u, "%s [%lx]\n", "PILSubsys_setState", 3145746);
-      pilSetStateUnsupported = 3145746;
-    } else {
-      pilSetStateUnsupported = 0;
-    }
+  if (subsys != NULL) {
+    hyp_mutex_lock (&pil_subsys_locks[proc]);
+    ret = PILSubsys_setState (subsys, state);
+    hyp_mutex_unlock (&pil_subsys_locks[proc]);
   } else {
-    hyp_log (3u, "%s [%lx]\n", "PILSubsys_setState", 3145745);
+    ret = pil_set_state_unsupported (state, proc);
   }
 
-  hyp_mutex_unlock ((uint32 *)&me->lock);
-  if (pilSetStateUnsupported) {
-LABEL_15:
-    hyp_log (3u, "%s [%lx]\n", "pil_set_state_api_ns", pilSetStateUnsupported);
+  if (ret != 0) {
+    PILSUBSYS_LOG_ERR (ret);
   }
 
-  return pilSetStateUnsupported;
+  return ret;
 }
 
-// Original: 0x857248a8
+/**
+  Non-secure API: set the memory area [start, start + size) the image of a
+  peripheral is loaded to.
+
+  Original: 0x857248a8
+**/
 int
 pil_mem_area_api_ns (
   tz_pil_proc_e_type  proc,
@@ -285,390 +359,489 @@ pil_mem_area_api_ns (
   uintptr_t           size
   )
 {
-  PILSubsys    *subsys;
-  pil_mutex_t  *pilMutex;
-  int          pILSubsysSetMemArea;
+  int        ret;
+  PILSubsys  *subsys;
 
-  if (((uint32)proc > TZ_PIL_AUTH_IPA_UC_PROC) || (size - 1 >= ~start)) {
-    pILSubsysSetMemArea = 3145753;
-    hyp_log (3u, "%s [%lx]\n", "pil_mem_area_api_ns", 3145753);
-  } else {
-    subsys = pil_subsys_list[proc];
-    if (subsys) {
-      pilMutex = &pil_subsys_locks[(uint64)(uint32)proc];
-      hyp_mutex_lock ((uint32 *)&pilMutex->lock);
-      pILSubsysSetMemArea = PILSubsys_setMemArea (subsys, start, size + start);
-      hyp_mutex_unlock ((uint32 *)&pilMutex->lock);
-      if (!pILSubsysSetMemArea) {
-        return pILSubsysSetMemArea;
-      }
-
-      goto LABEL_8;
-    }
-
-    pILSubsysSetMemArea = pil_set_mem_area_unsupported (proc, start, size);
-    if (pILSubsysSetMemArea) {
-LABEL_8:
-      hyp_log (3u, "%s [%lx]\n", "pil_mem_area_api_ns", pILSubsysSetMemArea);
-    }
+  if ((proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) ||
+      ((size - 1) >= ~start))
+  {
+    ret = PILSUBSYS_ERR_MEM_AREA_ARG;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
   }
 
-  return pILSubsysSetMemArea;
+  subsys = pil_subsys_list[proc];
+  if (subsys != NULL) {
+    hyp_mutex_lock (&pil_subsys_locks[proc]);
+    ret = PILSubsys_setMemArea (subsys, start, start + size);
+    hyp_mutex_unlock (&pil_subsys_locks[proc]);
+  } else {
+    ret = pil_set_mem_area_unsupported (proc, start, size);
+  }
+
+  if (ret != 0) {
+    PILSUBSYS_LOG_ERR (ret);
+  }
+
+  return ret;
 }
 
-// Original: 0x8572498c
-int
+/**
+  Set the memory area of a subsystem with verified metadata. The area may
+  not overlap the area of any other subsystem that has one; as in stock this
+  includes the subsystem itself when its area is already set.
+
+  Original: 0x8572498c
+**/
+static int
 PILSubsys_setMemArea (
   PILSubsys  *me,
   uintptr_t  start,
   uintptr_t  end
   )
 {
-  pilsubsys_state_t  state;
-  int                result;
-  int64              value;
-  PILSubsys          **pilSubsysList;
-  int64              value2;
-  int64              value3;
-  uintptr_t          uintptr;
-  uintptr_t          uintptr2;
-  bool               flag;
-  bool               flag2;
-  bool               flag3;
+  int  ret;
 
-  state  = me->state_vars.state;
-  result = 3145749;
-  if ((uint32)(state - 1) <= 1) {
-    result = PILSubsys_envSetMemArea (me, start, end);
-    if (!result) {
-      result = PIL_setMemArea (&me->parent, start, end);
-      if (!result) {
-        value         = 0;
-        pilSubsysList = pil_subsys_list;
-        do {
-          value3 = (int64)*pilSubsysList++;
-          value2 = value3;
-          if (value3 && (*(_DWORD *)(value2 + 232) >= 2u)) {
-            uintptr  = *(_QWORD *)(value2 + 128);
-            uintptr2 = *(_QWORD *)(value2 + 136);
-            flag     = uintptr <= start && uintptr2 > start;
-            if (  flag
-               || (((flag3 = uintptr2 >= end), (flag2 = uintptr2 > end), flag3) ? (flag3 = uintptr >= end) : (flag3 = 1), !flag3 || (uintptr > start) && !flag2))
-            {
-              result = 3145750;
-            }
-          }
+  if ((me->state_vars.state != PILSUBSYS_STATE_VERIFIED_METADATA) &&
+      (me->state_vars.state != PILSUBSYS_STATE_MEM_RANGE_SET))
+  {
+    return PILSUBSYS_ERR_MEM_AREA_STATE;
+  }
 
-          ++value;
-        } while (value != 28);
+  ret = PILSubsys_envSetMemArea (me, start, end);
+  if (ret != 0) {
+    return ret;
+  }
 
-        if (!result) {
-          me->state_vars.state = PILSUBSYS_STATE_MEM_RANGE_SET;
+  ret = PIL_setMemArea (&me->parent, start, end);
+  if (ret != 0) {
+    return ret;
+  }
+
+  {
+    size_t  i;
+
+    for (i = 0; i < TZ_PIL_AUTH_UNSUPPORTED_PROC; i++) {
+      if ((pil_subsys_list[i] != NULL) &&
+          (pil_subsys_list[i]->state_vars.state >= PILSUBSYS_STATE_MEM_RANGE_SET))
+      {
+        uintptr_t  compare_start;
+        uintptr_t  compare_end;
+
+        compare_start = PILSubsys_getMemStart (pil_subsys_list[i]);
+        compare_end   = pil_subsys_list[i]->parent.state_vars.mem.end;
+
+        if (((compare_start <= start) && (start < compare_end)) ||
+            ((compare_start < end) && (end <= compare_end)) ||
+            ((start < compare_start) && (compare_end <= end)))
+        {
+          ret = PILSUBSYS_ERR_MEM_AREA_OVERLAP;
         }
       }
     }
   }
 
-  return result;
+  if (ret == 0) {
+    me->state_vars.state = PILSUBSYS_STATE_MEM_RANGE_SET;
+  }
+
+  return ret;
 }
 
-// Original: 0x85724a68
+/**
+  Non-secure API: shut a peripheral down and give its memory back.
+
+  Original: 0x85724a68
+**/
 int
 pil_unlock_area_api_ns (
   tz_pil_proc_e_type  proc
   )
 {
-  int        pILSubsysDtor;
+  int        ret;
   PILSubsys  *subsys;
 
-  if ((uint32)proc < TZ_PIL_AUTH_UNSUPPORTED_PROC) {
-    subsys = pil_subsys_list[proc];
-    if (subsys) {
-      hyp_mutex_lock ((uint32 *)&pil_subsys_locks[(uint64)(uint32)proc].lock);
-      pILSubsysDtor = PILSubsys_dtor (subsys);
-      hyp_mutex_unlock ((uint32 *)&pil_subsys_locks[(uint64)(uint32)proc].lock);
-      if (!pILSubsysDtor) {
-        return pILSubsysDtor;
-      }
-    } else {
-      pILSubsysDtor = pil_unlock_unsupported (proc);
-      if (!pILSubsysDtor) {
-        return pILSubsysDtor;
-      }
-    }
-
-    hyp_log (4u, "Error shutting down subsystem [%d]", proc);
-    return pILSubsysDtor;
+  if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
+    ret = PILSUBSYS_ERR_UNLOCK_ARG;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
   }
 
-  pILSubsysDtor = 3145754;
-  hyp_log (3u, "%s [%lx]\n", "pil_unlock_area_api_ns", 3145754);
-  return pILSubsysDtor;
+  subsys = pil_subsys_list[proc];
+  if (subsys != NULL) {
+    hyp_mutex_lock (&pil_subsys_locks[proc]);
+    ret = PILSubsys_dtor (subsys);
+    hyp_mutex_unlock (&pil_subsys_locks[proc]);
+  } else {
+    ret = pil_unlock_unsupported (proc);
+  }
+
+  if (ret != 0) {
+    hyp_log (4u, "Error shutting down subsystem [%d]", proc);
+  }
+
+  return ret;
 }
 
-// Original: 0x85724b28
-int
+/**
+  Stop a running subsystem.
+  Inlined into PILSubsys_dtor in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_tearDown (
+  PILSubsys  *me
+  )
+{
+  int  ret;
+
+  if (me->cfg.subsys_tear_down != NULL) {
+    if (me->cfg.subsys_tear_down (me) != 0) {
+      ret = PILSUBSYS_ERR_TEAR_DOWN;
+      PILSUBSYS_LOG_ERR (ret);
+      return ret;
+    }
+  }
+
+  return 0;
+}
+
+/**
+  Bring a subsystem back to INIT: stop it, return its memory to HLOS and
+  forget the image.
+
+  Original: 0x85724b28
+**/
+static int
 PILSubsys_dtor (
   PILSubsys  *subsys
   )
 {
-  pilsubsys_state_vars_t  *p_state_vars;
-  int                     pILSubsysEnvUnlock;
-  uint32                  state;
+  int  ret;
 
-  int  (*subsys_tear_down)(
-    PILSubsys_s *
-    );
-
-  p_state_vars = &subsys->state_vars;
-  if (subsys->state_vars.state == PILSUBSYS_STATE_INIT) {
-    goto LABEL_11;
-  }
-
-  pILSubsysEnvUnlock = PILSubsys_envUnlock (subsys);
-  if (pILSubsysEnvUnlock) {
-    return pILSubsysEnvUnlock;
-  }
-
-  state = p_state_vars->state;
-  if (p_state_vars->state != PILSUBSYS_STATE_RUNNING) {
-LABEL_9:
-    if (state < 3) {
-      goto LABEL_11;
+  if (subsys->state_vars.state != PILSUBSYS_STATE_INIT) {
+    ret = PILSubsys_envUnlock (subsys);
+    if (ret != 0) {
+      return ret;
     }
 
-    goto LABEL_10;
-  }
-
-  subsys_tear_down = subsys->cfg.subsys_tear_down;
-  if (subsys_tear_down) {
-    if (subsys_tear_down (subsys)) {
-      pILSubsysEnvUnlock = 3145744;
-      hyp_log (3u, "%s [%lx]\n", "PILSubsys_tearDown", 3145744);
-      return pILSubsysEnvUnlock;
+    if (subsys->state_vars.state == PILSUBSYS_STATE_RUNNING) {
+      ret = PILSubsys_tearDown (subsys);
+      if (ret != 0) {
+        return ret;
+      }
     }
 
-    state = p_state_vars->state;
-    goto LABEL_9;
+    if (subsys->state_vars.state >= PILSUBSYS_STATE_UNMAPPED) {
+      ret = PILSubsys_memAssign (subsys, PIL_HLOS);
+      if (ret != 0) {
+        return ret;
+      }
+    }
   }
 
-LABEL_10:
-  pILSubsysEnvUnlock = PILSubsys_memAssign (subsys, PIL_HLOS);
-  if (pILSubsysEnvUnlock) {
-    return pILSubsysEnvUnlock;
-  }
-
-LABEL_11:
-  secure_memset (p_state_vars, 0, 8u);
+  secure_memset (&subsys->state_vars, 0, sizeof (subsys->state_vars));
   return PIL_dtor (&subsys->parent);
 }
 
-// Original: 0x85724bf8
+/**
+  Set up the metadata source: reads go through the metadata protector.
+  Inlined into pil_init_image_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+PILSourceNS_ctor (
+  PILSourceNS             *me,
+  const void              *ptr,
+  const pil_subsys_cfg_t  *cfg
+  )
+{
+  me->elfSource.getData  = PILSourceNS_getData;
+  me->elfSource.freeData = PILSourceNS_freeData;
+  me->ptr                = ptr;
+  PILMetadataProtector_ctor (&me->mdt_protect, (uintptr_t)ptr, cfg);
+}
+
+/**
+  Tear down the metadata source.
+  Inlined into pil_init_image_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+PILSourceNS_dtor (
+  PILSourceNS  *me
+  )
+{
+  PILMetadataProtector_dtor (&me->mdt_protect);
+}
+
+/**
+  Reset the subsystem, then parse and authenticate the image metadata (ELF
+  and program headers, hash segment). As in stock, a failed reset is only
+  logged.
+  Inlined into pil_init_image_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_verifyMetadata (
+  PILSubsys   *subsys,
+  const void  *fw_metadata
+  )
+{
+  void         *p_hash_seg;
+  int          ret;
+  size_t       hash_seg_sz;
+  PILSourceNS  elfSourceNS;
+
+  p_hash_seg  = NULL;
+  hash_seg_sz = 0;
+  __builtin_memset (&elfSourceNS, 0, sizeof (elfSourceNS));
+
+  if (PILSubsys_dtor (subsys) != 0) {
+    PILSUBSYS_LOG_ERR (PILSUBSYS_ERR_RESET);
+  }
+
+  PILSourceNS_ctor (&elfSourceNS, fw_metadata, &subsys->cfg);
+
+  ret = PIL_parseMetadata (&subsys->parent, fw_metadata, &elfSourceNS.elfSource, &p_hash_seg, &hash_seg_sz);
+  if (ret == 0) {
+    ret = PILSubsys_envAuthImage (subsys, fw_metadata, p_hash_seg, hash_seg_sz);
+    if (ret == 0) {
+      subsys->state_vars.state = PILSUBSYS_STATE_VERIFIED_METADATA;
+    }
+  }
+
+  PILSourceNS_dtor (&elfSourceNS);
+
+  if (ret != 0) {
+    PILSubsys_dtor (subsys);
+  }
+
+  return ret;
+}
+
+/**
+  Non-secure API: start loading a peripheral image by verifying its
+  metadata.
+
+  Original: 0x85724bf8
+**/
 int
 pil_init_image_api_ns (
   tz_pil_proc_e_type  proc,
   const void          *fw_metadata
   )
 {
-  PILSubsys        *subsys;
-  pil_mutex_t      *pil_mutex;
-  int              inited;
-  size_t           hash_seg_sz;
-  void             *pp_hash_seg;
-  ElfSource        esNS;
-  const void       *ptr;
-  PILMemProtector  me;
+  int        ret;
+  PILSubsys  *subsys;
 
-  if (((uint32)proc > TZ_PIL_AUTH_IPA_UC_PROC) || !fw_metadata) {
-    hyp_log (3u, "%s [%lx]\n", "pil_init_image_api_ns", 3145755);
-    return 3145755;
+  if ((proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) ||
+      (fw_metadata == NULL))
+  {
+    ret = PILSUBSYS_ERR_INIT_IMAGE_ARG;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
   }
 
   pil_register_subsys (proc);
+
   subsys = pil_subsys_list[proc];
-  if (!subsys) {
-    inited = pil_init_image_unsupported (proc, fw_metadata);
-    if (!inited) {
-      return inited;
-    }
-
-LABEL_13:
-    hyp_log (3u, "%s [%lx]\n", "pil_init_image_api_ns", inited);
-    return inited;
-  }
-
-  pil_mutex = &pil_subsys_locks[(uint64)(uint32)proc];
-  hyp_mutex_lock ((uint32 *)&pil_mutex->lock);
-  __builtin_memset (&me, 0, sizeof (me));
-  esNS.freeData = 0;
-  ptr           = 0;
-  pp_hash_seg   = 0;
-  esNS.getData  = 0;
-  hash_seg_sz   = 0;
-  if (PILSubsys_dtor (subsys)) {
-    hyp_log (3u, "%s [%lx]\n", "PILSubsys_verifyMetadata", 3145748);
-  }
-
-  ptr           = fw_metadata;
-  esNS.getData  = PILSourceNS_getData;
-  esNS.freeData = PILSourceNS_freeData;
-  PILMetadataProtector_ctor (&me, (uintptr_t)fw_metadata, &subsys->cfg);
-  inited = PIL_parseMetadata (&subsys->parent, fw_metadata, &esNS, &pp_hash_seg, &hash_seg_sz);
-  if (inited || ((inited = PILSubsys_envAuthImage (subsys, fw_metadata, pp_hash_seg, hash_seg_sz)) != 0)) {
-    PILMetadataProtector_dtor (&me);
-    PILSubsys_dtor (subsys);
+  if (subsys != NULL) {
+    hyp_mutex_lock (&pil_subsys_locks[proc]);
+    ret = PILSubsys_verifyMetadata (subsys, fw_metadata);
+    hyp_mutex_unlock (&pil_subsys_locks[proc]);
   } else {
-    subsys->state_vars.state = PILSUBSYS_STATE_VERIFIED_METADATA;
-    PILMetadataProtector_dtor (&me);
+    ret = pil_init_image_unsupported (proc, fw_metadata);
   }
 
-  hyp_mutex_unlock ((uint32 *)&pil_mutex->lock);
-  if (inited) {
-    goto LABEL_13;
+  if (ret != 0) {
+    PILSUBSYS_LOG_ERR (ret);
   }
 
-  return inited;
+  return ret;
 }
 
-// Original: 0x85724dcc
+/**
+  Start a subsystem whose segments are verified.
+  Inlined into pil_auth_reset_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_bringUp (
+  PILSubsys  *me
+  )
+{
+  int  ret;
+
+  if (me->cfg.subsys_bring_up != NULL) {
+    if (me->cfg.subsys_bring_up (me) != 0) {
+      ret = PILSUBSYS_ERR_BRING_UP;
+      PILSUBSYS_LOG_ERR (ret);
+      return ret;
+    }
+  }
+
+  return 0;
+}
+
+/**
+  Lock the loaded image (setting the memory area from the image if none was
+  given), authenticate its segments, hand the memory to the subsystem and
+  start it. Any failure resets the subsystem.
+  Inlined into pil_auth_reset_api_ns in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+PILSubsys_authReset (
+  PILSubsys  *subsys
+  )
+{
+  int  ret;
+
+  if ((subsys->state_vars.state != PILSUBSYS_STATE_VERIFIED_METADATA) &&
+      (subsys->state_vars.state != PILSUBSYS_STATE_MEM_RANGE_SET))
+  {
+    ret = PILSUBSYS_ERR_AUTH_RESET_STATE;
+    goto Error;
+  }
+
+  if (subsys->state_vars.state != PILSUBSYS_STATE_MEM_RANGE_SET) {
+    uintptr_t  fw_end;
+    uintptr_t  fw_start;
+
+    PIL_getImageRange (&subsys->parent, &fw_start, &fw_end);
+    ret = PILSubsys_setMemArea (subsys, fw_start, fw_end);
+    if (ret != 0) {
+      goto Error;
+    }
+
+    subsys->state_vars.state = PILSUBSYS_STATE_MEM_RANGE_SET;
+  }
+
+  ret = PILSubsys_memAssign (subsys, PIL_IMAGE);
+  if (ret != 0) {
+    goto Error;
+  }
+
+  subsys->state_vars.state = PILSUBSYS_STATE_UNMAPPED;
+
+  ret = PILSubsys_envAuthReset (subsys);
+  if (ret != 0) {
+    goto Error;
+  }
+
+  subsys->state_vars.state = PILSUBSYS_STATE_SEGMENTS_VERIFIED;
+
+  ret = PILSubsys_memAssign (subsys, PIL_SUBSYS);
+  if (ret != 0) {
+    goto Error;
+  }
+
+  ret = PILSubsys_bringUp (subsys);
+  if (ret != 0) {
+    goto Error;
+  }
+
+  subsys->state_vars.state = PILSUBSYS_STATE_RUNNING;
+  return 0;
+
+Error:
+  PILSubsys_dtor (subsys);
+  return ret;
+}
+
+/**
+  Non-secure API: authenticate the loaded image of a peripheral and take
+  it out of reset.
+
+  Original: 0x85724dcc
+**/
 int
 pil_auth_reset_api_ns (
   tz_pil_proc_e_type  proc
   )
 {
-  int                pILSubsysMemAssign;
-  PILSubsys          *me;
-  pil_mutex_t        *pilMutex;
-  pilsubsys_state_t  state;
+  int        ret;
+  PILSubsys  *subsys;
 
-  int  (*subsys_bring_up)(
-    PILSubsys_s *
-    );
-  uintptr_t  end;
-  uintptr_t  start;
-
-  if ((uint32)proc < TZ_PIL_AUTH_UNSUPPORTED_PROC) {
-    me = pil_subsys_list[proc];
-    if (!me) {
-      pILSubsysMemAssign = pil_auth_reset_unsupported (proc);
-      if (!pILSubsysMemAssign) {
-        return pILSubsysMemAssign;
-      }
-
-      goto LABEL_16;
-    }
-
-    pilMutex = &pil_subsys_locks[(uint64)(uint32)proc];
-    hyp_mutex_lock ((uint32 *)&pilMutex->lock);
-    state = me->state_vars.state;
-    if ((uint32)(state - 1) <= 1) {
-      if (state != PILSUBSYS_STATE_MEM_RANGE_SET) {
-        PIL_getImageRange (&me->parent, &start, &end);
-        pILSubsysMemAssign = PILSubsys_setMemArea (me, start, end);
-        if (pILSubsysMemAssign) {
-          goto LABEL_14;
-        }
-
-        me->state_vars.state = PILSUBSYS_STATE_MEM_RANGE_SET;
-      }
-
-      pILSubsysMemAssign = PILSubsys_memAssign (me, PIL_IMAGE);
-      if (!pILSubsysMemAssign) {
-        me->state_vars.state = PILSUBSYS_STATE_UNMAPPED;
-        pILSubsysMemAssign   = PILSubsys_envAuthReset (me);
-        if (!pILSubsysMemAssign) {
-          me->state_vars.state = PILSUBSYS_STATE_SEGMENTS_VERIFIED;
-          pILSubsysMemAssign   = PILSubsys_memAssign (me, PIL_SUBSYS);
-          if (!pILSubsysMemAssign) {
-            subsys_bring_up = me->cfg.subsys_bring_up;
-            if (!subsys_bring_up || !subsys_bring_up (me)) {
-              pILSubsysMemAssign   = 0;
-              me->state_vars.state = PILSUBSYS_STATE_RUNNING;
-LABEL_15:
-              hyp_mutex_unlock ((uint32 *)&pilMutex->lock);
-              if (!pILSubsysMemAssign) {
-                return pILSubsysMemAssign;
-              }
-
-LABEL_16:
-              hyp_log (3u, "%s [%lx]\n", "pil_auth_reset_api_ns", pILSubsysMemAssign);
-              return pILSubsysMemAssign;
-            }
-
-            hyp_log (3u, "%s [%lx]\n", "PILSubsys_bringUp", 3145743);
-            pILSubsysMemAssign = 3145743;
-          }
-        }
-      }
-    } else {
-      pILSubsysMemAssign = 3145751;
-    }
-
-LABEL_14:
-    PILSubsys_dtor (me);
-    goto LABEL_15;
+  if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
+    ret = PILSUBSYS_ERR_AUTH_RESET_ARG;
+    PILSUBSYS_LOG_ERR (ret);
+    return ret;
   }
 
-  hyp_log (3u, "%s [%lx]\n", "pil_auth_reset_api_ns", 3145756);
-  return 3145756;
+  subsys = pil_subsys_list[proc];
+  if (subsys != NULL) {
+    hyp_mutex_lock (&pil_subsys_locks[proc]);
+    ret = PILSubsys_authReset (subsys);
+    hyp_mutex_unlock (&pil_subsys_locks[proc]);
+  } else {
+    ret = pil_auth_reset_unsupported (proc);
+  }
+
+  if (ret != 0) {
+    PILSUBSYS_LOG_ERR (ret);
+  }
+
+  return ret;
 }
 
-// Original: 0x85724f94
+/**
+  Initialise the per-peripheral locks and the target layer.
+
+  Original: 0x85724f94
+**/
 int
 PILSubsys_init (
   void
   )
 {
-  int64        value;
-  pil_mutex_t  *lock;
+  {
+    size_t  i;
 
-  value = 0;
-  lock  = pil_subsys_locks;
-  do {
-    hyp_mutex_init (lock);
-    ++value;
-    ++lock;
-  } while (value != 28);
+    for (i = 0; i < TZ_PIL_AUTH_UNSUPPORTED_PROC; i++) {
+      hyp_mutex_init (&pil_subsys_locks[i]);
+    }
+  }
 
   return PILSubsys_envInit ();
 }
 
-// Original: 0x85724fd0
-int
+/**
+  Give the subsystem memory to HLOS, the image loader or the subsystem.
+  Transfers to or from the subsystem use the subsystem's own map hook when
+  it has one.
+
+  Original: 0x85724fd0
+**/
+static int
 PILSubsys_memAssign (
   PILSubsys        *me,
   pil_mem_owner_t  to
   )
 {
-  int  (*subsys_map)(
-    PILSubsys_s *,
-    pil_mem_owner_t
-    );
-  int  pILSubsysEnvMemAssign;
+  int  ret;
 
-  if ((to != PIL_SUBSYS) && (me->state_vars.mem_owner != PIL_SUBSYS) || ((subsys_map = me->cfg.subsys_map) == 0)) {
-    pILSubsysEnvMemAssign = PILSubsys_envMemAssign (me, to);
-    if (pILSubsysEnvMemAssign) {
-      return pILSubsysEnvMemAssign;
+  if (((to == PIL_SUBSYS) || (me->state_vars.mem_owner == PIL_SUBSYS)) &&
+      (me->cfg.subsys_map != NULL))
+  {
+    if (me->cfg.subsys_map (me, to) != 0) {
+      ret = PILSUBSYS_ERR_MEM_ASSIGN;
+      PILSUBSYS_LOG_ERR (ret);
+      return ret;
     }
-
-LABEL_7:
-    pILSubsysEnvMemAssign    = 0;
-    me->state_vars.mem_owner = to;
-    return pILSubsysEnvMemAssign;
+  } else {
+    ret = PILSubsys_envMemAssign (me, to);
+    if (ret != 0) {
+      return ret;
+    }
   }
 
-  if (!subsys_map (me, to)) {
-    goto LABEL_7;
-  }
-
-  pILSubsysEnvMemAssign = 3145747;
-  hyp_log (3u, "%s [%lx]\n", "PILSubsys_memAssign", 3145747);
-  return pILSubsysEnvMemAssign;
+  me->state_vars.mem_owner = to;
+  return 0;
 }
 
-// Original: 0x8572506c
-int32_t
+/**
+  ElfSource read of the non-secure metadata: the range is checked and made
+  accessible through the metadata protector.
+
+  Original: 0x8572506c
+**/
+static int32_t
 PILSourceNS_getData (
   void       **meOut,
   ElfSource  *e,
@@ -677,26 +850,38 @@ PILSourceNS_getData (
   )
 {
   int32_t      ret;
-  PILSourceNS  *me = (PILSourceNS *)e;
-  uintptr_t    out;
+  PILSourceNS  *me;
 
-  if ((~offset < size) || (offset + size > ~(uintptr_t)me->ptr)) {
-    ret = 3145779;
-    hyp_log (3u, "%s [%lx]\n", "PILSourceNS_getData", 3145779);
-    return ret;
-  }
+  me = (PILSourceNS *)e;
+  {
+    uintptr_t  base;
+    uintptr_t  offset_addr;
 
-  out = (uintptr_t)me->ptr + offset;
-  ret = me->mdt_protect.protect (&me->mdt_protect, (uintptr_t)me->ptr + offset, size, &out);
-  if (ret == 0) {
-    *meOut = (void *)out;
+    base = (uintptr_t)me->ptr;
+    if ((~offset < size) ||
+        ((offset + size) > ~base))
+    {
+      ret = PILSUBSYS_ERR_SOURCE_RANGE;
+      PILSUBSYS_LOG_ERR (ret);
+    } else {
+      offset_addr = base + offset;
+
+      ret = me->mdt_protect.protect (&me->mdt_protect, offset_addr, size, &offset_addr);
+      if (ret == 0) {
+        *meOut = (void *)offset_addr;
+      }
+    }
   }
 
   return ret;
 }
 
-// Original: 0x85725134
-void
+/**
+  ElfSource release: nothing to do.
+
+  Original: 0x85725134
+**/
+static void
 PILSourceNS_freeData (
   ElfSource   *me,
   const void  *ptr
