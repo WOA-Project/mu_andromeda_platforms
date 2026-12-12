@@ -280,14 +280,6 @@ pil_env_state_vars_dtor (
 {
 }
 
-// Original: 0x85729178
-void
-SMMU_hackVirtualizationImpl (
-  void
-  )
-{
-}
-
 // Original: 0x8573c65c
 void
 DALSYS_SyncEnter (
