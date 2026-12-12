@@ -417,25 +417,14 @@ ACSmmuMapDDRForHLOS (
 }
 
 /**
-  Commit the pending mappings of every VM in the static aperture list.
-**/
-static void
-ACSmmuCommitApertures (
-  void    *aperture_groups,
-  uint32  uStatic_aperture_size
-  )
-{
-  uint32  i;
-
-  for (i = 0; i < uStatic_aperture_size; i++) {
-    VMCommitMappings (((aperture *)aperture_groups)[i].eVM);
-  }
-}
-
-/**
   Create the stage-2 tables of every configured VM, commit the static
   apertures and HLOS DDR map, then enable (or, with SMMU disabled, bypass)
   translation for the SMMU VMs.
+
+  On any failure after the VMs exist, the pending mappings of every aperture
+  VM are committed before returning the error, as in stock. A VMCreate result
+  other than E_NOT_SUPPORTED for an AC_SMMU_NO_ATTACH VM ends the whole init
+  with success, also as in stock.
 
   Original: 0x85735868
 **/
@@ -446,69 +435,79 @@ ACSmmuStaticConfigInit (
   uint32  uStatic_aperture_size
   )
 {
-  uint32     i;
-  int        status;
-  ACVmidCfg  cfg;
+  uint32           uTotalVMs;
+  uint32           i;
+  AC_ERROR_CODE    eRetVal;
+  IxErrnoType      result;
+  ACVmidCfg        vmidCfg;
+  ACApertureGroup  *p_aperture_groups;
 
-  for (i = 0; i < uVmidCfgArrCount; i++) {
-    memcpy (&cfg, &vmidCfgArr[i], sizeof (cfg));
-    if (cfg.eVMType == AC_SMMU_NO_ATTACH) {
-      //
-      // Stock returns success here unless VMCreate reports E_NOT_SUPPORTED.
-      //
-      if (VMCreate (cfg.eVM, 0, &cfg.attr) != E_NOT_SUPPORTED) {
+  p_aperture_groups = (ACApertureGroup *)aperture_groups;
+  uTotalVMs         = uVmidCfgArrCount;
+
+  for (i = 0; i < uTotalVMs; i++) {
+    memcpy (&vmidCfg, &vmidCfgArr[i], sizeof (vmidCfg));
+    if (vmidCfg.eVMType == AC_SMMU_NO_ATTACH) {
+      result = VMCreate (vmidCfg.eVM, 0, &vmidCfg.attr);
+      if (result != E_NOT_SUPPORTED) {
         return 0;
       }
-    } else if (cfg.eVMType == AC_SMMU) {
-      if (VMCreate (cfg.eVM, 0, &cfg.attr)) {
-        status = 2;
-        goto CommitApertures;
+    } else if (vmidCfg.eVMType == AC_SMMU) {
+      result = VMCreate (vmidCfg.eVM, 0, &vmidCfg.attr);
+      if (result != E_SUCCESS) {
+        eRetVal = 2;
+        goto Exit;
       }
     }
   }
 
-  status = ACSmmuAperturePolicyCommit ((aperture *)aperture_groups, uStatic_aperture_size);
-  if (status) {
-    goto CommitApertures;
+  eRetVal = ACSmmuAperturePolicyCommit (p_aperture_groups, uStatic_aperture_size);
+  if (eRetVal) {
+    goto Exit;
   }
 
-  status = ACSmmuMapDDRForHLOS ();
-  if (status) {
-    goto CommitApertures;
+  eRetVal = ACSmmuMapDDRForHLOS ();
+  if (eRetVal) {
+    goto Exit;
   }
 
-  ACSmmuCommitApertures (aperture_groups, uStatic_aperture_size);
+  for (i = 0; i < uStatic_aperture_size; i++) {
+    VMCommitMappings (p_aperture_groups[i].eVM);
+  }
 
-  for (i = 0; i < uVmidCfgArrCount; i++) {
-    memcpy (&cfg, &vmidCfgArr[i], sizeof (cfg));
-    if (cfg.eVMType != AC_SMMU) {
+  for (i = 0; i < uTotalVMs; i++) {
+    memcpy (&vmidCfg, &vmidCfgArr[i], sizeof (vmidCfg));
+    if (vmidCfg.eVMType != AC_SMMU) {
       continue;
     }
 
     if (!uSmmuDisable) {
-      if (VMSetTranslationStatus (cfg.eVM, 1u)) {
-        status = 9;
-        goto CommitApertures;
+      if (VMSetTranslationStatus (vmidCfg.eVM, 1u)) {
+        eRetVal = 9;
+        goto Exit;
       }
-    } else if (cfg.eVM == AC_VM_VIDEO_FW) {
+    } else if (vmidCfg.eVM == AC_VM_VIDEO_FW) {
       //
       // The video firmware VM keeps translation on even with SMMU disabled.
       //
-      if (VMSetTranslationStatus (cfg.eVM, 1u)) {
-        status = 11;
-        goto CommitApertures;
+      if (VMSetTranslationStatus (vmidCfg.eVM, 1u)) {
+        eRetVal = 11;
+        goto Exit;
       }
-    } else if (VMSetTranslationStatus (cfg.eVM, 0)) {
-      status = 10;
-      goto CommitApertures;
+    } else if (VMSetTranslationStatus (vmidCfg.eVM, 0)) {
+      eRetVal = 10;
+      goto Exit;
     }
   }
 
   return 0;
 
-CommitApertures:
-  ACSmmuCommitApertures (aperture_groups, uStatic_aperture_size);
-  return status;
+Exit:
+  for (i = 0; i < uStatic_aperture_size; i++) {
+    VMCommitMappings (p_aperture_groups[i].eVM);
+  }
+
+  return eRetVal;
 }
 
 // Original: 0x85735a78
@@ -1198,7 +1197,6 @@ ACSmmuMapMemoryRange (
   uint64                         value9;
   hyp_memprot_ipa_info_t         *hypMemprotIpaInfo;
   uint64                         *ptr3;
-  char                           bYTE1;
   hyp_memprot_ipa_info_t         *hypMemprotIpaInfo2;
   uint32                         value10;
   uint32                         value11;
@@ -1216,7 +1214,6 @@ ACSmmuMapMemoryRange (
   uint32                         acIsVminVmList;
   uint32                         acIsVminVmList2;
   int64                          value15;
-  uint8                          bYTE12;
   uint32                         value16;
   int                            value17;
   ACVirtualMachineId             eVm;
@@ -1313,10 +1310,6 @@ ACSmmuMapMemoryRange (
   hyp_memprot_ipa_info_t         *hypMemprotIpaInfo3;
   uint64                         *ptr19;
   uint64                         value45;
-  uint8                          bYTE3;
-  uint8                          bYTE2;
-  uint16                         lobyte2;
-  int                            value46;
   hyp_memprot_ipa_info_t         *hypMemprotIpaInfo4;
   IxErrnoType                    result;
   uint64                         value47;
@@ -1473,25 +1466,15 @@ ACSmmuMapMemoryRange (
             hypMemprotIpaInfo = pMappings;
             ptr3              = ptr21;
             do {
-              bYTE1                     = BYTE1 (hypMemprotIpaInfo->IPAsize);
-              LODWORD (attr.uInputAddr) = LOBYTE (hypMemprotIpaInfo->IPAaddr)
-                                          | (uint16)(BYTE1 (hypMemprotIpaInfo->IPAaddr) << 8)
-                                          | ((uint16)(BYTE2 (hypMemprotIpaInfo->IPAaddr) | (BYTE3 (hypMemprotIpaInfo->IPAaddr) << 8)) << 16);
-              HIDWORD (attr.uInputAddr) = HIDWORD (hypMemprotIpaInfo->IPAaddr);
+              attr.uInputAddr = hypMemprotIpaInfo->IPAaddr;
               if (ptr21) {
                 hypMemprotIpaInfo2 = (hyp_memprot_ipa_info_t *)ptr3;
               } else {
                 hypMemprotIpaInfo2 = hypMemprotIpaInfo;
               }
 
-              LOBYTE (attr.uSize)                  = hypMemprotIpaInfo->IPAsize;
-              BYTE1 (attr.uSize)                   = bYTE1;
-              *(_DWORD *)((char *)&attr.uSize + 2) = *(_DWORD *)((char *)&hypMemprotIpaInfo->IPAsize + 2);
-              HIWORD (attr.uSize)                  = HIWORD (hypMemprotIpaInfo->IPAsize);
-              LODWORD (attr.uOutputAddr)           = LOBYTE (hypMemprotIpaInfo2->IPAaddr)
-                                                     | (uint16)(BYTE1 (hypMemprotIpaInfo2->IPAaddr) << 8)
-                                                     | ((uint16)(BYTE2 (hypMemprotIpaInfo2->IPAaddr) | (BYTE3 (hypMemprotIpaInfo2->IPAaddr) << 8)) << 16);
-              HIDWORD (attr.uOutputAddr) = HIDWORD (hypMemprotIpaInfo2->IPAaddr);
+              attr.uSize = hypMemprotIpaInfo->IPAsize;
+              attr.uOutputAddr = hypMemprotIpaInfo2->IPAaddr;
               status                     = ACSmmuCheckIfVMsOwnTheRegion (pVMList, uNumSourceVm, &attr, 0); // bExternalFlag is unused by the callee
               if (status) {
                 goto LABEL_225;
@@ -1572,18 +1555,10 @@ LABEL_82:
                   while (1) {
                     value15                     = 0;
                     value52                     = 0;
-                    bYTE12                      = BYTE1 (buffera->IPAsize);
-                    LODWORD (sizevar.inputAddr) = LOBYTE (buffera->IPAaddr)
-                                                  | (uint16)(BYTE1 (buffera->IPAaddr) << 8)
-                                                  | ((uint16)(BYTE2 (buffera->IPAaddr)
-                                                              | (BYTE3 (buffera->IPAaddr) << 8)) << 16);
-                    HIDWORD (sizevar.inputAddr) = HIDWORD (buffera->IPAaddr);
+                    sizevar.inputAddr = buffera->IPAaddr;
                     value16                     = uNumSourceVm;
                     value50                     = 0;
-                    LODWORD (sizevar.size)      = LOBYTE (buffera->IPAsize)
-                                                  | (uint16)(bYTE12 << 8)
-                                                  | ((uint16)(BYTE2 (buffera->IPAsize) | (BYTE3 (buffera->IPAsize) << 8)) << 16);
-                    HIDWORD (sizevar.size) = HIDWORD (buffera->IPAsize);
+                    sizevar.size = buffera->IPAsize;
                     do {
                       value17      = value15;
                       eVm          = ACSharedVMConversion ((ACVirtualMachineId)vmList[value15]);
@@ -1596,20 +1571,8 @@ LABEL_82:
                       if (eSourceVmCfg) {
                         OutPutAddress = ACSmmuGetOutPutAddress (
                                           eVm,
-                                          LOBYTE (buffera->IPAaddr)
-                                          | (uint16)(BYTE1 (buffera->IPAaddr) << 8)
-                                          | ((uint16)(BYTE2 (buffera->IPAaddr) | (BYTE3 (buffera->IPAaddr) << 8)) << 16)
-                                          | ((uint64)((uint16)(BYTE4 (buffera->IPAaddr)
-                                                               | (BYTE5 (buffera->IPAaddr) << 8))
-                                                      | ((uint16)(BYTE6 (buffera->IPAaddr)
-                                                                  | (HIBYTE (buffera->IPAaddr) << 8)) << 16)) << 32),
-                                          LOBYTE (buffera->IPAsize)
-                                          | (uint16)(BYTE1 (buffera->IPAsize) << 8)
-                                          | ((uint16)(BYTE2 (buffera->IPAsize) | (BYTE3 (buffera->IPAsize) << 8)) << 16)
-                                          | ((uint64)((uint16)(BYTE4 (buffera->IPAsize)
-                                                               | (BYTE5 (buffera->IPAsize) << 8))
-                                                      | ((uint16)(BYTE6 (buffera->IPAsize)
-                                                                  | (HIBYTE (buffera->IPAsize) << 8)) << 16)) << 32),
+                                          buffera->IPAaddr,
+                                          buffera->IPAsize,
                                           &sizevar.outputAddr
                                           );
                         if (OutPutAddress) {
@@ -1617,11 +1580,7 @@ LABEL_82:
                           goto LABEL_139;
                         }
                       } else {
-                        LODWORD (sizevar.outputAddr) = LOBYTE (buffera->IPAaddr)
-                                                       | (uint16)(BYTE1 (buffera->IPAaddr) << 8)
-                                                       | ((uint16)(BYTE2 (buffera->IPAaddr)
-                                                                   | (BYTE3 (buffera->IPAaddr) << 8)) << 16);
-                        HIDWORD (sizevar.outputAddr) = HIDWORD (buffera->IPAaddr);
+                        sizevar.outputAddr = buffera->IPAaddr;
                       }
 
                       if (  IsACVMTypeSmmu (eVm)
@@ -1689,13 +1648,7 @@ LABEL_158:
 
                       if (((uint8)byteValue16 & (value50 != 1)) == 1) {
                         size   = sizevar.size;
-                        lobyte = LOBYTE (buffera->IPAaddr)
-                                 | (uint16)(BYTE1 (buffera->IPAaddr) << 8)
-                                 | ((uint16)(BYTE2 (buffera->IPAaddr) | (BYTE3 (buffera->IPAaddr) << 8)) << 16)
-                                 | ((uint64)((uint16)(BYTE4 (buffera->IPAaddr)
-                                                      | (BYTE5 (buffera->IPAaddr) << 8))
-                                             | ((uint16)(BYTE6 (buffera->IPAaddr)
-                                                         | (HIBYTE (buffera->IPAaddr) << 8)) << 16)) << 32);
+                        lobyte = buffera->IPAaddr;
                         if (VMIsMapped (AC_VM_HYP, lobyte, sizevar.size, pMapStatus)) {
                           goto LABEL_140;
                         }
@@ -2011,28 +1964,15 @@ LABEL_182:
                               value45                  = 0;
                               bufferb                  = acSharedVMConversion4 != AC_VM_HLOS || value44 != 4;
                               do {
-                                bYTE3                     = BYTE3 (hypMemprotIpaInfo3->IPAaddr);
-                                bYTE2                     = BYTE2 (hypMemprotIpaInfo3->IPAaddr);
-                                lobyte2                   = LOBYTE (hypMemprotIpaInfo3->IPAaddr) | (BYTE1 (hypMemprotIpaInfo3->IPAaddr) << 8);
-                                LODWORD (VMList[0].uSize) = LOBYTE (hypMemprotIpaInfo3->IPAsize)
-                                                            | (uint16)(BYTE1 (hypMemprotIpaInfo3->IPAsize) << 8)
-                                                            | ((uint16)(BYTE2 (hypMemprotIpaInfo3->IPAsize)
-                                                                        | (BYTE3 (hypMemprotIpaInfo3->IPAsize) << 8)) << 16);
-                                HIDWORD (VMList[0].uSize) = HIDWORD (hypMemprotIpaInfo3->IPAsize);
-                                value46                   = lobyte2 | ((uint16)(bYTE2 | (bYTE3 << 8)) << 16);
+                                VMList[0].uSize = hypMemprotIpaInfo3->IPAsize;
                                 if (ptr21) {
                                   hypMemprotIpaInfo4 = (hyp_memprot_ipa_info_t *)ptr19;
                                 } else {
                                   hypMemprotIpaInfo4 = hypMemprotIpaInfo3;
                                 }
 
-                                LODWORD (VMList[0].uInputAddr)  = value46;
-                                HIDWORD (VMList[0].uInputAddr)  = HIDWORD (hypMemprotIpaInfo3->IPAaddr);
-                                LODWORD (VMList[0].uOutputAddr) = LOBYTE (hypMemprotIpaInfo4->IPAaddr)
-                                                                  | (uint16)(BYTE1 (hypMemprotIpaInfo4->IPAaddr) << 8)
-                                                                  | ((uint16)(BYTE2 (hypMemprotIpaInfo4->IPAaddr)
-                                                                              | (BYTE3 (hypMemprotIpaInfo4->IPAaddr) << 8)) << 16);
-                                HIDWORD (VMList[0].uOutputAddr) = HIDWORD (hypMemprotIpaInfo4->IPAaddr);
+                                VMList[0].uInputAddr = hypMemprotIpaInfo3->IPAaddr;
+                                VMList[0].uOutputAddr = hypMemprotIpaInfo4->IPAaddr;
                                 ACSmmuUpdateDefaultAttr (VMList);
                                 if (IsACVMTypeSmmu (vm)) {
                                   if ((byteValue15 & 1) == 0) {

@@ -56,7 +56,17 @@ hyp_syscall_entry_t  hyp_syscall_entry_ACAllowAccessToSmmuProtectedRegions = {
 // Code
 //
 
-// Original: 0x85722a84
+/**
+  Copy the IPA, source VM and destination VM lists (already mapped into the
+  hypervisor by mapBuffersToHyp) into the hypervisor-owned buffers.
+
+  The IPA list comes straight from HLOS and may be unaligned, hence the
+  packed hyp_memprot_ipa_info_t (byte-wise copies, as in stock). The copies
+  are field by field: clang would turn whole-struct assignments into memcpy
+  calls, which stock (LLVM 4) expanded inline.
+
+  Original: 0x85722a84
+**/
 void
 copyBuffersToHyp (
   const hyp_memprot_ipa_info_t         *IPAinfo,
@@ -70,113 +80,22 @@ copyBuffersToHyp (
   hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
   )
 {
-  uint32  value;
-  int64   value2;
-  uint64  *p_IPAsize;
-  uint64  *ptr;
-  char    byteValue;
-  char    byteValue2;
-  char    byteValue3;
-  char    byteValue4;
-  char    byteValue5;
-  char    byteValue6;
-  char    byteValue7;
-  uint64  *ptr2;
-  char    *str;
-  char    byteValue8;
-  char    byteValue9;
-  char    byteValue10;
-  char    byteValue11;
-  char    byteValue12;
-  char    byteValue13;
-  char    byteValue14;
-  uint64  *ptr3;
-  char    *str2;
-  _DWORD  *ptr4;
-  int64   value3;
-  int     value4;
-  uint64  value5;
-  uint64  *p_ctx;
-  int64   value6;
-  int     value7;
-  int     value8;
-  uint64  value9;
-  int     value10;
+  uint32  i;
 
-  value = IPAinfolistsize >> 4;
-  if (IPAinfolistsize >> 4) {
-    value2    = 0;
-    p_IPAsize = &IPAinfo->IPAsize;
-    ptr       = &(*IPAinfo_hyp)->IPAsize;
-    do {
-      ++value2;
-      byteValue            = *((_BYTE *)p_IPAsize - 8);
-      byteValue2           = *((_BYTE *)p_IPAsize - 6);
-      byteValue3           = *((_BYTE *)p_IPAsize - 5);
-      byteValue4           = *((_BYTE *)p_IPAsize - 7);
-      byteValue5           = *((_BYTE *)p_IPAsize - 4);
-      byteValue6           = *((_BYTE *)p_IPAsize - 2);
-      byteValue7           = *((_BYTE *)p_IPAsize - 1);
-      *((_BYTE *)ptr - 3)  = *((_BYTE *)p_IPAsize - 3);
-      *((_BYTE *)ptr - 7)  = byteValue4;
-      *((_BYTE *)ptr - 8)  = byteValue;
-      ptr2                 = ptr - 1;
-      *((_BYTE *)ptr2 + 3) = byteValue3;
-      *((_BYTE *)ptr2 + 2) = byteValue2;
-      *((_BYTE *)ptr2 + 4) = byteValue5;
-      str                  = (char *)ptr - 4;
-      str[3]               = byteValue7;
-      str[2]               = byteValue6;
-      byteValue8           = *((_BYTE *)p_IPAsize + 5);
-      byteValue9           = *(_BYTE *)p_IPAsize;
-      byteValue10          = *((_BYTE *)p_IPAsize + 3);
-      LOBYTE (str)         = *((_BYTE *)p_IPAsize + 2);
-      byteValue11          = *((_BYTE *)p_IPAsize + 4);
-      byteValue12          = *((_BYTE *)p_IPAsize + 6);
-      byteValue13          = *((_BYTE *)p_IPAsize + 7);
-      byteValue14          = *((_BYTE *)p_IPAsize + 1);
-      p_IPAsize           += 2;
-      *((_BYTE *)ptr + 5)  = byteValue8;
-      *((_BYTE *)ptr + 3)  = byteValue10;
-      *((_BYTE *)ptr + 2)  = (_BYTE)str;
-      ptr3                 = ptr + 2;
-      *((_BYTE *)ptr + 1)  = byteValue14;
-      *(_BYTE *)ptr        = byteValue9;
-      *((_BYTE *)ptr + 4)  = byteValue11;
-      str2                 = (char *)ptr + 4;
-      str2[3]              = byteValue13;
-      str2[2]              = byteValue12;
-      ptr                  = ptr3;
-    } while (value2 != value);
+  for (i = 0; i < IPAinfolistsize / sizeof (hyp_memprot_ipa_info_t); i++) {
+    (*IPAinfo_hyp)[i].IPAaddr = IPAinfo[i].IPAaddr;
+    (*IPAinfo_hyp)[i].IPAsize = IPAinfo[i].IPAsize;
   }
 
-  if (srcVMlistsize >> 2) {
-    ptr4   = *srcVMlist_hyp;
-    value3 = 0;
-    do {
-      value4 = *sourceVMlist++;
-      ++value3;
-      *ptr4++ = value4;
-    } while (value3 != srcVMlistsize >> 2);
+  for (i = 0; i < srcVMlistsize / sizeof (uint32); i++) {
+    (*srcVMlist_hyp)[i] = sourceVMlist[i];
   }
 
-  if (dstVMlistsize >= 0x18) {
-    value5 = 0;
-    p_ctx  = &destVMlist->ctx;
-    value6 = *destVMlist_hyp + 8LL;
-    do {
-      value7 = *((_DWORD *)p_ctx - 2);
-      value8 = *((_DWORD *)p_ctx - 1);
-      value9 = *p_ctx;
-      ++value5;
-      value10                 = *((_DWORD *)p_ctx + 2);
-      p_ctx                  += 3;
-      *(_DWORD *)(value6 - 8) = value7;
-      *(_DWORD *)(value6 - 4) = value8;
-      *(_QWORD *)value6       = value9;
-      *(_DWORD *)(value6 + 8) = value10;
-      value6                 += 24;
-    } while (value5 < dstVMlistsize / 0x18uLL);
+  for (i = 0; i < dstVMlistsize / sizeof (hyp_memprot_dstVM_perm_info_t); i++) {
+    (*destVMlist_hyp)[i].dstVM     = destVMlist[i].dstVM;
+    (*destVMlist_hyp)[i].dstVMperm = destVMlist[i].dstVMperm;
+    (*destVMlist_hyp)[i].ctx       = destVMlist[i].ctx;
+    (*destVMlist_hyp)[i].ctxsize   = destVMlist[i].ctxsize;
   }
 }
 
@@ -705,25 +624,6 @@ unmapBuffersFromHyp (
 }
 
 /**
-  Read an IPA list entry; the list is copied from HLOS and may be unaligned.
-**/
-static
-void
-ACReadIpaInfo (
-  const hyp_memprot_ipa_info_t  *list,
-  uint32                        index,
-  uint64                        *addr,
-  uint64                        *size
-  )
-{
-  hyp_memprot_ipa_info_t  entry;
-
-  memcpy (&entry, &list[index], sizeof (entry));
-  *addr = entry.IPAaddr;
-  *size = entry.IPAsize;
-}
-
-/**
   Open SMMU-protected ranges up to the given VMs on non-secure devices.
 
   Every IPA range must lie inside one of the debugWhiteList regions. The
@@ -846,7 +746,8 @@ ACAllowAccessToSmmuProtectedRegions (
   num_ipas = IPAinfolistsize >> 4;
   found    = FALSE;
   for (ipa_idx = 0; ipa_idx < num_ipas; ipa_idx++) {
-    ACReadIpaInfo (ipa_list, ipa_idx, &addr, &size);
+    addr = ipa_list[ipa_idx].IPAaddr;
+    size = ipa_list[ipa_idx].IPAsize;
 
     found = FALSE;
     for (wl_idx = 0; wl_idx < uDebugWhiteListCount; wl_idx++) {
@@ -893,7 +794,8 @@ ACAllowAccessToSmmuProtectedRegions (
   map_status = 0;
   for (vm_idx = 0; vm_idx < num_vms; vm_idx++) {
     for (ipa_idx = 0; ipa_idx < num_ipas; ipa_idx++) {
-      ACReadIpaInfo (ipa_list, ipa_idx, &addr, &size);
+      addr = ipa_list[ipa_idx].IPAaddr;
+      size = ipa_list[ipa_idx].IPAsize;
       map_attr.size       = size;
       map_attr.inputAddr  = addr;
       map_attr.outputAddr = addr;

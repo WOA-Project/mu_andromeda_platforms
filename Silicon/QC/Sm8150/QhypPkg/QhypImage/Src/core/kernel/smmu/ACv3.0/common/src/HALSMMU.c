@@ -1,45 +1,61 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/common/src/HALSMMU.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Register-level SMMUv2 accessors. Every accessor goes through the
+  SMMU_HAL_IN/OUT(64) primitives exactly as stock does; stock inlines those
+  (and SMMUHAL_GetSecureIDR1/GetMaxOAS) at every call site but also keeps
+  out-of-line copies, hence the `extern inline` definitions below (plain
+  `inline` follows MSVC semantics on this target and emits no symbol).
+
+  Context-bank registers live at SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) +
+  (ctxBankNumber << 12); stock re-derives the bank 0 offset from IDR1 on every
+  access, so multi-register accessors read IDR1 once per register.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
-// Data
+// SMMU_SSDRn (secure state determination) array, global register space 0.
 //
-static uint32_t  SMMUHAL_GetMaxOAS_IDR_OAS2Size[6];
-
-/* 0x85745c6c HYP_CODE1 */
-static uint32_t  SMMUHAL_GetMaxOAS_IDR_OAS2Size[6] = { 0x20, 0x24, 0x28, 0x2a, 0x2c, 0x30 };
+#define SMMU_HAL_SSDR_OFFSET  0x4000
 
 //
-// Code
+// Stock (Snapdragon LLVM 4, -fstack-protector-strong) placed a stack canary
+// in every function with a volatile local; current clang only does so for
+// address-taken locals. Passing the local to an empty asm as a memory operand
+// marks it address-taken, reproducing the canary without changing behaviour.
 //
+#define SMMU_HAL_STACK_PROTECT(Var)  __asm__ ("" : : "m" (Var))
 
 /**
-  Offset of context bank 0 from the SMMU base: page size times the number of
-  global pages, both from one read of SMMU_IDR1. Stock inlines this
-  everywhere (DWARF: uIDR1Val, uPageSize, uNumPage).
+  Offset of context bank 0 from the SMMU base: the page size (IDR1.PAGESIZE)
+  times the number of global register pages (2^(IDR1.NUMPAGENDXB + 1)).
+
+  Inlined into every context-bank accessor in stock (no out-of-line copy).
 **/
 static inline __attribute__ ((always_inline)) uint32
 SMMU_HAL_CTX_BANK0_OFFSET (
   uint32  baseAddr
   )
 {
-  uint32  uIDR1Val;
-  uint32  uPageSize;
-  uint32  uNumPage;
+  uint32                  uPageSize;
+  uint32                  uNumPage;
+  SMMU_HAL_Secure_IDR1_t  uIDR1Val;
 
-  uIDR1Val  = *(volatile uint32 *)(baseAddr + 0x24);
-  uPageSize = (((int)uIDR1Val >> 31) & 0xF000) + 0x1000;
-  uNumPage  = 2u << ((uIDR1Val >> 28) & 7);
+  SMMUHAL_GetSecureIDR1 (baseAddr, &uIDR1Val);
+  uPageSize = uIDR1Val.formatted.PAGESIZE ? 0x10000 : 0x1000;
+  uNumPage  = 1u << (uIDR1Val.formatted.NUMPAGENDXB + 1);
   return uPageSize * uNumPage;
 }
 
-// Original: 0x85726f1c
-uint32
+/**
+  Reads a 32-bit SMMU register at smmu_base + reg_space_base + offset.
+
+  Original: 0x85726f1c
+**/
+extern inline uint32
 SMMU_HAL_IN (
   uint32  smmu_base,
   uint32  reg_space_base,
@@ -49,8 +65,12 @@ SMMU_HAL_IN (
   return *(volatile uint32 *)(reg_space_base + smmu_base + offset);
 }
 
-// Original: 0x85726f2c
-void
+/**
+  Writes a 32-bit SMMU register at smmu_base + reg_space_base + offset.
+
+  Original: 0x85726f2c
+**/
+extern inline void
 SMMU_HAL_OUT (
   uint32  smmu_base,
   uint32  reg_space_base,
@@ -61,8 +81,12 @@ SMMU_HAL_OUT (
   *(volatile uint32 *)(reg_space_base + smmu_base + offset) = value;
 }
 
-// Original: 0x85726f3c
-uint64
+/**
+  Reads a 64-bit SMMU register at smmu_base + reg_space_base + offset.
+
+  Original: 0x85726f3c
+**/
+extern inline uint64
 SMMU_HAL_IN64 (
   uint32  smmu_base,
   uint32  reg_space_base,
@@ -72,8 +96,12 @@ SMMU_HAL_IN64 (
   return *(volatile uint64 *)(reg_space_base + smmu_base + offset);
 }
 
-// Original: 0x85726f4c
-void
+/**
+  Writes a 64-bit SMMU register at smmu_base + reg_space_base + offset.
+
+  Original: 0x85726f4c
+**/
+extern inline void
 SMMU_HAL_OUT64 (
   uint32  smmu_base,
   uint32  reg_space_base,
@@ -84,7 +112,11 @@ SMMU_HAL_OUT64 (
   *(volatile uint64 *)(reg_space_base + smmu_base + offset) = value;
 }
 
-// Original: 0x85726f5c
+/**
+  Reads SMMU_CBn_NMRR of context bank ctxBankNumber.
+
+  Original: 0x85726f5c
+**/
 SMMUResult_t
 SMMUHAL_GetNMRR (
   uint32  baseVirtAddr,
@@ -92,16 +124,15 @@ SMMUHAL_GetNMRR (
   uint32  *nmrr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *nmrr  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 60);
+  *nmrr = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x3C);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85726f98
+/**
+  Reads SMMU_CBn_PRRR of context bank ctxBankNumber.
+
+  Original: 0x85726f98
+**/
 SMMUResult_t
 SMMUHAL_GetPRRR (
   uint32  baseVirtAddr,
@@ -109,16 +140,15 @@ SMMUHAL_GetPRRR (
   uint32  *prrr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *prrr  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 56);
+  *prrr = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x38);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85726fd4
+/**
+  Writes SMMU_CBn_MAIR0 of context bank ctxBankNumber.
+
+  Original: 0x85726fd4
+**/
 SMMUResult_t
 SMMUHAL_SetMAIR0 (
   uint32  baseVirtAddr,
@@ -126,16 +156,15 @@ SMMUHAL_SetMAIR0 (
   uint32  mair0
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                       = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 56) = mair0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x38, mair0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572700c
+/**
+  Writes SMMU_CBn_MAIR1 of context bank ctxBankNumber.
+
+  Original: 0x8572700c
+**/
 SMMUResult_t
 SMMUHAL_SetMAIR1 (
   uint32  baseVirtAddr,
@@ -143,16 +172,15 @@ SMMUHAL_SetMAIR1 (
   uint32  mair1
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                       = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 60) = mair1;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x3C, mair1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727044
+/**
+  Reads SMMU_CBn_MAIR0 of context bank ctxBankNumber.
+
+  Original: 0x85727044
+**/
 SMMUResult_t
 SMMUHAL_GetMAIR0 (
   uint32  baseVirtAddr,
@@ -160,16 +188,15 @@ SMMUHAL_GetMAIR0 (
   uint32  *mair0
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *mair0 = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 56);
+  *mair0 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x38);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727080
+/**
+  Reads SMMU_CBn_MAIR1 of context bank ctxBankNumber.
+
+  Original: 0x85727080
+**/
 SMMUResult_t
 SMMUHAL_GetMAIR1 (
   uint32  baseVirtAddr,
@@ -177,16 +204,15 @@ SMMUHAL_GetMAIR1 (
   uint32  *mair1
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *mair1 = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 60);
+  *mair1 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x3C);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857270bc
+/**
+  Reads SMMU_CBn_SCTLR of context bank ctxBankNumber.
+
+  Original: 0x857270bc
+**/
 SMMUResult_t
 SMMUHAL_GetSCTLR (
   uint32                baseVirtAddr,
@@ -194,16 +220,15 @@ SMMUHAL_GetSCTLR (
   SMMU_HAL_CBn_SCTLR_t  *sctlr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2     = baseVirtAddr + (ctxBankNumber << 12);
-  sctlr->raw = *(volatile uint32 *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)));
+  sctlr->raw = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857270f4
+/**
+  Writes SMMU_CBn_SCTLR of context bank ctxBankNumber.
+
+  Original: 0x857270f4
+**/
 SMMUResult_t
 SMMUHAL_SetSCTLR (
   uint32                baseVirtAddr,
@@ -211,11 +236,15 @@ SMMUHAL_SetSCTLR (
   SMMU_HAL_CBn_SCTLR_t  sctlr
   )
 {
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + baseVirtAddr + (ctxBankNumber << 12)) = sctlr.raw;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x0, sctlr.raw);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727128
+/**
+  Reads SMMU_CBARn[index].
+
+  Original: 0x85727128
+**/
 SMMUResult_t
 SMMUHAL_GetCBARn (
   uint32            baseVirtAddr,
@@ -223,14 +252,15 @@ SMMUHAL_GetCBARn (
   SMMU_HAL_CBARn_t  *cbar
   )
 {
-  volatile uint32  *ptr;
-
-  ptr       = (volatile uint32 *)(baseVirtAddr + 4 * index + 4096);
-  cbar->raw = *ptr;
+  cbar->raw = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0x1000);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727140
+/**
+  Writes SMMU_CBARn[index].
+
+  Original: 0x85727140
+**/
 SMMUResult_t
 SMMUHAL_SetCBARn (
   uint32            baseVirtAddr,
@@ -238,14 +268,15 @@ SMMUHAL_SetCBARn (
   SMMU_HAL_CBARn_t  cbar
   )
 {
-  volatile SMMU_HAL_CBARn_t  *smmuHALCBARn;
-
-  smmuHALCBARn      = (volatile SMMU_HAL_CBARn_t *)(baseVirtAddr + 4 * index + 4096);
-  smmuHALCBARn->raw = cbar.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x1000, cbar.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727154
+/**
+  Reads SMMU_CBFRSYNRAn[index].
+
+  Original: 0x85727154
+**/
 SMMUResult_t
 SMMUHAL_GetCBFRSYNRAn (
   uint32  baseVirtAddr,
@@ -253,14 +284,15 @@ SMMUHAL_GetCBFRSYNRAn (
   uint32  *cbfrsynra
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 4 * index + 5120);
-  *cbfrsynra = *ptr;
+  *cbfrsynra = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0x1400);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727170
+/**
+  Writes SMMU_CBFRSYNRAn[index].
+
+  Original: 0x85727170
+**/
 SMMUResult_t
 SMMUHAL_SetCBFRSYNRAn (
   uint32  baseVirtAddr,
@@ -268,14 +300,15 @@ SMMUHAL_SetCBFRSYNRAn (
   uint32  cbfrsynra
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 5120);
-  *ptr = cbfrsynra;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x1400, cbfrsynra);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727188
+/**
+  Reads SMMU_CBA2Rn[index].
+
+  Original: 0x85727188
+**/
 SMMUResult_t
 SMMUHAL_GetCBA2Rn (
   uint32             baseVirtAddr,
@@ -283,14 +316,15 @@ SMMUHAL_GetCBA2Rn (
   SMMU_HAL_CBA2Rn_t  *cba2r
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 4 * index + 6144);
-  cba2r->raw = *ptr;
+  cba2r->raw = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0x1800);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857271a4
+/**
+  Writes SMMU_CBA2Rn[index].
+
+  Original: 0x857271a4
+**/
 SMMUResult_t
 SMMUHAL_SetCBA2Rn (
   uint32             baseVirtAddr,
@@ -298,14 +332,15 @@ SMMUHAL_SetCBA2Rn (
   SMMU_HAL_CBA2Rn_t  cba2r
   )
 {
-  volatile SMMU_HAL_CBA2Rn_t  *smmuHALCBA2Rn;
-
-  smmuHALCBA2Rn      = (volatile SMMU_HAL_CBA2Rn_t *)(baseVirtAddr + 4 * index + 6144);
-  smmuHALCBA2Rn->raw = cba2r.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x1800, cba2r.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857271bc
+/**
+  Reads SMMU_S2CRn[index].
+
+  Original: 0x857271bc
+**/
 SMMUResult_t
 SMMUHAL_GetS2CRn (
   uint32            baseVirtAddr,
@@ -313,14 +348,15 @@ SMMUHAL_GetS2CRn (
   SMMU_HAL_S2CRn_t  *s2cr
   )
 {
-  volatile uint32  *ptr;
-
-  ptr       = (volatile uint32 *)(baseVirtAddr + 4 * index + 3072);
-  s2cr->raw = *ptr;
+  s2cr->raw = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0xC00);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857271d4
+/**
+  Writes SMMU_S2CRn[index].
+
+  Original: 0x857271d4
+**/
 SMMUResult_t
 SMMUHAL_SetS2CRn (
   uint32            baseVirtAddr,
@@ -328,14 +364,15 @@ SMMUHAL_SetS2CRn (
   SMMU_HAL_S2CRn_t  s2cr
   )
 {
-  volatile SMMU_HAL_S2CRn_t  *smmuHALS2CRn;
-
-  smmuHALS2CRn      = (volatile SMMU_HAL_S2CRn_t *)(baseVirtAddr + 4 * index + 3072);
-  smmuHALS2CRn->raw = s2cr.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0xC00, s2cr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857271e8
+/**
+  Reads SMMU_AS2CRn[index].
+
+  Original: 0x857271e8
+**/
 SMMUResult_t
 SMMUHAL_GetAS2CRn (
   uint32             baseVirtAddr,
@@ -343,14 +380,15 @@ SMMUHAL_GetAS2CRn (
   SMMU_HAL_AS2CRn_t  *as2cr
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 4 * index + 0x2000);
-  as2cr->raw = *ptr;
+  as2cr->raw = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0x2000);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727200
+/**
+  Writes SMMU_AS2CRn[index].
+
+  Original: 0x85727200
+**/
 SMMUResult_t
 SMMUHAL_SetAS2CRn (
   uint32             baseVirtAddr,
@@ -358,14 +396,15 @@ SMMUHAL_SetAS2CRn (
   SMMU_HAL_AS2CRn_t  as2cr
   )
 {
-  volatile SMMU_HAL_AS2CRn_t  *smmuHALAS2CRn;
-
-  smmuHALAS2CRn      = (volatile SMMU_HAL_AS2CRn_t *)(baseVirtAddr + 4 * index + 0x2000);
-  smmuHALAS2CRn->raw = as2cr.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x2000, as2cr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727214
+/**
+  Programs SMMU_SMRn[index] with stream ID id (mask 0) and sets VALID.
+
+  Original: 0x85727214
+**/
 SMMUResult_t
 SMMUHAL_SetSMRn (
   uint32  baseVirtAddr,
@@ -373,11 +412,20 @@ SMMUHAL_SetSMRn (
   uint32  id
   )
 {
-  *(volatile _DWORD *)(baseVirtAddr + 4 * index + 2048) = id & 0x7FFF | 0x80000000;
+  SMMU_HAL_SMRn_t  smr;
+
+  smr.raw                                 = 0;
+  smr.formatted.smr_type.type_exid0.ID    = id;
+  smr.formatted.smr_type.type_exid0.VALID = 1;
+  SMMU_HAL_OUT (baseVirtAddr, index << 2, 0x800, smr.raw);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727230
+/**
+  Writes SMMU_SMRN_RAW.
+
+  Original: 0x85727230
+**/
 SMMUResult_t
 SMMUHAL_SetSMRn_raw (
   uint32           baseVirtAddr,
@@ -385,14 +433,15 @@ SMMUHAL_SetSMRn_raw (
   SMMU_HAL_SMRn_t  smr
   )
 {
-  volatile SMMU_HAL_SMRn_t  *smmuHALSMRn;
-
-  smmuHALSMRn      = (volatile SMMU_HAL_SMRn_t *)(baseVirtAddr + 4 * index + 2048);
-  smmuHALSMRn->raw = smr.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x800, smr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727244
+/**
+  Reads SMMU_SMRn[index].
+
+  Original: 0x85727244
+**/
 SMMUResult_t
 SMMUHAL_GetSMRn (
   uint32           baseVirtAddr,
@@ -400,698 +449,775 @@ SMMUHAL_GetSMRn (
   SMMU_HAL_SMRn_t  *smr
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 4 * index + 2048);
-  smr->raw = *ptr;
+  smr->raw = SMMU_HAL_IN (baseVirtAddr, (index << 2), 0x800);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572725c
+/**
+  Reads SMMU_SECUREIDR0.
+
+  Original: 0x8572725c
+**/
 SMMUResult_t
 SMMUHAL_GetSecureIDR0 (
   uint32                  baseVirtAddr,
   SMMU_HAL_Secure_IDR0_t  *SecureIdr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr             = (volatile uint32 *)(baseVirtAddr + 32);
-  SecureIdr0->raw = *ptr;
+  SecureIdr0->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x20);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727270
-SMMUResult_t
+/**
+  Reads SMMU_SECUREIDR1.
+
+  Original: 0x85727270
+**/
+extern inline SMMUResult_t
 SMMUHAL_GetSecureIDR1 (
   uint32                  baseVirtAddr,
   SMMU_HAL_Secure_IDR1_t  *SecureIdr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr             = (volatile uint32 *)(baseVirtAddr + 36);
-  SecureIdr1->raw = *ptr;
+  SecureIdr1->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x24);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727284
+/**
+  Reads SMMU_IDR2.
+
+  Original: 0x85727284
+**/
 SMMUResult_t
 SMMUHAL_GetIDR2 (
   uint32           baseVirtAddr,
   SMMU_HAL_IDR2_t  *idr2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr       = (volatile uint32 *)(baseVirtAddr + 40);
-  idr2->raw = *ptr;
+  idr2->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x28);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727298
-uint32_t
+/**
+  Maps an IDR2.OAS/UBS encoding to an address width in bits (32 if unknown).
+
+  Original: 0x85727298
+**/
+extern inline uint32_t
 SMMUHAL_GetMaxOAS (
   uint32_t  oasVal
   )
 {
+  static const uint32_t  IDR_OAS2Size[6] = { 32, 36, 40, 42, 44, 48 };
+
   if (oasVal > 5) {
     return 32;
-  } else {
-    return SMMUHAL_GetMaxOAS_IDR_OAS2Size[oasVal];
   }
+
+  return IDR_OAS2Size[oasVal];
 }
 
-// Original: 0x857272b8
+/**
+  Maps an IDR2.IAS encoding to an address width in bits (same table as OAS).
+
+  Original: 0x857272b8
+**/
 uint32_t
 SMMUHAL_GetMaxIAS (
   uint32_t  iasVal
   )
 {
-  if (iasVal > 5) {
-    return 32;
-  } else {
-    return SMMUHAL_GetMaxOAS_IDR_OAS2Size[iasVal];
-  }
+  return SMMUHAL_GetMaxOAS (iasVal);
 }
 
-// Original: 0x857272d8
+/**
+  Reads SMMU_SECURECR0.
+
+  Original: 0x857272d8
+**/
 SMMUResult_t
 SMMUHAL_GetSecureCR0 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR0_t  *secureCR0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr            = (volatile uint32 *)baseVirtAddr;
-  secureCR0->raw = *ptr;
+  secureCR0->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857272ec
+/**
+  Writes SMMU_SECURECR0.
+
+  Original: 0x857272ec
+**/
 SMMUResult_t
 SMMUHAL_SetSecureCR0 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR0_t  secureCR0
   )
 {
-  volatile SMMU_HAL_CR0_t  *smmuHALCR0;
-
-  smmuHALCR0      = (SMMU_HAL_CR0_t *)baseVirtAddr;
-  smmuHALCR0->raw = secureCR0.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x0, secureCR0.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857272fc
+/**
+  Reads SMMU_NONSECURECR0.
+
+  Original: 0x857272fc
+**/
 SMMUResult_t
 SMMUHAL_GetNonSecureCR0 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR0_t  *nonSecureCR0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr               = (volatile uint32 *)(baseVirtAddr + 1024);
-  nonSecureCR0->raw = *ptr;
+  nonSecureCR0->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x400);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727310
+/**
+  Writes SMMU_NONSECURECR0.
+
+  Original: 0x85727310
+**/
 SMMUResult_t
 SMMUHAL_SetNonSecureCR0 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR0_t  nonSecureCR0
   )
 {
-  volatile SMMU_HAL_CR0_t  *smmuHALCR0;
-
-  smmuHALCR0      = (volatile SMMU_HAL_CR0_t *)(baseVirtAddr + 1024);
-  smmuHALCR0->raw = nonSecureCR0.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x400, nonSecureCR0.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727320
+/**
+  Reads SMMU_SECUREACR.
+
+  Original: 0x85727320
+**/
 SMMUResult_t
 SMMUHAL_GetSecureACR (
   uint32          baseVirtAddr,
   SMMU_HAL_ACR_t  *secureACR
   )
 {
-  volatile uint32  *ptr;
-
-  ptr            = (volatile uint32 *)(baseVirtAddr + 16);
-  secureACR->raw = *ptr;
+  secureACR->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x10);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727334
+/**
+  Writes SMMU_SECUREACR.
+
+  Original: 0x85727334
+**/
 SMMUResult_t
 SMMUHAL_SetSecureACR (
   uint32          baseVirtAddr,
   SMMU_HAL_ACR_t  secureACR
   )
 {
-  volatile SMMU_HAL_ACR_t  *smmuHALACR;
-
-  smmuHALACR      = (volatile SMMU_HAL_ACR_t *)(baseVirtAddr + 16);
-  smmuHALACR->raw = secureACR.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x10, secureACR.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727344
+/**
+  Reads SMMU_NONSECUREACR.
+
+  Original: 0x85727344
+**/
 SMMUResult_t
 SMMUHAL_GetNonSecureACR (
   uint32          baseVirtAddr,
   SMMU_HAL_ACR_t  *nonSecureACR
   )
 {
-  volatile uint32  *ptr;
-
-  ptr               = (volatile uint32 *)(baseVirtAddr + 1040);
-  nonSecureACR->raw = *ptr;
+  nonSecureACR->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x410);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727358
+/**
+  Writes SMMU_NONSECUREACR.
+
+  Original: 0x85727358
+**/
 SMMUResult_t
 SMMUHAL_SetNonSecureACR (
   uint32          baseVirtAddr,
   SMMU_HAL_ACR_t  nonSecureACR
   )
 {
-  volatile SMMU_HAL_ACR_t  *smmuHALACR;
-
-  smmuHALACR      = (volatile SMMU_HAL_ACR_t *)(baseVirtAddr + 1040);
-  smmuHALACR->raw = nonSecureACR.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x410, nonSecureACR.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727368
+/**
+  Reads SMMU_SECURECR2.
+
+  Original: 0x85727368
+**/
 SMMUResult_t
 SMMUHAL_GetSecureCR2 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR2_t  *secureCR2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr            = (volatile uint32 *)(baseVirtAddr + 8);
-  secureCR2->raw = *ptr;
+  secureCR2->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x8);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572737c
+/**
+  Writes SMMU_SECURECR2.
+
+  Original: 0x8572737c
+**/
 SMMUResult_t
 SMMUHAL_SetSecureCR2 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR2_t  secureCR2
   )
 {
-  volatile SMMU_HAL_CR2_t  *smmuHALCR2;
-
-  smmuHALCR2      = (volatile SMMU_HAL_CR2_t *)(baseVirtAddr + 8);
-  smmuHALCR2->raw = secureCR2.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x8, secureCR2.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x8572738c
+/**
+  Reads SMMU_NONSECURECR2.
+
+  Original: 0x8572738c
+**/
 SMMUResult_t
 SMMUHAL_GetNonSecureCR2 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR2_t  *nonSecureCR2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr               = (volatile uint32 *)(baseVirtAddr + 1032);
-  nonSecureCR2->raw = *ptr;
+  nonSecureCR2->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x408);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857273a0
+/**
+  Writes SMMU_NONSECURECR2.
+
+  Original: 0x857273a0
+**/
 SMMUResult_t
 SMMUHAL_SetNonSecureCR2 (
   uint32          baseVirtAddr,
   SMMU_HAL_CR2_t  nonSecureCR2
   )
 {
-  volatile SMMU_HAL_CR2_t  *smmuHALCR2;
-
-  smmuHALCR2      = (volatile SMMU_HAL_CR2_t *)(baseVirtAddr + 1032);
-  smmuHALCR2->raw = nonSecureCR2.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x408, nonSecureCR2.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857273b0
+/**
+  Reads SMMU_SECURECR1.
+
+  Original: 0x857273b0
+**/
 SMMUResult_t
 SMMUHAL_GetSecureCR1 (
   uint32           baseVirtAddr,
   SMMU_HAL_SCR1_t  *secureCR1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr            = (volatile uint32 *)(baseVirtAddr + 4);
-  secureCR1->raw = *ptr;
+  secureCR1->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x4);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857273c4
+/**
+  Writes SMMU_SECURECR1.
+
+  Original: 0x857273c4
+**/
 SMMUResult_t
 SMMUHAL_SetSecureCR1 (
   uint32           baseVirtAddr,
   SMMU_HAL_SCR1_t  secureCR1
   )
 {
-  volatile SMMU_HAL_SCR1_t  *smmuHALSCR1;
-
-  smmuHALSCR1      = (volatile SMMU_HAL_SCR1_t *)(baseVirtAddr + 4);
-  smmuHALSCR1->raw = secureCR1.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x4, secureCR1.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857273d4
+/**
+  Reads SMMU_GFAR.
+
+  Original: 0x857273d4
+**/
 SMMUResult_t
 SMMUHAL_GetGFAR (
   uint32  baseVirtAddr,
   uint64  *gfAddr
   )
 {
-  volatile uint64  *ptr;
-
-  ptr     = (volatile uint64 *)(baseVirtAddr + 64);
-  *gfAddr = *ptr;
+  *gfAddr = SMMU_HAL_IN64 (baseVirtAddr, 0, 0x40);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857273e8
+/**
+  Reads SMMU_GFAR0.
+
+  Original: 0x857273e8
+**/
 SMMUResult_t
 SMMUHAL_GetGFAR0 (
   uint32  baseVirtAddr,
   uint32  *gfAddr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 64);
-  *gfAddr0 = *ptr;
+  *gfAddr0 = SMMU_HAL_IN (baseVirtAddr, 0, 0x40);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857273fc
+/**
+  Reads SMMU_GFAR1.
+
+  Original: 0x857273fc
+**/
 SMMUResult_t
 SMMUHAL_GetGFAR1 (
   uint32  baseVirtAddr,
   uint32  *gfAddr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 68);
-  *gfAddr1 = *ptr;
+  *gfAddr1 = SMMU_HAL_IN (baseVirtAddr, 0, 0x44);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727410
+/**
+  Writes SMMU_GFAR.
+
+  Original: 0x85727410
+**/
 SMMUResult_t
 SMMUHAL_SetGFAR (
   uint32  baseVirtAddr,
   uint64  gfAddr
   )
 {
-  volatile uint64  *value;
-
-  value  = (volatile uint64 *)(baseVirtAddr + 64);
-  *value = gfAddr;
+  SMMU_HAL_OUT64 (baseVirtAddr, 0, 0x40, gfAddr);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727420
+/**
+  Writes SMMU_GFAR0.
+
+  Original: 0x85727420
+**/
 SMMUResult_t
 SMMUHAL_SetGFAR0 (
   uint32  baseVirtAddr,
   uint32  gfAddr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 64);
-  *ptr = gfAddr0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x40, gfAddr0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727430
+/**
+  Writes SMMU_GFAR1.
+
+  Original: 0x85727430
+**/
 SMMUResult_t
 SMMUHAL_SetGFAR1 (
   uint32  baseVirtAddr,
   uint32  gfAddr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 68);
-  *ptr = gfAddr1;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x44, gfAddr1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727440
+/**
+  Reads SMMU_NSGFAR.
+
+  Original: 0x85727440
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFAR (
   uint32  baseVirtAddr,
   uint64  *nsgfAddr
   )
 {
-  volatile uint64  *ptr;
-
-  ptr       = (volatile uint64 *)(baseVirtAddr + 1088);
-  *nsgfAddr = *ptr;
+  *nsgfAddr = SMMU_HAL_IN64 (baseVirtAddr, 0, 0x440);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727454
+/**
+  Reads SMMU_NSGFAR0.
+
+  Original: 0x85727454
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFAR0 (
   uint32  baseVirtAddr,
   uint32  *nsgfAddr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 1088);
-  *nsgfAddr0 = *ptr;
+  *nsgfAddr0 = SMMU_HAL_IN (baseVirtAddr, 0, 0x440);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727468
+/**
+  Reads SMMU_NSGFAR1.
+
+  Original: 0x85727468
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFAR1 (
   uint32  baseVirtAddr,
   uint32  *nsgfAddr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 1092);
-  *nsgfAddr1 = *ptr;
+  *nsgfAddr1 = SMMU_HAL_IN (baseVirtAddr, 0, 0x444);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572747c
+/**
+  Writes SMMU_NSGFAR.
+
+  Original: 0x8572747c
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFAR (
   uint32  baseVirtAddr,
   uint64  nsgfAddr
   )
 {
-  volatile uint64  *value;
-
-  value  = (volatile uint64 *)(baseVirtAddr + 1088);
-  *value = nsgfAddr;
+  SMMU_HAL_OUT64 (baseVirtAddr, 0, 0x440, nsgfAddr);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572748c
+/**
+  Writes SMMU_NSGFAR0.
+
+  Original: 0x8572748c
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFAR0 (
   uint32  baseVirtAddr,
   uint32  nsgfAddr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 1088);
-  *ptr = nsgfAddr0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x440, nsgfAddr0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572749c
+/**
+  Writes SMMU_NSGFAR1.
+
+  Original: 0x8572749c
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFAR1 (
   uint32  baseVirtAddr,
   uint32  nsgfAddr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 1092);
-  *ptr = nsgfAddr1;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x444, nsgfAddr1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857274ac
+/**
+  Reads SMMU_GFSR.
+
+  Original: 0x857274ac
+**/
 SMMUResult_t
 SMMUHAL_GetGFSR (
   uint32           baseVirtAddr,
   SMMU_HAL_GFSR_t  *gfsr
   )
 {
-  volatile uint32  *ptr;
-
-  ptr       = (volatile uint32 *)(baseVirtAddr + 72);
-  gfsr->raw = *ptr;
+  gfsr->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x48);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857274c0
+/**
+  Reads SMMU_NSGFSR.
+
+  Original: 0x857274c0
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFSR (
   uint32           baseVirtAddr,
   SMMU_HAL_GFSR_t  *nsgfsr
   )
 {
-  volatile uint32  *ptr;
-
-  ptr         = (volatile uint32 *)(baseVirtAddr + 1096);
-  nsgfsr->raw = *ptr;
+  nsgfsr->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x448);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857274d4
+/**
+  Writes SMMU_GFSRRESTORE.
+
+  Original: 0x857274d4
+**/
 SMMUResult_t
 SMMUHAL_SetGFSRRestore (
   uint32           baseVirtAddr,
   SMMU_HAL_GFSR_t  gfsr
   )
 {
-  volatile SMMU_HAL_GFSR_t  *smmuHALGFSR;
-
-  smmuHALGFSR      = (volatile SMMU_HAL_GFSR_t *)(baseVirtAddr + 76);
-  smmuHALGFSR->raw = gfsr.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x4C, gfsr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857274e4
+/**
+  Writes SMMU_NSGFSRRESTORE.
+
+  Original: 0x857274e4
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFSRRestore (
   uint32           baseVirtAddr,
   SMMU_HAL_GFSR_t  nsgfsr
   )
 {
-  volatile SMMU_HAL_GFSR_t  *smmuHALGFSR;
-
-  smmuHALGFSR      = (volatile SMMU_HAL_GFSR_t *)(baseVirtAddr + 1100);
-  smmuHALGFSR->raw = nsgfsr.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x44C, nsgfsr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x857274f4
+/**
+  Reads SMMU_GFSYNR0.
+
+  Original: 0x857274f4
+**/
 SMMUResult_t
 SMMUHAL_GetGFSYNR0 (
   uint32  baseVirtAddr,
   uint32  *gfsynr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 80);
-  *gfsynr0 = *ptr;
+  *gfsynr0 = SMMU_HAL_IN (baseVirtAddr, 0, 0x50);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727508
+/**
+  Reads SMMU_GFSYNR1.
+
+  Original: 0x85727508
+**/
 SMMUResult_t
 SMMUHAL_GetGFSYNR1 (
   uint32  baseVirtAddr,
   uint32  *gfsynr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 84);
-  *gfsynr1 = *ptr;
+  *gfsynr1 = SMMU_HAL_IN (baseVirtAddr, 0, 0x54);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572751c
+/**
+  Reads SMMU_GFSYNR2.
+
+  Original: 0x8572751c
+**/
 SMMUResult_t
 SMMUHAL_GetGFSYNR2 (
   uint32  baseVirtAddr,
   uint32  *gfsynr2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr      = (volatile uint32 *)(baseVirtAddr + 88);
-  *gfsynr2 = *ptr;
+  *gfsynr2 = SMMU_HAL_IN (baseVirtAddr, 0, 0x58);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727530
+/**
+  Writes SMMU_GFSYNR0.
+
+  Original: 0x85727530
+**/
 SMMUResult_t
 SMMUHAL_SetGFSYNR0 (
   uint32  baseVirtAddr,
   uint32  gfsynr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 80);
-  *ptr = gfsynr0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x50, gfsynr0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727540
+/**
+  Writes SMMU_GFSYNR1.
+
+  Original: 0x85727540
+**/
 SMMUResult_t
 SMMUHAL_SetGFSYNR1 (
   uint32  baseVirtAddr,
   uint32  gfsynr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 84);
-  *ptr = gfsynr1;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x54, gfsynr1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727550
+/**
+  Writes SMMU_GFSYNR2.
+
+  Original: 0x85727550
+**/
 SMMUResult_t
 SMMUHAL_SetGFSYNR2 (
   uint32  baseVirtAddr,
   uint32  gfsynr2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 88);
-  *ptr = gfsynr2;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x58, gfsynr2);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727560
+/**
+  Reads SMMU_NSGFSYNR0.
+
+  Original: 0x85727560
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFSYNR0 (
   uint32  baseVirtAddr,
   uint32  *nsgfsynr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 1104);
-  *nsgfsynr0 = *ptr;
+  *nsgfsynr0 = SMMU_HAL_IN (baseVirtAddr, 0, 0x450);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727574
+/**
+  Reads SMMU_NSGFSYNR1.
+
+  Original: 0x85727574
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFSYNR1 (
   uint32  baseVirtAddr,
   uint32  *nsgfsynr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 1108);
-  *nsgfsynr1 = *ptr;
+  *nsgfsynr1 = SMMU_HAL_IN (baseVirtAddr, 0, 0x454);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727588
+/**
+  Reads SMMU_NSGFSYNR2.
+
+  Original: 0x85727588
+**/
 SMMUResult_t
 SMMUHAL_GetNSGFSYNR2 (
   uint32  baseVirtAddr,
   uint32  *nsgfsynr2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr        = (volatile uint32 *)(baseVirtAddr + 1112);
-  *nsgfsynr2 = *ptr;
+  *nsgfsynr2 = SMMU_HAL_IN (baseVirtAddr, 0, 0x458);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572759c
+/**
+  Writes SMMU_NSGFSYNR0.
+
+  Original: 0x8572759c
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFSYNR0 (
   uint32  baseVirtAddr,
   uint32  nsgfsynr0
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 1104);
-  *ptr = nsgfsynr0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x450, nsgfsynr0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857275ac
+/**
+  Writes SMMU_NSGFSYNR1.
+
+  Original: 0x857275ac
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFSYNR1 (
   uint32  baseVirtAddr,
   uint32  nsgfsynr1
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 1108);
-  *ptr = nsgfsynr1;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x454, nsgfsynr1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857275bc
+/**
+  Writes SMMU_NSGFSYNR2.
+
+  Original: 0x857275bc
+**/
 SMMUResult_t
 SMMUHAL_SetNSGFSYNR2 (
   uint32  baseVirtAddr,
   uint32  nsgfsynr2
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 1112);
-  *ptr = nsgfsynr2;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x458, nsgfsynr2);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857275cc
+/**
+  Marks stream index index as secure in SMMU_SSDRn (a clear SSD bit
+  means secure).
+
+  Original: 0x857275cc
+**/
 SMMUResult_t
 SMMUHAL_SetSecureIndex (
   uint32  baseVirtAddr,
   uint32  index
   )
 {
-  _DWORD  *ptr;
+  uint32  ssdRegBit;
+  uint32  ssdRegVal;
+  uint32  ssdRegNum;
+  uint32  ssdRegMask;
 
-  ptr   = (volatile _DWORD *)(baseVirtAddr + ((index >> 3) & 0x1FFFFFFC) + 0x4000);
-  *ptr &= ~(1 << (index & 0x1F));
+  ssdRegNum  = index >> 5;
+  ssdRegBit  = index & 0x1F;
+  ssdRegMask = 1u << ssdRegBit;
+  ssdRegVal  = *(volatile uint32 *)(baseVirtAddr + (ssdRegNum << 2) + SMMU_HAL_SSDR_OFFSET);
+  ssdRegVal &= ~ssdRegMask;
+  SMMU_HAL_OUT (baseVirtAddr, ssdRegNum << 2, SMMU_HAL_SSDR_OFFSET, ssdRegVal);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857275fc
+/**
+  Unmarks stream index index as secure in SMMU_SSDRn (a clear SSD bit
+  means secure).
+
+  Original: 0x857275fc
+**/
 SMMUResult_t
 SMMUHAL_ClearSecureIndex (
   uint32  baseVirtAddr,
   uint32  index
   )
 {
-  _DWORD  *ptr;
+  uint32  ssdRegBit;
+  uint32  ssdRegVal;
+  uint32  ssdRegNum;
+  uint32  ssdRegMask;
 
-  ptr   = (volatile _DWORD *)(baseVirtAddr + ((index >> 3) & 0x1FFFFFFC) + 0x4000);
-  *ptr |= 1 << (index & 0x1F);
+  ssdRegNum  = index >> 5;
+  ssdRegBit  = index & 0x1F;
+  ssdRegMask = 1u << ssdRegBit;
+  ssdRegVal  = *(volatile uint32 *)(baseVirtAddr + (ssdRegNum << 2) + SMMU_HAL_SSDR_OFFSET);
+  ssdRegVal |= ssdRegMask;
+  SMMU_HAL_OUT (baseVirtAddr, ssdRegNum << 2, SMMU_HAL_SSDR_OFFSET, ssdRegVal);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572762c
+/**
+  Issues the GlobalInvalidateSecureTLBAll TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x8572762c
+**/
 SMMUResult_t
 SMMUHAL_GlobalInvalidateSecureTLBAll (
   uint32  baseVirtAddr
@@ -1099,17 +1225,23 @@ SMMUHAL_GlobalInvalidateSecureTLBAll (
 {
   volatile uint32  dummy;
 
-  dummy                                     = 0;
-  *(volatile uint32 *)(baseVirtAddr + 0x60) = dummy;
-  *(volatile uint32 *)(baseVirtAddr + 0x70) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x60, dummy);
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
   do {
-    dummy = *(volatile uint32 *)(baseVirtAddr + 0x74);
+    dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572769c
+/**
+  Issues the GlobalInvalidateNonSecureTLBVMID TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x8572769c
+**/
 SMMUResult_t
 SMMUHAL_GlobalInvalidateNonSecureTLBVMID (
   uint32  baseVirtAddr,
@@ -1118,17 +1250,23 @@ SMMUHAL_GlobalInvalidateNonSecureTLBVMID (
 {
   volatile uint32  dummy;
 
-  dummy                                     = 0;
-  *(volatile uint32 *)(baseVirtAddr + 0x64) = uVMID;
-  *(volatile uint32 *)(baseVirtAddr + 0x70) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x64, uVMID);
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
   do {
-    dummy = *(volatile uint32 *)(baseVirtAddr + 0x74);
+    dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727708
+/**
+  Issues the GlobalInvalidateNonSecureNonHypTLBAll TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x85727708
+**/
 SMMUResult_t
 SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (
   uint32  baseVirtAddr
@@ -1136,17 +1274,23 @@ SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (
 {
   volatile uint32  dummy;
 
-  dummy                                     = 0;
-  *(volatile uint32 *)(baseVirtAddr + 0x68) = dummy;
-  *(volatile uint32 *)(baseVirtAddr + 0x70) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x68, dummy);
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
   do {
-    dummy = *(volatile uint32 *)(baseVirtAddr + 0x74);
+    dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727778
+/**
+  Issues the InvalidateCBTLBAll TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x85727778
+**/
 SMMUResult_t
 SMMUHAL_InvalidateCBTLBAll (
   uint32  baseVirtAddr,
@@ -1154,20 +1298,24 @@ SMMUHAL_InvalidateCBTLBAll (
   )
 {
   volatile uint32  dummy;
-  uint32           cb;
 
-  cb                                                                          = baseVirtAddr + (ctxBankNumber << 12);
-  dummy                                                                       = 0;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x618) = dummy;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F0) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x618, dummy);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
   do {
-    dummy = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F4);
+    dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727848
+/**
+  Issues the InvalidateCBTLBIPAS2 TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x85727848
+**/
 SMMUResult_t
 SMMUHAL_InvalidateCBTLBIPAS2 (
   uint32  baseVirtAddr,
@@ -1176,20 +1324,24 @@ SMMUHAL_InvalidateCBTLBIPAS2 (
   )
 {
   volatile uint32  dummy;
-  uint32           cb;
 
-  cb                                                                          = baseVirtAddr + (ctxBankNumber << 12);
-  dummy                                                                       = 0;
-  *(volatile uint64 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x630) = ipaAddr;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F0) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT64 (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x630, ipaAddr);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
   do {
-    dummy = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F4);
+    dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727914
+/**
+  Issues the InvalidateCBTLBSync TLB maintenance operation and spins on the matching
+  TLBSTATUS until the sync completes.
+
+  Original: 0x85727914
+**/
 SMMUResult_t
 SMMUHAL_InvalidateCBTLBSync (
   uint32  baseVirtAddr,
@@ -1197,19 +1349,22 @@ SMMUHAL_InvalidateCBTLBSync (
   )
 {
   volatile uint32  dummy;
-  uint32           cb;
 
-  cb                                                                          = baseVirtAddr + (ctxBankNumber << 12);
-  dummy                                                                       = 0;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F0) = dummy;
+  SMMU_HAL_STACK_PROTECT (dummy);
+  dummy = 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
   do {
-    dummy = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x7F4);
+    dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
 
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857279bc
+/**
+  Writes SMMU_CBn_RESUMESTALLEDTRANSACTION of context bank ctxBankNumber.
+
+  Original: 0x857279bc
+**/
 SMMUResult_t
 SMMUHAL_SetResumeStalledTransaction (
   uint32  baseVirtAddr,
@@ -1217,16 +1372,15 @@ SMMUHAL_SetResumeStalledTransaction (
   uint32  value
   )
 {
-  uint32  value2;
-  int     value3;
-
-  value2                                                                                                      = baseVirtAddr + (ctxBankNumber << 12);
-  value3                                                                                                      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value2 + (((value3 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value3 >> 28) & 7)) + 8) = value;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x8, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857279f4
+/**
+  Reads SMMU_CBn_FSR of context bank ctxBankNumber.
+
+  Original: 0x857279f4
+**/
 SMMUResult_t
 SMMUHAL_GetFSR (
   uint32              baseVirtAddr,
@@ -1234,19 +1388,15 @@ SMMUHAL_GetFSR (
   SMMU_HAL_CBn_FSR_t  *fsr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value    = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2   = baseVirtAddr + (ctxBankNumber << 12);
-  fsr->raw = *(volatile uint32 *)(value2
-                                  + (((value >> 31) & 0xF000) + 4096)
-                                  * (2 << (((uint32)value >> 28) & 7))
-                                  + 88);
+  fsr->raw = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x58);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727a30
+/**
+  Writes SMMU_CBn_FSRRESTORE of context bank ctxBankNumber.
+
+  Original: 0x85727a30
+**/
 SMMUResult_t
 SMMUHAL_SetFSRRestore (
   uint32              baseVirtAddr,
@@ -1254,16 +1404,15 @@ SMMUHAL_SetFSRRestore (
   SMMU_HAL_CBn_FSR_t  fsr
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                                   = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                                  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile SMMU_HAL_CBn_FSR_t *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 92) = fsr;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x5C, fsr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727a68
+/**
+  Reads SMMU_CBn_FAR of context bank ctxBankNumber.
+
+  Original: 0x85727a68
+**/
 SMMUResult_t
 SMMUHAL_GetFAR (
   uint32  baseVirtAddr,
@@ -1271,16 +1420,15 @@ SMMUHAL_GetFAR (
   uint64  *far0
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *far0  = *(volatile _QWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 96);
+  *far0 = SMMU_HAL_IN64 (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x60);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727aa4
+/**
+  Reads SMMU_CBn_FAR0 of context bank ctxBankNumber.
+
+  Original: 0x85727aa4
+**/
 SMMUResult_t
 SMMUHAL_GetFAR0 (
   uint32  baseVirtAddr,
@@ -1288,16 +1436,15 @@ SMMUHAL_GetFAR0 (
   uint32  *far0
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *far0  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 96);
+  *far0 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x60);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727ae0
+/**
+  Reads SMMU_CBn_FAR1 of context bank ctxBankNumber.
+
+  Original: 0x85727ae0
+**/
 SMMUResult_t
 SMMUHAL_GetFAR1 (
   uint32  baseVirtAddr,
@@ -1305,16 +1452,15 @@ SMMUHAL_GetFAR1 (
   uint32  *far1
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *far1  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 100);
+  *far1 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x64);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727b1c
+/**
+  Writes SMMU_CBn_FAR of context bank ctxBankNumber.
+
+  Original: 0x85727b1c
+**/
 SMMUResult_t
 SMMUHAL_SetFAR (
   uint32  baseVirtAddr,
@@ -1322,16 +1468,15 @@ SMMUHAL_SetFAR (
   uint64  far0
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                       = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _QWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 96) = far0;
+  SMMU_HAL_OUT64 (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x60, far0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727b54
+/**
+  Writes SMMU_CBn_FAR0 of context bank ctxBankNumber.
+
+  Original: 0x85727b54
+**/
 SMMUResult_t
 SMMUHAL_SetFAR0 (
   uint32  baseVirtAddr,
@@ -1339,16 +1484,15 @@ SMMUHAL_SetFAR0 (
   uint32  far0
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                       = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 96) = far0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x60, far0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727b8c
+/**
+  Writes SMMU_CBn_FAR1 of context bank ctxBankNumber.
+
+  Original: 0x85727b8c
+**/
 SMMUResult_t
 SMMUHAL_SetFAR1 (
   uint32  baseVirtAddr,
@@ -1356,16 +1500,15 @@ SMMUHAL_SetFAR1 (
   uint32  far1
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                        = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                       = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 100) = far1;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x64, far1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727bc4
+/**
+  Reads SMMU_CBn_FSYN0 of context bank ctxBankNumber.
+
+  Original: 0x85727bc4
+**/
 SMMUResult_t
 SMMUHAL_GetFSYN0 (
   uint32  baseVirtAddr,
@@ -1373,16 +1516,15 @@ SMMUHAL_GetFSYN0 (
   uint32  *fsyn0
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *fsyn0 = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 104);
+  *fsyn0 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x68);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727c00
+/**
+  Reads SMMU_CBn_FSYN1 of context bank ctxBankNumber.
+
+  Original: 0x85727c00
+**/
 SMMUResult_t
 SMMUHAL_GetFSYN1 (
   uint32  baseVirtAddr,
@@ -1390,16 +1532,15 @@ SMMUHAL_GetFSYN1 (
   uint32  *fsyn1
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *fsyn1 = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 108);
+  *fsyn1 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x6C);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727c3c
+/**
+  Writes SMMU_CBn_FSYN0 of context bank ctxBankNumber.
+
+  Original: 0x85727c3c
+**/
 SMMUResult_t
 SMMUHAL_SetFSYN0 (
   uint32  baseVirtAddr,
@@ -1407,16 +1548,15 @@ SMMUHAL_SetFSYN0 (
   uint32  fsyn0
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                        = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                       = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 104) = fsyn0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x68, fsyn0);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727c74
+/**
+  Writes SMMU_CBn_FSYN1 of context bank ctxBankNumber.
+
+  Original: 0x85727c74
+**/
 SMMUResult_t
 SMMUHAL_SetFSYN1 (
   uint32  baseVirtAddr,
@@ -1424,16 +1564,15 @@ SMMUHAL_SetFSYN1 (
   uint32  fsyn1
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                        = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                       = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile _DWORD *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 108) = fsyn1;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x6C, fsyn1);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727cac
+/**
+  Reads SMMU_CBn_IPAFAR of context bank ctxBankNumber.
+
+  Original: 0x85727cac
+**/
 SMMUResult_t
 SMMUHAL_GetIPAFAR (
   uint32  baseVirtAddr,
@@ -1441,16 +1580,15 @@ SMMUHAL_GetIPAFAR (
   uint64  *ipafar
   )
 {
-  int     value;
-  uint32  value2;
-
-  value   = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2  = baseVirtAddr + (ctxBankNumber << 12);
-  *ipafar = *(volatile _QWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 112);
+  *ipafar = SMMU_HAL_IN64 (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x70);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727ce8
+/**
+  Reads SMMU_CBn_PAR0 of context bank ctxBankNumber.
+
+  Original: 0x85727ce8
+**/
 SMMUResult_t
 SMMUHAL_GetPAR0 (
   uint32  baseVirtAddr,
@@ -1458,16 +1596,15 @@ SMMUHAL_GetPAR0 (
   uint32  *par0
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *par0  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 80);
+  *par0 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x50);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727d24
+/**
+  Reads SMMU_CBn_PAR1 of context bank ctxBankNumber.
+
+  Original: 0x85727d24
+**/
 SMMUResult_t
 SMMUHAL_GetPAR1 (
   uint32  baseVirtAddr,
@@ -1475,16 +1612,15 @@ SMMUHAL_GetPAR1 (
   uint32  *par1
   )
 {
-  int     value;
-  uint32  value2;
-
-  value  = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2 = baseVirtAddr + (ctxBankNumber << 12);
-  *par1  = *(volatile _DWORD *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 84);
+  *par1 = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x54);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727d60
+/**
+  Writes SMMU_CBn_ASID of context bank ctxBankNumber.
+
+  Original: 0x85727d60
+**/
 SMMUResult_t
 SMMUHAL_SetAsid (
   uint32  baseVirtAddr,
@@ -1492,11 +1628,15 @@ SMMUHAL_SetAsid (
   uint8   asid
   )
 {
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + baseVirtAddr + (ctxBankNumber << 12) + 0x34) = asid;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x34, asid);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727d9c
+/**
+  Writes SMMU_CBn_TTBR0 of context bank ctxBankNumber.
+
+  Original: 0x85727d9c
+**/
 SMMUResult_t
 SMMUHAL_SetTTBR0 (
   uint32  baseVirtAddr,
@@ -1504,15 +1644,16 @@ SMMUHAL_SetTTBR0 (
   uint64  ttAddr
   )
 {
-  uint32  cb;
-
-  cb                                                                         = baseVirtAddr + (ctxBankNumber << 12);
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x20) = (uint32)ttAddr;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x24) = (uint32)(ttAddr >> 32);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x20, (uint32)ttAddr);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x24, (uint32)(ttAddr >> 32));
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727dfc
+/**
+  Reads SMMU_CBn_TTBR0 of context bank ctxBankNumber.
+
+  Original: 0x85727dfc
+**/
 SMMUResult_t
 SMMUHAL_GetTTBR0 (
   uint32  baseVirtAddr,
@@ -1520,18 +1661,16 @@ SMMUHAL_GetTTBR0 (
   uint64  *ttAddr
   )
 {
-  uint32  cb;
-  uint32  lo;
-  uint32  hi;
-
-  cb      = baseVirtAddr + (ctxBankNumber << 12);
-  lo      = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x20);
-  hi      = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x24);
-  *ttAddr = lo | ((uint64)hi << 32);
+  *ttAddr = (uint64)SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x20)
+            | ((uint64)SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x24) << 32);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727e60
+/**
+  Writes SMMU_CBn_TTBR1 of context bank ctxBankNumber.
+
+  Original: 0x85727e60
+**/
 SMMUResult_t
 SMMUHAL_SetTTBR1 (
   uint32  baseVirtAddr,
@@ -1539,15 +1678,16 @@ SMMUHAL_SetTTBR1 (
   uint64  ttAddr
   )
 {
-  uint32  cb;
-
-  cb                                                                         = baseVirtAddr + (ctxBankNumber << 12);
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x28) = (uint32)ttAddr;
-  *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x2C) = (uint32)(ttAddr >> 32);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x28, (uint32)ttAddr);
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x2C, (uint32)(ttAddr >> 32));
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727ec0
+/**
+  Reads SMMU_CBn_TTBR1 of context bank ctxBankNumber.
+
+  Original: 0x85727ec0
+**/
 SMMUResult_t
 SMMUHAL_GetTTBR1 (
   uint32  baseVirtAddr,
@@ -1555,18 +1695,16 @@ SMMUHAL_GetTTBR1 (
   uint64  *ttAddr
   )
 {
-  uint32  cb;
-  uint32  lo;
-  uint32  hi;
-
-  cb      = baseVirtAddr + (ctxBankNumber << 12);
-  lo      = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x28);
-  hi      = *(volatile uint32 *)(SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + cb + 0x2C);
-  *ttAddr = lo | ((uint64)hi << 32);
+  *ttAddr = (uint64)SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x28)
+            | ((uint64)SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x2C) << 32);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727f24
+/**
+  Reads SMMU_CBn_TTBCR of context bank ctxBankNumber.
+
+  Original: 0x85727f24
+**/
 SMMUResult_t
 SMMUHAL_GetTTBCR (
   uint32                baseVirtAddr,
@@ -1574,16 +1712,15 @@ SMMUHAL_GetTTBCR (
   SMMU_HAL_CBn_TTBCR_t  *ttbcr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2     = baseVirtAddr + (ctxBankNumber << 12);
-  ttbcr->raw = *(volatile uint32 *)(value2 + (((value >> 31) & 0xF000) + 4096) * (2 << (((uint32)value >> 28) & 7)) + 48);
+  ttbcr->raw = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x30);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727f60
+/**
+  Writes SMMU_CBn_TTBCR of context bank ctxBankNumber.
+
+  Original: 0x85727f60
+**/
 SMMUResult_t
 SMMUHAL_SetTTBCR (
   uint32                baseVirtAddr,
@@ -1591,16 +1728,15 @@ SMMUHAL_SetTTBCR (
   SMMU_HAL_CBn_TTBCR_t  ttbcr
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                                     = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                                    = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile SMMU_HAL_CBn_TTBCR_t *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 48) = ttbcr;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x30, ttbcr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85727f98
+/**
+  Reads SMMU_CBn_TCR2 of context bank ctxBankNumber.
+
+  Original: 0x85727f98
+**/
 SMMUResult_t
 SMMUHAL_GetTCR2 (
   uint32               baseVirtAddr,
@@ -1608,19 +1744,15 @@ SMMUHAL_GetTCR2 (
   SMMU_HAL_CBn_TCR2_t  *tcr2
   )
 {
-  int     value;
-  uint32  value2;
-
-  value     = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2    = baseVirtAddr + (ctxBankNumber << 12);
-  tcr2->raw = *(volatile uint32 *)(value2
-                                   + (((value >> 31) & 0xF000) + 4096)
-                                   * (2 << (((uint32)value >> 28) & 7))
-                                   + 16);
+  tcr2->raw = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x10);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85727fd4
+/**
+  Writes SMMU_CBn_TCR2 of context bank ctxBankNumber.
+
+  Original: 0x85727fd4
+**/
 SMMUResult_t
 SMMUHAL_SetTCR2 (
   uint32               baseVirtAddr,
@@ -1628,16 +1760,15 @@ SMMUHAL_SetTCR2 (
   SMMU_HAL_CBn_TCR2_t  tcr2
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                                    = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                                   = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile SMMU_HAL_CBn_TCR2_t *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 16) = tcr2;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x10, tcr2.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x8572800c
+/**
+  Reads SMMU_CBn_ACTLR of context bank ctxBankNumber.
+
+  Original: 0x8572800c
+**/
 SMMUResult_t
 SMMUHAL_GetACTLR (
   uint32                baseVirtAddr,
@@ -1645,19 +1776,15 @@ SMMUHAL_GetACTLR (
   SMMU_HAL_CBn_ACTLR_t  *actlr
   )
 {
-  int     value;
-  uint32  value2;
-
-  value      = *(volatile _DWORD *)(baseVirtAddr + 36);
-  value2     = baseVirtAddr + (ctxBankNumber << 12);
-  actlr->raw = *(volatile uint32 *)(value2
-                                    + (((value >> 31) & 0xF000) + 4096)
-                                    * (2 << (((uint32)value >> 28) & 7))
-                                    + 4);
+  actlr->raw = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x4);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728048
+/**
+  Writes SMMU_CBn_ACTLR of context bank ctxBankNumber.
+
+  Original: 0x85728048
+**/
 SMMUResult_t
 SMMUHAL_SetACTLR (
   uint32                baseVirtAddr,
@@ -1665,86 +1792,90 @@ SMMUHAL_SetACTLR (
   SMMU_HAL_CBn_ACTLR_t  actlr
   )
 {
-  uint32  value;
-  int     value2;
-
-  value                                                                                                                    = baseVirtAddr + (ctxBankNumber << 12);
-  value2                                                                                                                   = *(volatile _DWORD *)(baseVirtAddr + 36);
-  *(volatile SMMU_HAL_CBn_ACTLR_t *)(value + (((value2 >> 31) & 0xF000) + 4096) * (2 << (((uint32)value2 >> 28) & 7)) + 4) = actlr;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x4, actlr.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85728080
+/**
+  Writes SMMU_HTWAREQCTLR.
+
+  Original: 0x85728080
+**/
 SMMUResult_t
 SMMUHAL_SetHTWAReqCtlr (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 24672);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6060, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728094
+/**
+  Writes SMMU_HUMCFG.
+
+  Original: 0x85728094
+**/
 SMMUResult_t
 SMMUHAL_SetHUMCfg (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26624);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6800, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857280a8
+/**
+  Writes SMMU_FILTERCFG.
+
+  Original: 0x857280a8
+**/
 SMMUResult_t
 SMMUHAL_SetFilterCfg (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26880);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6900, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857280bc
+/**
+  Writes SMMU_TLBIFILTERCFG.
+
+  Original: 0x857280bc
+**/
 SMMUResult_t
 SMMUHAL_SetTLBIFilterCfg (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26884);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6904, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857280d0
+/**
+  Writes SMMU_TC1SPTLBLOWERPTRS_0.
+
+  Original: 0x857280d0
+**/
 SMMUResult_t
 SMMUHAL_SetTC1SPTLBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 24688);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6070, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857280e4
+/**
+  Writes SMMU_TC1SPTLBLOWERPTRSn[index].
+
+  Original: 0x857280e4
+**/
 SMMUResult_t
 SMMUHAL_SetTC1SPTLBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1752,28 +1883,30 @@ SMMUHAL_SetTC1SPTLBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 24692);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6074, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857280fc
+/**
+  Writes SMMU_TC1BPTLBLOWERPTRS_0.
+
+  Original: 0x857280fc
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BPTLBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 24816);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x60F0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728110
+/**
+  Writes SMMU_TC1BPTLBLOWERPTRSn[index].
+
+  Original: 0x85728110
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BPTLBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1781,28 +1914,30 @@ SMMUHAL_SetTC1BPTLBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 24820);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x60F4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728128
+/**
+  Writes SMMU_TC1BTLBLOWERPTRS_0.
+
+  Original: 0x85728128
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BTLBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 24944);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6170, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572813c
+/**
+  Writes SMMU_TC1BTLBLOWERPTRSn[index].
+
+  Original: 0x8572813c
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BTLBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1810,28 +1945,30 @@ SMMUHAL_SetTC1BTLBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 24948);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6174, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728154
+/**
+  Writes SMMU_TC1L0BFBLOWERPTRS_0.
+
+  Original: 0x85728154
+**/
 SMMUResult_t
 SMMUHAL_SetTC1L0BFBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 25072);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x61F0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728168
+/**
+  Writes SMMU_TC1L0BFBLOWERPTRSn[index].
+
+  Original: 0x85728168
+**/
 SMMUResult_t
 SMMUHAL_SetTC1L0BFBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1839,28 +1976,30 @@ SMMUHAL_SetTC1L0BFBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 25076);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x61F4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728180
+/**
+  Writes SMMU_TC1GBBFBLOWERPTRS_0.
+
+  Original: 0x85728180
+**/
 SMMUResult_t
 SMMUHAL_SetTC1GBBFBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 25200);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6270, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728194
+/**
+  Writes SMMU_TC1GBBFBLOWERPTRSn[index].
+
+  Original: 0x85728194
+**/
 SMMUResult_t
 SMMUHAL_SetTC1GBBFBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1868,28 +2007,30 @@ SMMUHAL_SetTC1GBBFBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 25204);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6274, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857281ac
+/**
+  Writes SMMU_TC1MBBFBLOWERPTRS_0.
+
+  Original: 0x857281ac
+**/
 SMMUResult_t
 SMMUHAL_SetTC1MBBFBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 25328);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x62F0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857281c0
+/**
+  Writes SMMU_TC1MBBFBLOWERPTRSn[index].
+
+  Original: 0x857281c0
+**/
 SMMUResult_t
 SMMUHAL_SetTC1MBBFBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1897,28 +2038,30 @@ SMMUHAL_SetTC1MBBFBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 25332);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x62F4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857281d8
+/**
+  Writes SMMU_TC1KBBFBLOWERPTRS_0.
+
+  Original: 0x857281d8
+**/
 SMMUResult_t
 SMMUHAL_SetTC1KBBFBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 25456);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6370, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857281ec
+/**
+  Writes SMMU_TC1KBBFBLOWERPTRSn[index].
+
+  Original: 0x857281ec
+**/
 SMMUResult_t
 SMMUHAL_SetTC1KBBFBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1926,28 +2069,30 @@ SMMUHAL_SetTC1KBBFBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 25460);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6374, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728204
+/**
+  Writes SMMU_TC2GBBFBLOWERPTRS_0.
+
+  Original: 0x85728204
+**/
 SMMUResult_t
 SMMUHAL_SetTC2GBBFBLowerPtrs_0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26496);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6780, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728218
+/**
+  Writes SMMU_TC2GBBFBLOWERPTRSn[index].
+
+  Original: 0x85728218
+**/
 SMMUResult_t
 SMMUHAL_SetTC2GBBFBLowerPtrsn (
   uint32  baseVirtAddr,
@@ -1955,140 +2100,150 @@ SMMUHAL_SetTC2GBBFBLowerPtrsn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 26500);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6784, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728230
+/**
+  Writes SMMU_TC1SPTLBSRAMBASEADDR0.
+
+  Original: 0x85728230
+**/
 SMMUResult_t
 SMMUHAL_SetTC1SPTLBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26528);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67A0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728244
+/**
+  Writes SMMU_TC1BPTLBSRAMBASEADDR0.
+
+  Original: 0x85728244
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BPTLBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26532);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67A4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728258
+/**
+  Writes SMMU_TC1BTLBSRAMBASEADDR0.
+
+  Original: 0x85728258
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BTLBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26536);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67A8, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572826c
+/**
+  Writes SMMU_TC1GBBFBSRAMBASEADDR0.
+
+  Original: 0x8572826c
+**/
 SMMUResult_t
 SMMUHAL_SetTC1GBBFBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26544);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67B0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728280
+/**
+  Writes SMMU_TC1MBBFBSRAMBASEADDR0.
+
+  Original: 0x85728280
+**/
 SMMUResult_t
 SMMUHAL_SetTC1MBBFBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26548);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67B4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728294
+/**
+  Writes SMMU_TC1KBBFBSRAMBASEADDR0.
+
+  Original: 0x85728294
+**/
 SMMUResult_t
 SMMUHAL_SetTC1KBBFBSRAMBaseAddr0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26552);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67B8, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857282a8
+/**
+  Writes SMMU_TC1BTLBWIDTH0.
+
+  Original: 0x857282a8
+**/
 SMMUResult_t
 SMMUHAL_SetTC1BTLBWidth0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26576);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67D0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857282bc
+/**
+  Writes SMMU_TC1MBBFBWIDTH0.
+
+  Original: 0x857282bc
+**/
 SMMUResult_t
 SMMUHAL_SetTC1MBBFBWidth0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26588);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67DC, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857282d0
+/**
+  Writes SMMU_TC1KBBFBWIDTH0.
+
+  Original: 0x857282d0
+**/
 SMMUResult_t
 SMMUHAL_SetTC1KBBFBWidth0 (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26592);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x67E0, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857282e4
+/**
+  Writes SMMU_SS2TBn[index].
+
+  Original: 0x857282e4
+**/
 SMMUResult_t
 SMMUHAL_SetSS2TBn (
   uint32  baseVirtAddr,
@@ -2096,28 +2251,30 @@ SMMUHAL_SetSS2TBn (
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 4 * index + 27648);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6C00, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857282fc
+/**
+  Writes SMMU_NESTEDPREFETCHENABLE0.
+
+  Original: 0x857282fc
+**/
 SMMUResult_t
 SMMUHAL_SetNestedPrefetchEnable0 (
   uint32  baseVirtAddr,
   uint64  value
   )
 {
-  volatile uint64  *ptr;
-
-  ptr  = (volatile uint64 *)(baseVirtAddr + 26976);
-  *ptr = value;
+  SMMU_HAL_OUT64 (baseVirtAddr, 0, 0x6960, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728310
+/**
+  Writes SMMU_NESTEDPREFETCHENABLEn[index].
+
+  Original: 0x85728310
+**/
 SMMUResult_t
 SMMUHAL_SetNestedPrefetchEnablen (
   uint32  baseVirtAddr,
@@ -2125,289 +2282,306 @@ SMMUHAL_SetNestedPrefetchEnablen (
   uint64  value
   )
 {
-  _DWORD  *ptr;
-
-  ptr  = (volatile _DWORD *)(baseVirtAddr + 4 * index + 26976);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, (index << 2), 0x6960, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728328
+/**
+  Writes SMMU_NESTEDPREFETCHCTRL.
+
+  Original: 0x85728328
+**/
 SMMUResult_t
 SMMUHAL_SetNestedPrefetchCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26916);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6924, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572833c
+/**
+  Writes SMMU_SLOTMANAGERDEMANDREQCTRL.
+
+  Original: 0x8572833c
+**/
 SMMUResult_t
 SMMUHAL_SetSlotManagerDemandReqCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26920);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6928, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728350
+/**
+  Writes SMMU_SLOTMANAGERNESTEDREQCTRL.
+
+  Original: 0x85728350
+**/
 SMMUResult_t
 SMMUHAL_SetSlotManagerNestedReqCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26928);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6930, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728364
+/**
+  Writes SMMU_REGSMMUCLKCTRL.
+
+  Original: 0x85728364
+**/
 SMMUResult_t
 SMMUHAL_SetRegSMMUClkCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 24676);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6064, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728378
+/**
+  Writes SMMU_TLBISCTRL.
+
+  Original: 0x85728378
+**/
 SMMUResult_t
 SMMUHAL_SetTLBISCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 26888);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6908, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572838c
+/**
+  Writes SMMU_THBSCTRL.
+
+  Original: 0x8572838c
+**/
 SMMUResult_t
 SMMUHAL_SetTHBSctrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27136);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A00, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857283a0
+/**
+  Writes SMMU_DEBUGTHBCTRL.
+
+  Original: 0x857283a0
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27140);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A04, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857283b4
+/**
+  Reads SMMU_DEBUGTHBCTRL.
+
+  Original: 0x857283b4
+**/
 SMMUResult_t
 SMMUHAL_GetDebugTHBCtrl (
   uint32  baseVirtAddr,
   uint32  *value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr    = (volatile uint32 *)(baseVirtAddr + 27140);
-  *value = *ptr;
+  *value = SMMU_HAL_IN (baseVirtAddr, 0, 0x6A04);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857283cc
+/**
+  Writes SMMU_DEBUGTHBSTARTFILTERCTRL.
+
+  Original: 0x857283cc
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBStartFilterCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27152);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A10, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857283e0
+/**
+  Writes SMMU_DEBUGTHBLOGFILTERCTRL.
+
+  Original: 0x857283e0
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBLogFilterCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27308);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6AAC, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857283f4
+/**
+  Writes SMMU_DEBUGTHBLOGFILTERVMID.
+
+  Original: 0x857283f4
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBLogFilterVmid (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27332);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6AC4, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728408
+/**
+  Writes SMMU_DEBUGTHBSTOPFILTERCTRL.
+
+  Original: 0x85728408
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBStopFilterCtrl (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27228);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A5C, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572841c
+/**
+  Writes SMMU_DEBUGTHBSTOPFILTERSTATE.
+
+  Original: 0x8572841c
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBStopFilterState (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27244);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A6C, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728430
+/**
+  Writes SMMU_DEBUGTHBWCMD.
+
+  Original: 0x85728430
+**/
 SMMUResult_t
 SMMUHAL_SetDebugTHBWCmd (
   uint32  baseVirtAddr,
   uint32  value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr  = (volatile uint32 *)(baseVirtAddr + 27144);
-  *ptr = value;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6A08, value);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728444
+/**
+  Writes SMMU_REGDYNCLKCTRL.
+
+  Original: 0x85728444
+**/
 SMMUResult_t
 SMMUHAL_SetRegDynClkCtrl (
   uint32                      baseVirtAddr,
   SMMU_HAL_REG_DYNCLK_CTRL_t  dynClkCtrl
   )
 {
-  volatile SMMU_HAL_REG_DYNCLK_CTRL_t  *smmuHALREGDYNCLKCTRL;
-
-  smmuHALREGDYNCLKCTRL      = (volatile SMMU_HAL_REG_DYNCLK_CTRL_t *)(baseVirtAddr + 24668);
-  smmuHALREGDYNCLKCTRL->raw = dynClkCtrl.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x605C, dynClkCtrl.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85728458
+/**
+  Reads SMMU_REGDYNCLKCTRL.
+
+  Original: 0x85728458
+**/
 SMMUResult_t
 SMMUHAL_GetRegDynClkCtrl (
   uint32                      baseVirtAddr,
   SMMU_HAL_REG_DYNCLK_CTRL_t  *dynClkCtrl
   )
 {
-  volatile uint32  *ptr;
-
-  ptr             = (volatile uint32 *)(baseVirtAddr + 24668);
-  dynClkCtrl->raw = *ptr;
+  dynClkCtrl->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x605C);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728470
+/**
+  Writes SMMU_MICROMMUCTRL.
+
+  Original: 0x85728470
+**/
 SMMUResult_t
 SMMUHAL_SetMicroMMUCtrl (
   uint32                     baseVirtAddr,
   SMMU_HAL_MICRO_MMU_CTRL_t  uMMUCtrl
   )
 {
-  volatile SMMU_HAL_MICRO_MMU_CTRL_t  *smmuHALMICROMMUCTRL;
-
-  smmuHALMICROMMUCTRL      = (volatile SMMU_HAL_MICRO_MMU_CTRL_t *)(baseVirtAddr + 24576);
-  smmuHALMICROMMUCTRL->raw = uMMUCtrl.raw;
-  return 0;
+  SMMU_HAL_OUT (baseVirtAddr, 0, 0x6000, uMMUCtrl.raw);
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85728480
+/**
+  Reads SMMU_MICROMMUCTRL.
+
+  Original: 0x85728480
+**/
 SMMUResult_t
 SMMUHAL_GetMicroMMUCtrl (
   uint32                     baseVirtAddr,
   SMMU_HAL_MICRO_MMU_CTRL_t  *uMMUCtrl
   )
 {
-  volatile uint32  *ptr;
-
-  ptr           = (volatile uint32 *)(baseVirtAddr + 24576);
-  uMMUCtrl->raw = *ptr;
+  uMMUCtrl->raw = SMMU_HAL_IN (baseVirtAddr, 0, 0x6000);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x85728494
+/**
+  Reads SMMU_TBUPWRSTATUS.
+
+  Original: 0x85728494
+**/
 SMMUResult_t
 SMMUHAL_GetTbuPwrStatus (
   uint32  baseVirtAddr,
   uint32  *value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr    = (volatile uint32 *)(baseVirtAddr + 8708);
-  *value = *ptr;
+  *value = SMMU_HAL_IN (baseVirtAddr, 0, 0x2204);
   return SMMU_ERR_OK;
 }
 
-// Original: 0x857284ac
+/**
+  Reads SMMU_STATSSYNCINVTBUACK.
+
+  Original: 0x857284ac
+**/
 SMMUResult_t
 SMMUHAL_GetStatsSyncInvTbuAck (
   uint32  baseVirtAddr,
   uint32  *value
   )
 {
-  volatile uint32  *ptr;
-
-  ptr    = (volatile uint32 *)(baseVirtAddr + 9692);
-  *value = *ptr;
+  *value = SMMU_HAL_IN (baseVirtAddr, 0, 0x25DC);
   return SMMU_ERR_OK;
 }
