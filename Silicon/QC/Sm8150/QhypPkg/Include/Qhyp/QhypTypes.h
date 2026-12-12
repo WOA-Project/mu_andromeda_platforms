@@ -1819,7 +1819,7 @@ _Static_assert(__builtin_offsetof(struct __anon_VMPageTableAttr_t, outputBitSize
 struct hyp_memprot_ipa_info_s {
   uint64 IPAaddr;
   uint64 IPAsize;
-};
+} __attribute__ ((packed));
 
 _Static_assert(sizeof(struct hyp_memprot_ipa_info_s) == 0x10, "hyp_memprot_ipa_info_s");
 

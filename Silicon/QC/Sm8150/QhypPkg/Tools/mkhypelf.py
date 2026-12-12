@@ -13,7 +13,8 @@
 #
 #    0x85710000  "b QHYP_IMAGE_BASE + AddressOfEntryPoint" (the trampoline)
 #    0x85711000  the PE image as loaded (headers + sections), with its base
-#                relocations applied for QHYP_IMAGE_BASE
+#                relocations applied for QHYP_IMAGE_BASE; the .reloc section
+#                itself (always last) is dropped, nothing reads it at run time
 #    ...         zero fill up to QHYP_RUNTIME_END (memsz, zeroed by the loader)
 #
 #  The result is what Qualcomm's sectools takes as input to produce a hashed
@@ -46,7 +47,7 @@ def fail (msg):
 
 
 def load_pe (data):
-  """Return (image bytes as loaded at RVA 0, ImageBase, entry RVA)."""
+  """Return (image as loaded at RVA 0, ImageBase, entry RVA, .reloc RVA/size, sections)."""
   if data[:2] != b'MZ':
     fail ('not a PE image')
 
@@ -72,13 +73,15 @@ def load_pe (data):
   image = bytearray (size_of_image)
   image[:size_of_headers] = data[:size_of_headers]
 
+  sections = []
   for index in range (nsections):
     sec = opt + opt_size + 40 * index
     virt_size, virt_addr, raw_size, raw_ptr = struct.unpack_from ('<IIII', data, sec + 8)
     copy = min (virt_size, raw_size)
     image[virt_addr:virt_addr + copy] = data[raw_ptr:raw_ptr + copy]
+    sections.append ((virt_addr, virt_size))
 
-  return image, image_base, entry_rva, reloc_rva, reloc_size
+  return image, image_base, entry_rva, reloc_rva, reloc_size, sections
 
 
 def apply_relocations (image, reloc_rva, reloc_size, delta):
@@ -156,13 +159,23 @@ def main ():
   if len (sys.argv) != 3:
     sys.exit ('usage: mkhypelf.py QhypImage.dll hyp.elf')
 
-  image, image_base, entry_rva, reloc_rva, reloc_size = load_pe (open (sys.argv[1], 'rb').read ())
+  image, image_base, entry_rva, reloc_rva, reloc_size, sections = load_pe (open (sys.argv[1], 'rb').read ())
+
+  fixups = apply_relocations (image, reloc_rva, reloc_size, QHYP_IMAGE_BASE - image_base)
+
+  #
+  # The fixups are applied above, so the .reloc section is dead weight: cut the
+  # image at its start. It must be the last section, or live data would go too.
+  #
+  if reloc_size:
+    reloc_sec = [s for s in sections if s[0] <= reloc_rva < s[0] + max (s[1], 1)]
+    if len (reloc_sec) != 1 or reloc_sec[0][0] != max (s[0] for s in sections):
+      fail ('the .reloc section is not the last section')
+    del image[reloc_sec[0][0]:]
 
   image_end = QHYP_IMAGE_BASE + len (image)
   if image_end > QHYP_STACK_TOP:
     fail ('image ends at 0x%x, past the stacks at 0x%x' % (image_end, QHYP_STACK_TOP))
-
-  fixups = apply_relocations (image, reloc_rva, reloc_size, QHYP_IMAGE_BASE - image_base)
 
   #
   # Drop trailing zeros from the file image; the loader zero-fills up to memsz.

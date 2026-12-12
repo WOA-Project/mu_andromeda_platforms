@@ -515,7 +515,7 @@ LABEL_40:
               if ((uint8)hibyte != 8) {
 LABEL_33:
                 DevCfg_log ("Unknown prop value- pPropVar:0x%x", (_DWORD)pDALPropVar);
-                errMsg = "_SkipProp error- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x";
+                errMsg = "SkipProp error- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x";
                 str    = pszName;
                 ptr    = pDALPROP_PropBin;
                 ptr2   = src + 4;
