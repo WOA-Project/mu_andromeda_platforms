@@ -6,6 +6,24 @@
 
 #include <Qhyp/QhypInternal.h>
 
+#define HYP_LOG_ERROR  3u
+
+//
+// TCSR_SOC_HW_VERSION: platform (family) [31:28], chip id [27:16], major
+// [15:8], minor [7:0]. Major version 2 and later use the _V2 apertures.
+//
+#define HWIO_TCSR_SOC_HW_VERSION_ADDR                0x01FC8000ULL
+#define HWIO_TCSR_SOC_HW_VERSION_IN                  (*(volatile uint32 *)HWIO_TCSR_SOC_HW_VERSION_ADDR)
+#define HWIO_TCSR_SOC_HW_VERSION_MAJOR_VERSION_BMSK  0xFE00u
+#define AC_TARGET_V2_MAJOR_VERSION                   0x200u
+
+#define TZ_DUMP_SECURITY_ALLOWS_MEM_DUMP_ID        0x02000310u
+#define TZ_DUMP_SECURITY_ALLOWS_MEM_DUMP_PARAM_ID  0x80000000u
+
+#define HYP_SMC_AVMID_ANY  0x7FFFFFFFu
+#define HYP_SMC_AARCH64    1u
+#define HYP_SMC_SYSCALL    1u
+
 //
 // Data
 //
@@ -12641,62 +12659,47 @@ uint32  g_debug_static_aperture_size;
 // Code
 //
 
-// Original: 0x85738390
+/**
+  Pick the SMMU aperture table for this chip revision. With the default
+  policy the whole table is used; otherwise the debug table is completed
+  from it for every group the policy update array leaves at 0. As in
+  stock, aperture_to_use is only set for the default policy.
+
+  Original: 0x85738390
+**/
 void
 AcSmmuTargetApertureUpdate (
   void    **p_aperture_groups,
   uint32  *uStatic_aperture_size
   )
 {
-  const ACApertureGroup  *pApertureTemp;
+  uint32                 uChipVersion;
   uint32                 uStaticApertureSizeTemp;
-  uint32                 value;
-  ACVirtualMachineId     *p_eVM;
-  ACVirtualMachineId     *ac_virtual_machine_id;
-  uint32                 **p_aperture_policy_update_arr2;
-  uint32                 value2;
-  ACVirtualMachineId     *ac_virtual_machine_id2;
-  int64                  value3;
-  int                    value4;
+  const ACApertureGroup  *pApertureTemp;
+  uint32                 i;
+  uint32                 j;
 
-  pApertureTemp = aperture_groups;
-  if (((*(volatile uint32 *)0x1FC8000ULL) & 0xFE00u) >= 0x200) {
-    pApertureTemp = aperture_groups_V2;
-  }
+  uChipVersion  = HWIO_TCSR_SOC_HW_VERSION_IN & HWIO_TCSR_SOC_HW_VERSION_MAJOR_VERSION_BMSK;
+  pApertureTemp = (uChipVersion >= AC_TARGET_V2_MAJOR_VERSION) ? aperture_groups_V2 : aperture_groups;
 
   if (use_smmu_default_policy) {
-    uStaticApertureSizeTemp = 7;
+    uStaticApertureSizeTemp = ARRAY_SIZE (aperture_groups);
     aperture_to_use         = (void *)pApertureTemp;
   } else {
     uStaticApertureSizeTemp = g_debug_static_aperture_size;
-    if (g_debug_static_aperture_size) {
-      value                         = 0;
-      p_eVM                         = &aperture_groups_debug[0].eVM;
-      ac_virtual_machine_id         = &pApertureTemp->eVM;
-      p_aperture_policy_update_arr2 = p_aperture_policy_update_arr;
-      do {
-        value2 = **p_aperture_policy_update_arr2;
-        if (!value2) {
-          ac_virtual_machine_id2 = ac_virtual_machine_id;
-          while (*ac_virtual_machine_id2 != *p_eVM) {
-            ++value2;
-            ac_virtual_machine_id2 += 6;
-            if (value2 > 6) {
-              goto LABEL_13;
-            }
-          }
 
-          value3                 = *((_QWORD *)ac_virtual_machine_id2 - 1);
-          value4                 = *((_DWORD *)ac_virtual_machine_id2 - 4);
-          *((_QWORD *)p_eVM - 1) = value3;
-          *((_DWORD *)p_eVM - 4) = value4;
+    for (i = 0; i < uStaticApertureSizeTemp; i++) {
+      if (*p_aperture_policy_update_arr[i] != 0) {
+        continue;
+      }
+
+      for (j = 0; j < ARRAY_SIZE (aperture_groups); j++) {
+        if (pApertureTemp[j].eVM == aperture_groups_debug[i].eVM) {
+          aperture_groups_debug[i].aperture      = pApertureTemp[j].aperture;
+          aperture_groups_debug[i].aperture_size = pApertureTemp[j].aperture_size;
+          break;
         }
-
-LABEL_13:
-        ++value;
-        p_eVM += 6;
-        ++p_aperture_policy_update_arr2;
-      } while (value < uStaticApertureSizeTemp);
+      }
     }
   }
 
@@ -12704,45 +12707,87 @@ LABEL_13:
   *uStatic_aperture_size = uStaticApertureSizeTemp;
 }
 
-// Original: 0x85738468
+/**
+  Whether TZ allows memory dumps (secure debug).
+
+  Inlined into ACSmmuTargetSpecificApertureConfiguration in stock (no
+  symbol).
+**/
+static inline __attribute__ ((always_inline)) boolean
+ACIsSecureDumpAllowed (
+  void
+  )
+{
+  hyp_smc_rsp_t  rsp = { 0 };
+  int            iret;
+
+  iret = hyp_make_smc (
+           TZ_DUMP_SECURITY_ALLOWS_MEM_DUMP_ID,
+           TZ_DUMP_SECURITY_ALLOWS_MEM_DUMP_PARAM_ID,
+           HYP_SMC_AVMID_ANY,
+           HYP_SMC_AARCH64,
+           HYP_SMC_SYSCALL,
+           &rsp
+           );
+
+  return ((iret == 0) && (rsp.data[0] == 1)) ? TRUE : FALSE;
+}
+
+/**
+  Share the WLAN data buffers from HLOS. Without secure dump the last
+  destination VM of every buffer is dropped.
+
+  Inlined into ACSmmuTargetSpecificApertureConfiguration in stock (no
+  symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+ACMapDataBuffersForWlan (
+  void
+  )
+{
+  uint32  rsp_idx;
+  int     iret;
+
+  rsp_idx = 0;
+
+  if (!ACIsSecureDumpAllowed ()) {
+    uint32  i;
+
+    for (i = 0; i < ACWlanDataBuffersSize; i++) {
+      ACWlanDataBuffers[i].dstVMCnt--;
+    }
+  }
+
+  iret = ACSubsysChannelCreation (AC_VM_HLOS, ACWlanDataBuffers, ACWlanDataBuffersSize, &rsp_idx);
+  if (iret != 0) {
+    hyp_log (HYP_LOG_ERROR, "Failed to map data buffers for WLAN, ID:%x (%d)", rsp_idx, iret);
+  }
+
+  return iret;
+}
+
+/**
+  Target specific access control setup.
+
+  Original: 0x85738468
+**/
 int
 ACSmmuTargetSpecificApertureConfiguration (
   void
   )
 {
-  int     smc;
-  int64   chSize;
-  bool    flag;
-  int64   value;
-  uint32  *p_dstVMCnt;
-  int     acSubsysChannelCreation;
-  uint32  rsp_idx;
-  _QWORD  s[3];
+  int  iret;
 
-  rsp_idx = 0;
-  __builtin_memset (s, 0, sizeof (s));
-  smc    = hyp_make_smc (0x2000310u, 0x80000000, 0x7FFFFFFFu, 1u, 1u, s);
-  chSize = ACWlanDataBuffersSize;
-  flag   = s[0] == 1 && smc == 0;
-  if (!flag && ACWlanDataBuffersSize) {
-    value      = 0;
-    p_dstVMCnt = &ACWlanDataBuffers[0].dstVMCnt;
-    do {
-      ++value;
-      --*p_dstVMCnt;
-      p_dstVMCnt += 14;
-    } while (value != chSize);
-  }
+  iret = ACMapDataBuffersForWlan ();
 
-  acSubsysChannelCreation = ACSubsysChannelCreation (3u, ACWlanDataBuffers, chSize, &rsp_idx);
-  if (acSubsysChannelCreation) {
-    hyp_log (3u, "Failed to map data buffers for WLAN, ID:%x (%d)", rsp_idx, acSubsysChannelCreation);
-  }
-
-  return acSubsysChannelCreation;
+  return iret;
 }
 
-// Original: 0x85738554
+/**
+  No CPZ VM remapping on this target.
+
+  Original: 0x85738554
+**/
 uint32
 ACRemapCPZVmList (
   uint32                         *srcVMlist,
@@ -12754,7 +12799,11 @@ ACRemapCPZVmList (
   return 0;
 }
 
-// Original: 0x8573855c
+/**
+  SMMU aperture table for automotive: HLOS only.
+
+  Original: 0x8573855c
+**/
 void
 AcSmmuAutoTargetApertureUpdate (
   void    **p_aperture_groups_auto,
@@ -12762,5 +12811,5 @@ AcSmmuAutoTargetApertureUpdate (
   )
 {
   *p_aperture_groups_auto     = aperture_groups_auto;
-  *uStatic_aperture_size_auto = 1;
+  *uStatic_aperture_size_auto = ARRAY_SIZE (aperture_groups_auto);
 }
