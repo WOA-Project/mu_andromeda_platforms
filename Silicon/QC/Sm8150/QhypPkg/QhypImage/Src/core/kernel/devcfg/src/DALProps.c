@@ -1,91 +1,119 @@
 /** @file
   QHYP port of core/kernel/devcfg/src/DALProps.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  DAL property (devcfg) lookup: device handles by id or by name, and property
+  values inside a device's property list.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
+#define DAL_SUCCESS  0
+#define DAL_ERROR    (-1)
+
 //
-// Local functions
+// Property list encoding. Every entry starts with a 32-bit word holding the
+// attribute type in bits 31:24 and the name offset (or id) in bits 23:0,
+// followed by the value. A list ends with DALPROP_END_OF_PROPS.
 //
-static DALResult
-_SkipProp (
-  byte               **pbPropsBuf,
-  DALSYSPropertyVar  *pPropVar
-  );
+#define DALPROP_END_OF_PROPS  0xFF00FF00u
+#define DALPROP_NAME_IS_ID    0x00800000u   // bits 22:0 hold a numeric id
+
+#define DALPROP_ATTR_TYPE_UINT32          0x02
+#define DALPROP_ATTR_TYPE_BYTE_SEQ        0x08
+#define DALPROP_ATTR_TYPE_STRING_PTR      0x11
+#define DALPROP_ATTR_TYPE_STRUCT_PTR      0x12
+#define DALPROP_ATTR_TYPE_UINT32_SEQ_PTR  0x14
+#define DALPROP_ATTR_TYPE_BYTE_SEQ_PTR    0x18
+
+//
+// DALSYSPropertyVar.dwType values returned to callers.
+//
+#define DALSYS_PROP_TYPE_UINT32      0x02
+#define DALSYS_PROP_TYPE_STR_PTR     0x10
+#define DALSYS_PROP_TYPE_BYTE_PTR    0x11
+#define DALSYS_PROP_TYPE_UINT32_PTR  0x12
+#define DALSYS_PROP_TYPE_STRUCT_PTR  0x12
 
 //
 // Code
 //
 
-// Original: 0x8572639c
+/**
+  Find the property list of a device (by DAL device id) in one property blob.
+
+  @param[in]  DeviceId           DAL device id.
+  @param[in]  DALPROP_PropsInfo  Property blob to search.
+  @param[out] hDALProps          { blob, offset of the device property list }.
+
+  @return DAL_SUCCESS, or DAL_ERROR (handle zeroed) when the device is absent.
+
+  Original: 0x8572639c
+**/
 DALResult
-DALSYS_GetDALPropertyInfo (
+_DALSYS_GetDALPropertyInfo (
   DALDEVICEID           DeviceId,
   DALProps              *DALPROP_PropsInfo,
   DALSYSPropertyHandle  hDALProps
   )
 {
-  const byte     *pDALPROP_PropBin;
-  uint32         value;
-  uint32         value2;
-  uint32         *pDALPropsDir;
-  DALSYSMemAddr  value3;
+  DALPropsDir  *pDALPropsDir;
+  uint32       dwPropsIdx;
 
-  pDALPROP_PropBin = DALPROP_PropsInfo->pDALPROP_PropBin;
-  if (DALPROP_PropsInfo->pDALPROP_PropBin && ((value = *((_DWORD *)pDALPROP_PropBin + 5)) != 0)) {
-    value2       = 0;
-    pDALPropsDir = (uint32 *)(pDALPROP_PropBin + 28);
-    while (*(pDALPropsDir - 1) != DeviceId) {
-      ++value2;
-      pDALPropsDir += 2;
-      if (value2 >= value) {
-        goto LABEL_6;
+  pDALPropsDir = (DALPropsDir *)DALPROP_PropsInfo->pDALPROP_PropBin;
+  if (pDALPropsDir != NULL) {
+    for (dwPropsIdx = 0; dwPropsIdx < pDALPropsDir->dwNumDevices; dwPropsIdx++) {
+      if (pDALPropsDir->dwPropsDeviceOffset[dwPropsIdx][0] == DeviceId) {
+        hDALProps[0] = (DALSYSMemAddr)DALPROP_PropsInfo;
+        hDALProps[1] = pDALPropsDir->dwPropsDeviceOffset[dwPropsIdx][1];
+        return DAL_SUCCESS;
       }
     }
-
-    value3       = *pDALPropsDir;
-    *hDALProps   = (DALSYSMemAddr)DALPROP_PropsInfo;
-    hDALProps[1] = value3;
-    return 0;
-  } else {
-LABEL_6:
-    *hDALProps   = 0;
-    hDALProps[1] = 0;
-    DevCfg_log ("Failed- DeviceId:0x%x", DeviceId);
-    return -1;
   }
+
+  hDALProps[0] = 0;
+  hDALProps[1] = 0;
+  DevCfg_log ("Failed- DeviceId:0x%x", DeviceId);
+  return DAL_ERROR;
 }
 
-// Original: 0x8572640c
+/**
+  Get the property handle of a device by DAL device id, from the SoC blob and
+  then the platform blob.
+
+  Original: 0x8572640c
+**/
 DALResult
 DALSYS_GetDALPropertyHandle (
   DALDEVICEID           DeviceId,
   DALSYSPropertyHandle  hDALProps
   )
 {
-  DALProps   *PropsInfo;
-  DALResult  DALPropertyInfo;
+  DALResult  ret;
   DALProps   *DALPROP_PropsInfo;
 
-  PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_SOC);
-  if (!PropsInfo) {
-    return -1;
+  DALPROP_PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_SOC);
+  if (DALPROP_PropsInfo == NULL) {
+    return DAL_ERROR;
   }
 
-  DALPropertyInfo = DALSYS_GetDALPropertyInfo (DeviceId, PropsInfo, hDALProps);
-  if (DALPropertyInfo) {
+  ret = _DALSYS_GetDALPropertyInfo (DeviceId, DALPROP_PropsInfo, hDALProps);
+  if (ret != DAL_SUCCESS) {
     DALPROP_PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_PLATFORM);
-    if (DALPROP_PropsInfo) {
-      return DALSYS_GetDALPropertyInfo (DeviceId, DALPROP_PropsInfo, hDALProps);
+    if (DALPROP_PropsInfo != NULL) {
+      ret = _DALSYS_GetDALPropertyInfo (DeviceId, DALPROP_PropsInfo, hDALProps);
     }
   }
 
-  return DALPropertyInfo;
+  return ret;
 }
 
-// Original: 0x85726490
+/**
+  Get the property handle of a device by DAL device id from one blob.
+
+  Original: 0x85726490
+**/
 DALResult
 DALSYS_GetDALPropertyHandleEx (
   DALDEVICEID            DeviceId,
@@ -93,17 +121,49 @@ DALSYS_GetDALPropertyHandleEx (
   DEVCFG_PROP_INFO_TYPE  target_info_type
   )
 {
-  DALProps  *PropsInfo;
+  DALResult  ret;
+  DALProps   *DALPROP_PropsInfo;
 
-  PropsInfo = DALSYS_GetPropsInfo (target_info_type);
-  if (PropsInfo) {
-    return DALSYS_GetDALPropertyInfo (DeviceId, PropsInfo, hDALProps);
-  } else {
-    return -1;
+  DALPROP_PropsInfo = DALSYS_GetPropsInfo (target_info_type);
+  if (DALPROP_PropsInfo == NULL) {
+    return DAL_ERROR;
   }
+
+  ret = _DALSYS_GetDALPropertyInfo (DeviceId, DALPROP_PropsInfo, hDALProps);
+  return ret;
 }
 
-// Original: 0x857264dc
+/**
+  DJB2 string hash, as used for the string device table.
+
+  Inlined into DAL_StringDeviceObjectLookup in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32
+DJB2_hash (
+  const char  *pszDevName
+  )
+{
+  uint32  dwHash = 5381;
+
+  while (*pszDevName) {
+    dwHash = ((dwHash << 5) + dwHash) + (byte)*pszDevName++;
+  }
+
+  return dwHash;
+}
+
+/**
+  Find a string device by name: hash lookup, then a name compare among the
+  entries that share the hash.
+
+  @param[in]  pszDevName         Device name.
+  @param[out] ppStringDeviceObj  Matching device.
+  @param[in]  pDALPtr            Property blob.
+
+  @return DAL_SUCCESS or DAL_ERROR.
+
+  Original: 0x857264dc
+**/
 DALResult
 DAL_StringDeviceObjectLookup (
   const char          *pszDevName,
@@ -111,167 +171,116 @@ DAL_StringDeviceObjectLookup (
   DALProps            *pDALPtr
   )
 {
-  int                 value;
-  const StringDevice  *pDevices;
-  uint32              dwDeviceSize;
-  uint8               byteValue;
-  const char          *str;
-  int                 value2;
-  int                 value3;
-  uint32              value4;
-  uint32              *p_dwHash;
-  DALResult           result;
-  int64               dwNumCollision;
-  const uint32        *pdwCollisions;
-  int64               length;
-  int64               value5;
-  int64               value6;
-  uint32              value7;
-  char                *pszName;
+  int           dwIndex;
+  uint32        dwDriverHash;
+  int           dwSize;
+  const uint32  *pCollisionsIndexes;
 
-  value = (int)pDALPtr;
-  if (!pDALPtr) {
-    goto LABEL_15;
-  }
-
-  if (!pszDevName) {
-    goto LABEL_15;
-  }
-
-  pDevices = pDALPtr->pDevices;
-  if (!pDevices) {
-    goto LABEL_15;
-  }
-
-  if (!ppStringDeviceObj) {
-    goto LABEL_15;
-  }
-
-  dwDeviceSize = pDALPtr->dwDeviceSize;
-  if (!dwDeviceSize) {
-    goto LABEL_15;
-  }
-
-  byteValue = *pszDevName;
-  if (*pszDevName) {
-    str    = pszDevName + 1;
-    value2 = 5381;
-    do {
-      value2    = 33 * value2 + byteValue;
-      value3    = *(uint8 *)str++;
-      byteValue = value3;
-    } while (value3);
-  } else {
-    value2 = 5381;
-  }
-
-  value4   = 0;
-  p_dwHash = &pDevices->dwHash;
-  do {
-    if (value2 == *p_dwHash) {
-      break;
+  if (  (pDALPtr != NULL)
+     && (pszDevName != NULL)
+     && (pDALPtr->pDevices != NULL)
+     && (ppStringDeviceObj != NULL)
+     && (pDALPtr->dwDeviceSize != 0))
+  {
+    dwDriverHash = DJB2_hash (pszDevName);
+    for (dwIndex = 0; dwIndex < pDALPtr->dwDeviceSize; dwIndex++) {
+      if (pDALPtr->pDevices[dwIndex].dwHash == dwDriverHash) {
+        break;
+      }
     }
 
-    ++value4;
-    p_dwHash += 10;
-  } while (dwDeviceSize > value4);
+    if (dwIndex != pDALPtr->dwDeviceSize) {
+      if (pDALPtr->pDevices[dwIndex].dwNumCollision == 0) {
+        *ppStringDeviceObj = &pDALPtr->pDevices[dwIndex];
+        return DAL_SUCCESS;
+      }
 
-  if (value4 == dwDeviceSize) {
-    goto LABEL_15;
-  }
-
-  dwNumCollision = (int)pDevices[value4].dwNumCollision;
-  if ((_DWORD)dwNumCollision) {
-    if ((int)dwNumCollision < 1) {
-LABEL_15:
-      DevCfg_log ("Failed- pszDevName:%s pDALPtr:0x%x", pszDevName, value);
-      return -1;
-    }
-
-    pdwCollisions = pDevices[value4].pdwCollisions;
-    length        = strlen ((int64)pszDevName);
-    value5        = 0;
-    while (1) {
-      value7  = *pdwCollisions++;
-      value6  = value7;
-      pszName = (char *)pDevices[value7].pszName;
-      if (length == strlen ((int64)pszName)) {
-        result = strncmp (pszDevName, pszName, length);
-        if (!result) {
-          break;
+      // Several names share this hash: compare the names.
+      dwSize             = pDALPtr->pDevices[dwIndex].dwNumCollision;
+      pCollisionsIndexes = pDALPtr->pDevices[dwIndex].pdwCollisions;
+      for (dwIndex = 0; dwIndex < dwSize; dwIndex++) {
+        if (strlen (pszDevName) == strlen (pDALPtr->pDevices[pCollisionsIndexes[dwIndex]].pszName)) {
+          if (strncmp (pszDevName, pDALPtr->pDevices[pCollisionsIndexes[dwIndex]].pszName, strlen (pszDevName)) == 0) {
+            *ppStringDeviceObj = &pDALPtr->pDevices[pCollisionsIndexes[dwIndex]];
+            return DAL_SUCCESS;
+          }
         }
       }
-
-      if (++value5 >= dwNumCollision) {
-        goto LABEL_15;
-      }
     }
-
-    *ppStringDeviceObj = &pDevices[value6];
-  } else {
-    *ppStringDeviceObj = &pDevices[value4];
-    return 0;
   }
 
-  return result;
+  DevCfg_log ("Failed- pszDevName:%s pDALPtr:0x%x", pszDevName, pDALPtr);
+  return DAL_ERROR;
 }
 
-// Original: 0x85726648
+/**
+  Find the property list of a device (by name) in one property blob.
+
+  @param[in]  pszDevName         Device name.
+  @param[out] hDALProps          { blob, offset of the device property list }.
+  @param[in]  DALPROP_PropsInfo  Property blob to search.
+
+  @return DAL_SUCCESS, or DAL_ERROR (handle zeroed) when the device is absent.
+
+  Original: 0x85726648
+**/
 DALResult
-DALSYS_GetDALPropertyStrInfo (
+_DALSYS_GetDALPropertyStrInfo (
   const char            *pszDevName,
   DALSYSPropertyHandle  hDALProps,
   DALProps              *DALPROP_PropsInfo
   )
 {
-  DALResult           result;
-  DALSYSMemAddr       dwOffset;
-  const StringDevice  *pStringDeviceObj;
+  const StringDevice  *pStringDeviceObj = NULL;
 
-  pStringDeviceObj = 0;
-  result           = DAL_StringDeviceObjectLookup (pszDevName, &pStringDeviceObj, DALPROP_PropsInfo);
-  if (result) {
-    *hDALProps   = 0;
+  if (DAL_StringDeviceObjectLookup (pszDevName, &pStringDeviceObj, DALPROP_PropsInfo) != DAL_SUCCESS) {
+    hDALProps[0] = 0;
     hDALProps[1] = 0;
-    DevCfg_log ("Failed- pszDevName:%s DALPROP_PropsInfo:0x%x", pszDevName, (_DWORD)DALPROP_PropsInfo);
-    return -1;
-  } else {
-    dwOffset     = pStringDeviceObj->dwOffset;
-    *hDALProps   = (DALSYSMemAddr)DALPROP_PropsInfo;
-    hDALProps[1] = dwOffset;
+    DevCfg_log ("Failed- pszDevName:%s DALPROP_PropsInfo:0x%x", pszDevName, DALPROP_PropsInfo);
+    return DAL_ERROR;
   }
 
-  return result;
+  hDALProps[0] = (DALSYSMemAddr)DALPROP_PropsInfo;
+  hDALProps[1] = pStringDeviceObj->dwOffset;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x857266dc
+/**
+  Get the property handle of a device by name, from the SoC blob and then the
+  platform blob.
+
+  Original: 0x857266dc
+**/
 DALResult
 DALSYS_GetDALPropertyHandleStr (
   const char            *pszDevName,
   DALSYSPropertyHandle  hDALProps
   )
 {
-  DALProps   *PropsInfo;
-  DALResult  DALPropertyStrInfo;
+  DALResult  ret;
   DALProps   *DALPROP_PropsInfo;
 
-  PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_SOC);
-  if (!PropsInfo) {
-    return -1;
+  DALPROP_PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_SOC);
+  if (DALPROP_PropsInfo == NULL) {
+    return DAL_ERROR;
   }
 
-  DALPropertyStrInfo = DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, PropsInfo);
-  if (DALPropertyStrInfo) {
+  ret = _DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
+  if (ret != DAL_SUCCESS) {
     DALPROP_PropsInfo = DALSYS_GetPropsInfo (DEVCFG_PROP_INFO_PLATFORM);
-    if (DALPROP_PropsInfo) {
-      return DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
+    if (DALPROP_PropsInfo != NULL) {
+      ret = _DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
     }
   }
 
-  return DALPropertyStrInfo;
+  return ret;
 }
 
-// Original: 0x85726760
+/**
+  Get the property handle of a device by name from one blob.
+
+  Original: 0x85726760
+**/
 DALResult
 DALSYS_GetDALPropertyHandleStrEx (
   const char             *pszDevName,
@@ -279,17 +288,294 @@ DALSYS_GetDALPropertyHandleStrEx (
   DEVCFG_PROP_INFO_TYPE  target_info_type
   )
 {
-  DALProps  *PropsInfo;
+  DALResult  ret;
+  DALProps   *DALPROP_PropsInfo;
 
-  PropsInfo = DALSYS_GetPropsInfo (target_info_type);
-  if (PropsInfo) {
-    return DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, PropsInfo);
-  } else {
-    return -1;
+  DALPROP_PropsInfo = DALSYS_GetPropsInfo (target_info_type);
+  if (DALPROP_PropsInfo == NULL) {
+    return DAL_ERROR;
+  }
+
+  ret = _DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
+  return ret;
+}
+
+/**
+  Extract the name offset (or numeric id) of a property entry header.
+
+  Inlined into DALSYS_GetHWVersionInfo and DALSYS_GetPropertyValue in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32
+GetNameOffsetOrIdVal (
+  uint32  dwTypeNameOffset,
+  byte    *pbCurPropsPos,
+  uint32  *pdwId
+  )
+{
+  if (dwTypeNameOffset & DALPROP_NAME_IS_ID) {
+    return dwTypeNameOffset & 0x7FFFFF;
+  }
+
+  return dwTypeNameOffset & 0xFFFFFF;
+}
+
+/**
+  STRING_PTR: point at the string in the string section.
+
+  Inlined into DALSYS_GetPropertyValue (through _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateStringProperty (
+  DALSYSPropertyVar  *pPropVar,
+  DALPropsDir        *pPropsDir,
+  byte               *pbPropsBuf
+  )
+{
+  uint32  dwOffset = 0;
+  byte    *pPropBase;
+
+  memscpy (&dwOffset, sizeof (uint32), pbPropsBuf, sizeof (uint32));
+  pPropBase            = (byte *)pPropsDir + pPropsDir->dwPropsStringSectionOffset;
+  pPropVar->Val.pszVal = (char *)pPropBase + dwOffset;
+  pPropVar->dwLen      = strlen (pPropVar->Val.pszVal);
+  pPropVar->dwType     = DALSYS_PROP_TYPE_STR_PTR;
+}
+
+/**
+  UINT32: copy the inline value.
+
+  Inlined into DALSYS_GetPropertyValue (through _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateUint32Property (
+  DALSYSPropertyVar  *pPropVar,
+  byte               *pbPropsBuf
+  )
+{
+  memscpy (&pPropVar->Val, sizeof (uint32), pbPropsBuf, sizeof (uint32));
+  pPropVar->dwType = DALSYS_PROP_TYPE_UINT32;
+  pPropVar->dwLen  = sizeof (uint32);
+}
+
+/**
+  BYTE_SEQ: point at the inline bytes (length byte first).
+
+  Inlined into DALSYS_GetPropertyValue (through _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateByteSeqProperty (
+  DALSYSPropertyVar  *pPropVar,
+  byte               *pbPropsBuf
+  )
+{
+  byte  bLen = *pbPropsBuf;
+
+  pPropVar->Val.pbVal = pbPropsBuf + 1;
+  pPropVar->dwType    = DALSYS_PROP_TYPE_BYTE_PTR;
+  pPropVar->dwLen     = bLen + 1;
+}
+
+/**
+  BYTE_SEQ_PTR: point at a byte sequence in the byte section.
+
+  Inlined into DALSYS_GetPropertyValue (through _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateByteSeqPtrProperty (
+  DALSYSPropertyVar  *pPropVar,
+  DALPropsDir        *pPropsDir,
+  byte               *pbPropsBuf
+  )
+{
+  uint32  dwOffset = 0;
+  byte    *pPropBase;
+
+  memscpy (&dwOffset, sizeof (uint32), pbPropsBuf, sizeof (uint32));
+  pPropBase           = (byte *)pPropsDir + pPropsDir->dwPropsByteSectionOffset + dwOffset;
+  pPropVar->Val.pbVal = pPropBase + 1;
+  pPropVar->dwType    = DALSYS_PROP_TYPE_BYTE_PTR;
+  pPropVar->dwLen     = *pPropBase + 1;
+}
+
+/**
+  UINT32_SEQ_PTR: point at a uint32 sequence in the uint32 section (count first).
+
+  Inlined into DALSYS_GetHWVersionInfo and DALSYS_GetPropertyValue (through
+  _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateUint32SeqPtrProperty (
+  DALSYSPropertyVar  *pPropVar,
+  DALPropsDir        *pPropsDir,
+  byte               *pbPropsBuf
+  )
+{
+  uint32  dwOffset = 0;
+  byte    *pPropBase;
+
+  memscpy (&dwOffset, sizeof (uint32), pbPropsBuf, sizeof (uint32));
+  pPropBase            = (byte *)pPropsDir + pPropsDir->dwPropsUint32SectionOffset + dwOffset;
+  pPropVar->Val.pdwVal = (uint32 *)pPropBase + 1;
+  pPropVar->dwType     = DALSYS_PROP_TYPE_UINT32_PTR;
+  pPropVar->dwLen      = *(uint32 *)pPropBase + 1;
+}
+
+/**
+  STRUCT_PTR: look the structure up in the blob's structure table.
+
+  Inlined into DALSYS_GetPropertyValue (through _PopulateProp) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+_PopulateStructPtrProperty (
+  DALSYSPropertyVar  *pPropVar,
+  DALProps           *DALPROP_PropsInfo,
+  byte               *pbPropsBuf
+  )
+{
+  uint32                         dwIdx;
+  const DALSYSPropStructTblType  *pStruct;
+
+  pStruct = DALSYS_GetPropStructPtrArray (DALPROP_PropsInfo);
+  dwIdx   = 0;
+  if (pStruct != NULL) {
+    memscpy (&dwIdx, sizeof (uint32), pbPropsBuf, sizeof (uint32));
+    pPropVar->Val.pStruct = pStruct[dwIdx].pStruct;
+    pPropVar->dwType      = DALSYS_PROP_TYPE_STRUCT_PTR;
+    pPropVar->dwLen       = pStruct[dwIdx].dwSize;
   }
 }
 
-// Original: 0x857267ac
+/**
+  Advance over the value of a property entry.
+
+  Inlined into DALSYS_GetPropertyValue in stock (no symbol).
+
+  @param[in,out] pbPropsBuf  Value of the entry; moved to the next entry header.
+  @param[in]     pPropVar    dwType holds the attribute type of the entry.
+
+  @return DAL_SUCCESS, or DAL_ERROR for an unknown attribute type.
+**/
+static inline __attribute__ ((always_inline)) DALResult
+_SkipProp (
+  byte               **pbPropsBuf,
+  DALSYSPropertyVar  *pPropVar
+  )
+{
+  byte  bLen;
+
+  switch (pPropVar->dwType) {
+    case DALPROP_ATTR_TYPE_UINT32:
+    case DALPROP_ATTR_TYPE_STRING_PTR:
+    case DALPROP_ATTR_TYPE_STRUCT_PTR:
+    case DALPROP_ATTR_TYPE_UINT32_SEQ_PTR:
+    case DALPROP_ATTR_TYPE_BYTE_SEQ_PTR:
+      *pbPropsBuf += sizeof (uint32);
+      break;
+    case DALPROP_ATTR_TYPE_BYTE_SEQ:
+      // Length byte, data and terminator, padded to a word.
+      bLen         = **pbPropsBuf + 2;
+      *pbPropsBuf += bLen;
+      if (bLen & 3) {
+        *pbPropsBuf += 4 - (bLen & 3);
+      }
+
+      break;
+    default:
+      DevCfg_log ("Unknown prop value- pPropVar:0x%x", pPropVar);
+      return DAL_ERROR;
+  }
+
+  return DAL_SUCCESS;
+}
+
+/**
+  Fill a DALSYSPropertyVar from a property entry.
+
+  Inlined into DALSYS_GetPropertyValue in stock (no symbol).
+
+  @param[out] pPropVar           dwType holds the attribute type on entry.
+  @param[in]  DALPROP_PropsInfo  Property blob.
+  @param[in]  pbPropsBuf         Value of the entry.
+
+  @return DAL_SUCCESS, or DAL_ERROR for an unknown attribute type.
+**/
+static inline __attribute__ ((always_inline)) DALResult
+_PopulateProp (
+  DALSYSPropertyVar  *pPropVar,
+  DALProps           *DALPROP_PropsInfo,
+  byte               *pbPropsBuf
+  )
+{
+  DALPropsDir  *pPropsDir = (DALPropsDir *)DALPROP_PropsInfo->pDALPROP_PropBin;
+
+  switch (pPropVar->dwType) {
+    case DALPROP_ATTR_TYPE_STRING_PTR:
+      _PopulateStringProperty (pPropVar, pPropsDir, pbPropsBuf);
+      break;
+    case DALPROP_ATTR_TYPE_BYTE_SEQ:
+      _PopulateByteSeqProperty (pPropVar, pbPropsBuf);
+      break;
+    case DALPROP_ATTR_TYPE_STRUCT_PTR:
+      _PopulateStructPtrProperty (pPropVar, DALPROP_PropsInfo, pbPropsBuf);
+      break;
+    case DALPROP_ATTR_TYPE_UINT32_SEQ_PTR:
+      _PopulateUint32SeqPtrProperty (pPropVar, pPropsDir, pbPropsBuf);
+      break;
+    case DALPROP_ATTR_TYPE_BYTE_SEQ_PTR:
+      _PopulateByteSeqPtrProperty (pPropVar, pPropsDir, pbPropsBuf);
+      break;
+    case DALPROP_ATTR_TYPE_UINT32:
+      _PopulateUint32Property (pPropVar, pbPropsBuf);
+      break;
+    default:
+      DevCfg_log ("Unknown type- pPropVar:0x%x", pPropVar);
+      return DAL_ERROR;
+  }
+
+  return DAL_SUCCESS;
+}
+
+/**
+  Tell whether a property entry has the requested name (or id when pszName
+  is NULL).
+
+  Inlined into DALSYS_GetHWVersionInfo and DALSYS_GetPropertyValue in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32
+_MatchProp (
+  DALPropsDir  *pPropsDir,
+  const char   *pszName,
+  uint32       dwId,
+  uint32       dwName,
+  uint32       dwOffset
+  )
+{
+  uint32  bPropFound       = 0;
+  byte    *pbPropsBaseAddr = (byte *)pPropsDir;
+
+  if (pszName != NULL) {
+    if (strcmp ((char *)pbPropsBaseAddr + pPropsDir->dwPropsNameSectionOffset + dwName, pszName) == 0) {
+      bPropFound = 1;
+    }
+  } else if (dwName == dwId) {
+    bPropFound = 1;
+  }
+
+  return bPropFound;
+}
+
+/**
+  When a device property list starts with a DevCfgVersionInfo table, return
+  the property list that matches the SoC hardware version.
+
+  @param[in]  pbDevicePropsPos     Device property list.
+  @param[in]  pDALPropsDir         Property blob directory.
+  @param[out] pbDeviceVerPropsPos  Property list for this hardware version.
+
+  @return DAL_SUCCESS, or DAL_ERROR when there is no table or no match.
+
+  Original: 0x857267ac
+**/
 DALResult
 DALSYS_GetHWVersionInfo (
   byte         *pbDevicePropsPos,
@@ -297,52 +583,57 @@ DALSYS_GetHWVersionInfo (
   byte         **pbDeviceVerPropsPos
   )
 {
-  DALResult  result;
-  int64      dwPropsUint32SectionOffset;
-  uint32     value;
-  _DWORD     *ptr;
-  uint32     dst2;
-  uint32     dst;
+  byte               *pbDeviceBaseAddr = pbDevicePropsPos;
+  uint32             dwTypeNameOffset  = 0;
+  uint32             dwVerCount;
+  uint32             dwVersionOffset;
+  uint32             dwVersionId;
+  uint32             bPropFound;
+  uint32             dwOffset = 0;
+  uint32             dwName;
+  uint32             dwType;
+  DALSYSPropertyVar  propValue;
 
-  dst2 = 0;
-  memscpy (&dst2, 4u, pbDevicePropsPos, 4u);
-  if (HIBYTE (dst2) != 20) {
-    return -1;
+  memscpy (&dwTypeNameOffset, sizeof (uint32), pbDevicePropsPos, sizeof (uint32));
+  dwType = dwTypeNameOffset >> 24;
+  if (dwType != DALPROP_ATTR_TYPE_UINT32_SEQ_PTR) {
+    return DAL_ERROR;
   }
 
-  if ((uint32)strcmp (
-                (_BYTE *)pDALPropsDir
-                + pDALPropsDir->dwPropsNameSectionOffset
-                + ((dst2 & 0x800000 ^ 0xFFFFFF) & dst2),
-                "DevCfgVersionInfo"
-                ))
-  {
-    return -1;
+  dwName     = GetNameOffsetOrIdVal (dwTypeNameOffset, pbDevicePropsPos, NULL);
+  bPropFound = _MatchProp (pDALPropsDir, "DevCfgVersionInfo", 0, dwName, dwOffset);
+  if (!bPropFound) {
+    return DAL_ERROR;
   }
 
-  dst = 0;
-  memscpy (&dst, 4u, pbDevicePropsPos + 4, 4u);
-  dwPropsUint32SectionOffset = pDALPropsDir->dwPropsUint32SectionOffset;
-  if (*(uint32 *)((char *)&pDALPropsDir->dwLen + dwPropsUint32SectionOffset + dst) == -1) {
-    return -1;
-  }
-
-  value  = 0;
-  ptr    = (uint32 *)((char *)&pDALPropsDir->dwPropsNameSectionOffset + dst + dwPropsUint32SectionOffset);
-  result = -1;
-  while (HIWORD (*ptr) != gtcsrSOCHWVersion.hw_version) {
-    ++value;
-    ++ptr;
-    if (value >= *(uint32 *)((char *)&pDALPropsDir->dwLen + dwPropsUint32SectionOffset + dst) + 1) {
-      return result;
+  // Each entry: hardware version in bits 31:16, list offset in bits 15:0.
+  _PopulateUint32SeqPtrProperty (&propValue, pDALPropsDir, pbDevicePropsPos + sizeof (uint32));
+  for (dwVerCount = 0; dwVerCount < propValue.dwLen; dwVerCount++) {
+    dwVersionId     = propValue.Val.pdwVal[dwVerCount] >> 16;
+    dwVersionOffset = propValue.Val.pdwVal[dwVerCount] & 0xFFFF;
+    if (dwVersionId == gtcsrSOCHWVersion.hw_version) {
+      *pbDeviceVerPropsPos = pbDeviceBaseAddr + dwVersionOffset;
+      return DAL_SUCCESS;
     }
   }
 
-  *pbDeviceVerPropsPos = &pbDevicePropsPos[(uint16)*ptr];
-  return 0;
+  return DAL_ERROR;
 }
 
-// Original: 0x857268dc
+/**
+  Look a property up by name (or by id when pszName is NULL): in the device
+  list for the current hardware version, then in the device's common list,
+  then in the global (device id 0) list.
+
+  @param[in]  hDALProps    Device property handle.
+  @param[in]  pszName      Property name, or NULL to match dwId.
+  @param[in]  dwId         Property id when pszName is NULL.
+  @param[out] pDALPropVar  Property value.
+
+  @return DAL_SUCCESS or DAL_ERROR.
+
+  Original: 0x857268dc
+**/
 DALResult
 DALSYS_GetPropertyValue (
   DALSYSPropertyHandle  hDALProps,
@@ -351,213 +642,73 @@ DALSYS_GetPropertyValue (
   DALSYSPropertyVar     *pDALPropVar
   )
 {
-  DALProps                       *DALPROP_PropsInfo;
-  byte                           *pDALPROP_PropBin;
-  byte                           *src;
-  bool                           flag;
-  const char                     *errMsg;
-  const char                     *str;
-  byte                           *ptr;
-  byte                           *ptr2;
-  DALResult                      HWVersionInfo;
-  _BOOL4                         flag2;
-  uint32                         value;
-  uint32                         hibyte;
-  uint32                         value2;
-  _BYTE                          *ptr3;
-  uint32                         *pPropVar;
-  byte                           *s;
-  uint32                         length;
-  DALResult                      result;
-  int                            value3;
-  const DALSYSPropStructTblType  *PropStructPtrArray;
-  const DALSYSPropStructTblType  *dwLen2;
-  byte                           *pStruct;
-  char                           *str2;
-  int                            value4;
-  uint8                          *dwLen3;
-  _BOOL4                         status;
-  DALProps                       *PropsInfo;
-  int                            i;
-  byte                           *pbDeviceVerPropsPos;
-  uint32                         dst;
-  int                            dst2;
-  DALSYSMemAddr                  hDALGlobalProps[2];
+  DevCfgMemAddr  hDALGlobalProps[2];
+  uint32         dwTypeNameOffset = 0;
+  uint32         dwOffset         = 0;
+  uint32         bCheckedGlobal;
+  uint32         bPropFound;
+  uint32         dwName;
+  DALProps       *DALPROP_PropsInfo   = (DALProps *)hDALProps[0];
+  byte           *pbDeviceVerPropsPos = NULL;
+  uint32         bCheckedCommon;
+  byte           *pbDevicePropsPos;
+  DALPropsDir    *pDALPropsDir;
 
-  DALPROP_PropsInfo   = (DALProps *)*hDALProps;
-  dst                 = 0;
-  pbDeviceVerPropsPos = 0;
-  if (DALPROP_PropsInfo) {
-    pDALPROP_PropBin = (byte *)DALPROP_PropsInfo->pDALPROP_PropBin;
-    src              = (byte *)&DALPROP_PropsInfo->pDALPROP_PropBin[hDALProps[1]];
-    if (DALPROP_PropsInfo->pDALPROP_PropBin) {
-      flag = src == 0;
-    } else {
-      flag = 1;
-    }
-
-    if (flag) {
-      errMsg = "pDALPropsDir or pbDevicePropsPos is NULL- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x";
-    } else {
-      PropsInfo     = DALPROP_PropsInfo;
-      status        = DALSYS_GetDALPropertyHandle (0, hDALGlobalProps) != 0;
-      HWVersionInfo = DALSYS_GetHWVersionInfo (src, (DALPropsDir *)pDALPROP_PropBin, &pbDeviceVerPropsPos);
-      flag2         = HWVersionInfo == -1;
-      if (HWVersionInfo != -1) {
-        src = pbDeviceVerPropsPos;
-      }
-
-      while (2) {
-        for (i = flag2; ; i = 1) {
-          while (1) {
-            memscpy (&dst, 4u, src, 4u);
-            value               = dst;
-            hibyte              = HIBYTE (dst);
-            flag                = dst == -16711936;
-            pDALPropVar->dwType = HIBYTE (dst);
-            if (flag) {
-              break;
-            }
-
-            value2 = (value & 0x800000 ^ 0xFFFFFF) & value;
-            ptr3   = src + 4;
-            if (pszName) {
-              if (!(uint32)strcmp (
-                             &pDALPROP_PropBin[*((uint32 *)pDALPROP_PropBin + 1) + value2],
-                             (uint8 *)pszName
-                             ))
-              {
-                goto LABEL_31;
-              }
-            } else if (value2 == dwId) {
-LABEL_31:
-              pPropVar = (uint32 *)PropsInfo->pDALPROP_PropBin;
-              switch ((char)hibyte) {
-                case 17:
-                  dst2 = 0;
-                  memscpy (&dst2, 4u, src + 4, 4u);
-                  s                      = (byte *)pPropVar + pPropVar[2] + dst2;
-                  pDALPropVar->Val.pbVal = s;
-                  length                 = strlen ((int64)s);
-                  result                 = 0;
-                  pDALPropVar->dwType    = 16;
-                  pDALPropVar->dwLen     = length;
-                  return result;
-                case 18:
-                  PropStructPtrArray = DALSYS_GetPropStructPtrArray (PropsInfo);
-                  dst2               = 0;
-                  if (PropStructPtrArray) {
-                    memscpy (&dst2, 4u, src + 4, 4u);
-                    dwLen2                 = &PropStructPtrArray[dst2];
-                    pStruct                = (byte *)dwLen2->pStruct;
-                    LODWORD (dwLen2)       = dwLen2->dwSize;
-                    pDALPropVar->Val.pbVal = pStruct;
-                    pDALPropVar->dwType    = 18;
-                    pDALPropVar->dwLen     = (uint32)dwLen2;
-                  }
-
-                  return 0;
-                case 19:
-                case 21:
-                case 22:
-                case 23:
-                  goto LABEL_40;
-                case 20:
-                  dst2 = 0;
-                  memscpy (&dst2, 4u, src + 4, 4u);
-                  result                 = 0;
-                  str2                   = (char *)pPropVar + pPropVar[4] + dst2;
-                  value4                 = *(_DWORD *)str2;
-                  pDALPropVar->Val.pbVal = (byte *)(str2 + 4);
-                  pDALPropVar->dwType    = 18;
-                  pDALPropVar->dwLen     = value4 + 1;
-                  return result;
-                case 24:
-                  dst2 = 0;
-                  memscpy (&dst2, 4u, src + 4, 4u);
-                  result                 = 0;
-                  dwLen3                 = (uint8 *)pPropVar + pPropVar[3] + dst2;
-                  pDALPropVar->Val.pbVal = dwLen3 + 1;
-                  LODWORD (dwLen3)       = *dwLen3 + 1;
-                  pDALPropVar->dwType    = 17;
-                  pDALPropVar->dwLen     = (uint32)dwLen3;
-                  return result;
-                default:
-                  if ((uint8)hibyte == 2) {
-                    memscpy (&pDALPropVar->Val, 4u, src + 4, 4u);
-                    *(_QWORD *) &pDALPropVar->dwType = 0x400000002LL;
-                    return 0;
-                  }
-
-                  if ((uint8)hibyte == 8) {
-                    value3                 = src[4];
-                    pDALPropVar->Val.pbVal = src + 5;
-                    pDALPropVar->dwType    = 17;
-                    pDALPropVar->dwLen     = value3 + 1;
-                    return 0;
-                  }
-
-LABEL_40:
-                  DevCfg_log ("Unknown type- pPropVar:0x%x");
-                  break;
-              }
-
-              return -1;
-            }
-
-            if ((uint8)hibyte > 0x18u) {
-              goto LABEL_33;
-            }
-
-            if (((1 << hibyte) & 0x1160004) != 0) {
-              src += 8;
-            } else {
-              if ((uint8)hibyte != 8) {
-LABEL_33:
-                DevCfg_log ("Unknown prop value- pPropVar:0x%x", (_DWORD)pDALPropVar);
-                errMsg = "SkipProp error- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x";
-                str    = pszName;
-                ptr    = pDALPROP_PropBin;
-                ptr2   = src + 4;
-                goto LABEL_34;
-              }
-
-              if (((*ptr3 + 2) & 3) != 0) {
-                src = &ptr3[(uint8)(*ptr3 + 2) + 4LL - ((*ptr3 + 2) & 3)];
-              } else {
-                src = &ptr3[(uint8)(*ptr3 + 2)];
-              }
-            }
-          }
-
-          flag2 = i;
-          if (i) {
-            break;
-          }
-
-          src = &pDALPROP_PropBin[hDALProps[1]];
-        }
-
-        if (!status) {
-          src    = &pDALPROP_PropBin[*((uint32 *)pDALPROP_PropBin + 7)];
-          status = 1;
-          continue;
-        }
-
-        break;
-      }
-
-      errMsg = "Property not found- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x";
-    }
-
-    str  = pszName;
-    ptr  = pDALPROP_PropBin;
-    ptr2 = src;
-LABEL_34:
-    DevCfg_log (errMsg, str, ptr, ptr2);
-  } else {
-    DevCfg_log ("DALPROP_PropsInfo is NULL- pszName:%s");
+  if (DALPROP_PropsInfo == NULL) {
+    DevCfg_log ("DALPROP_PropsInfo is NULL- pszName:%s", pszName);
+    return DAL_ERROR;
   }
 
-  return -1;
+  pDALPropsDir     = (DALPropsDir *)DALPROP_PropsInfo->pDALPROP_PropBin;
+  pbDevicePropsPos = (byte *)pDALPropsDir + hDALProps[1];
+  if ((pDALPropsDir == NULL) || (pbDevicePropsPos == NULL)) {
+    DevCfg_log ("pDALPropsDir or pbDevicePropsPos is NULL- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x", pszName, pDALPropsDir, pbDevicePropsPos);
+    return DAL_ERROR;
+  }
+
+  // Without global properties there is nothing to fall back to.
+  bCheckedGlobal = (DALSYS_GetDALPropertyHandle (0, (DALSYSPropertyHandle)hDALGlobalProps) != DAL_SUCCESS);
+
+  // Start with the list for this hardware version when the device has one.
+  if (DALSYS_GetHWVersionInfo (pbDevicePropsPos, pDALPropsDir, &pbDeviceVerPropsPos) != DAL_ERROR) {
+    pbDevicePropsPos = pbDeviceVerPropsPos;
+    bCheckedCommon   = 0;
+  } else {
+    bCheckedCommon = 1;
+  }
+
+  while (1) {
+    memscpy (&dwTypeNameOffset, sizeof (uint32), pbDevicePropsPos, sizeof (uint32));
+    pDALPropVar->dwType = dwTypeNameOffset >> 24;
+    if (dwTypeNameOffset == DALPROP_END_OF_PROPS) {
+      if (!bCheckedCommon) {
+        bCheckedCommon   = 1;
+        pbDevicePropsPos = (byte *)pDALPropsDir + hDALProps[1];
+        continue;
+      }
+
+      if (!bCheckedGlobal) {
+        bCheckedGlobal   = 1;
+        pbDevicePropsPos = (byte *)pDALPropsDir + pDALPropsDir->dwPropsDeviceOffset[0][1];
+        continue;
+      }
+
+      break;
+    }
+
+    pbDevicePropsPos += sizeof (uint32);
+    dwName            = GetNameOffsetOrIdVal (dwTypeNameOffset, pbDevicePropsPos, NULL);
+    bPropFound        = _MatchProp (pDALPropsDir, pszName, dwId, dwName, dwOffset);
+    if (bPropFound) {
+      return _PopulateProp (pDALPropVar, DALPROP_PropsInfo, pbDevicePropsPos);
+    }
+
+    if (_SkipProp (&pbDevicePropsPos, pDALPropVar) != DAL_SUCCESS) {
+      DevCfg_log ("SkipProp error- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x", pszName, pDALPropsDir, pbDevicePropsPos);
+      return DAL_ERROR;
+    }
+  }
+
+  DevCfg_log ("Property not found- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x", pszName, pDALPropsDir, pbDevicePropsPos);
+  return DAL_ERROR;
 }
