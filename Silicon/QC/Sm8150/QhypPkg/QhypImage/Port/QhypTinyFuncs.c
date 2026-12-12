@@ -156,15 +156,6 @@ ChipInfo_Init_RCINIT (
   ChipInfo_Init ();
 }
 
-// Original: 0x857336f4
-void
-PlatformInfo_DriverInit (
-  void
-  )
-{
-  PlatformInfo_Init ();
-}
-
 // Original: 0x85733f20
 int
 ACUnmapIoRange (
