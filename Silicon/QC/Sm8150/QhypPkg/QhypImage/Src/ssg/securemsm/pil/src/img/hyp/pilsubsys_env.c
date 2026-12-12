@@ -660,9 +660,12 @@ pil_set_state_unsupported (
 /**
   As in stock, "mandated" is answered by the "supported" query.
 
-  Inlined into pil_is_subsystem_mandated_syscall in stock (no symbol).
+  Inlined into pil_is_subsystem_mandated_syscall in stock; the symbol is
+  kept for external callers.
+
+  Original: 0x85725a90
 **/
-static inline __attribute__ ((always_inline)) int
+__attribute__ ((always_inline)) int
 pil_is_subsystem_mandated_api_ns (
   unsigned int  proc
   )
@@ -671,9 +674,12 @@ pil_is_subsystem_mandated_api_ns (
 }
 
 /**
-  Inlined into pil_is_subsystem_supported_syscall in stock (no symbol).
+  Inlined into pil_is_subsystem_supported_syscall in stock; the symbol is
+  kept for external callers.
+
+  Original: 0x85725a94
 **/
-static inline __attribute__ ((always_inline)) int
+__attribute__ ((always_inline)) int
 pil_is_subsystem_supported_api_ns (
   unsigned int  proc
   )

@@ -1,252 +1,108 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/components/image_manager/hyp_dynamic_acdata.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Publishes each VM's stage 2 access control view to Windows through the
+  CSRT SOC data resource descriptor: one access control node per VM, each
+  followed by one entry per mapped range (address, size, permissions and
+  memory type).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
-//
-// Local functions
-//
-static IxErrnoType
-Acpi_LogACNode (
-  AC_NODE_ENTRY  *pAddACEntry
-  );
+#define HYP_LOG_ERROR  3u
+#define HYP_LOG_FATAL  4u
 
-static IxErrnoType
-Acpi_AddACNode (
-  void           *pAcpiContext,
-  AC_NODE_ENTRY  *pAddACEntry
-  );
+//
+// SOC data vendor ID and CSRT signature.
+//
+#define ACPI_SOCD_VENDOR_ID_QCOM  0x4D4F4351   // "QCOM"
+#define ACPI_CSRT_SIGNATURE       0x54525343   // "CSRT"
+
+//
+// ACPI_ACENTRY.ACPermissions bits.
+//
+#define ACPI_AC_PERM_X  0x1
+#define ACPI_AC_PERM_W  0x2
+#define ACPI_AC_PERM_R  0x4
+
+//
+// ACPI_ACENTRY.MemoryType values.
+//
+#define ACPI_AC_MEMTYPE_NORMAL  0
+#define ACPI_AC_MEMTYPE_DEVICE  1
+
+//
+// Stage 2 MemAttr values and HAP bits.
+//
+#define S2_MEMATTR_DEVICE_MAX  1
+#define S2_MEMATTR_NOCACHE     5
+#define S2_MEMATTR_NORMAL_WB   0xF
+#define S2_HAP_R               0x1
+#define S2_HAP_W               0x2
+
+#define ACPI_ACCESSCONTROLNODE_REVISION  1
 
 //
 // Code
 //
 
-// Original: 0x8571a350
-IxErrnoType
-AddToAcpi_ACConfigNodes_RD (
-  ACPI_RESOURCEDESCRIPTOR_RD  *pSocTable
-  )
-{
-  uint32              value;
-  uint32              value2;
-  int                 value3;
-  IxErrnoType         status;
-  uint8               *ptr;
-  uint64              lobyte;
-  uint64              value4;
-  uint64              value5;
-  _QWORD              *SharedMemoryTable;
-  int64               value6;
-  uint64_t            size2;
-  uint64_t            outputAddr;
-  short               value7;
-  uint16_t            raw2;
-  int64               value8;
-  int                 value9;
-  uint32              acTypeIs;
-  uint64              value10;
-  uint8               *ptr2;
-  ACVirtualMachineId  eVm;
-  UINT32              *p_NumACConfigNodes;
-  int                 value11;
-  ACEntryContext      AcEntryCtxt;
-  AC_NODE_ENTRY       pAddACEntry;
+/**
+  Log an AC entry that is neither normal memory nor HLOS device memory.
 
-  if (pSocTable) {
-    value  = 0;
-    value2 = 0;
-    value3 = 0;
-    status = E_FAILURE;
-    ptr    = (uint8 *)pSocTable
-             + (LOBYTE (pSocTable->ACConfigNodesOffset)
-                | (uint64)(uint16)(BYTE1 (pSocTable->ACConfigNodesOffset) << 8)
-                | ((uint64)(uint16)(BYTE2 (pSocTable->ACConfigNodesOffset)
-                                    | (HIBYTE (pSocTable->ACConfigNodesOffset) << 8)) << 16));
-    lobyte = LOBYTE (pSocTable->NumACConfigNodes)
-             | (uint64)(uint16)(BYTE1 (pSocTable->NumACConfigNodes) << 8)
-             | ((uint64)(uint16)(BYTE2 (pSocTable->NumACConfigNodes)
-                                 | (HIBYTE (pSocTable->NumACConfigNodes) << 8)) << 16);
-    while (1) {
-      eVm = value;
-      if (value > 0x2F) {
-        break;
-      }
+  As in stock, szType is never initialized and the type names are copied
+  without their terminator, so the log shows whatever the stack held past
+  them (e.g. "Devicee" after "NoCache").
 
-      value = 5;
-      if (eVm != AC_VM_HYP) {
-        //
-        // Fix: the decompiled port split AcEntryCtxt (DWARF: ACEntryContext,
-        // 0x18 bytes) into an int64, a never-read int64 and a dead pointer.
-        // Acpi_AddACNode wrote u32ErrorEntry and pACEntry past the int64, and
-        // the "mem constraints" log read the copy it never wrote.
-        //
-        AcEntryCtxt.u32Current    = 0;
-        AcEntryCtxt.u32Max        = 0;
-        AcEntryCtxt.u32ErrorEntry = 0;
-        value4                    = value2 + 20LL;
-        value5                    = ((uint64)((uint32)lobyte - value2) - 20) / 0x18;
-        AcEntryCtxt.pACEntry      = (ACPI_ACENTRY *)(ptr + 20);
-        if (value4 > lobyte) {
-          LODWORD (value5) = 0;
-        }
-
-        AcEntryCtxt.u32Max = (UINT32)value5;
-        if (ACTypeIs (eVm, AC_MASTER_XPU)) {
-          if (ACTypeIs (eVm, AC_MASTER_XPU)) {
-            SharedMemoryTable = ACSmmuGetSharedMemoryTable ();
-            if (SharedMemoryTable) {
-              value11 = value3;
-              value6  = 1 << eVm;
-              while (1) {
-                if (((SharedMemoryTable[3] & value6) != 0) && *((_DWORD *)SharedMemoryTable + 13)) {
-                  size2                                        = SharedMemoryTable[1];
-                  outputAddr                                   = SharedMemoryTable[2];
-                  value7                                       = pAddACEntry.lpae_attrib.lower_block_attr.raw & 0xFFC0;
-                  raw2                                         = pAddACEntry.lpae_attrib.lower_block_attr.raw & 0xFFC0 | 0xF;
-                  pAddACEntry.lpae_attrib.lower_block_attr.raw = raw2;
-                  value8                                       = SharedMemoryTable[4];
-                  pAddACEntry.vm_id                            = eVm;
-                  pAddACEntry.lpae_attrib.output_addr          = outputAddr;
-                  pAddACEntry.lpae_attrib.size                 = size2;
-                  if ((value8 & value6) != 0) {
-                    raw2                                         = value7 | 0x1F;
-                    pAddACEntry.lpae_attrib.lower_block_attr.raw = value7 | 0x1F;
-                  }
-
-                  if ((SharedMemoryTable[5] & value6) != 0) {
-                    pAddACEntry.lpae_attrib.lower_block_attr.raw = raw2 | 0x20;
-                  }
-
-                  status = Acpi_AddACNode (&AcEntryCtxt, &pAddACEntry);
-                  if (status) {
-                    break;
-                  }
-                }
-
-                SharedMemoryTable = (_QWORD *)SharedMemoryTable[8];
-                if (!SharedMemoryTable) {
-                  status = E_SUCCESS;
-                  break;
-                }
-              }
-
-              value3 = value11;
-            } else {
-              status = E_SUCCESS;
-            }
-          } else {
-            status = E_INVALID_ARG;
-          }
-        } else {
-          status = PopulatePageTableEntriesIntoAcpiForVM (eVm, Acpi_AddACNode, &AcEntryCtxt);
-        }
-
-        if (AcEntryCtxt.u32ErrorEntry) {
-          hyp_log (4u, "AddToAcpi_ACConfigNodes_RD():Cannot accomodate entry due to mem constraints in ACPI");
-        }
-
-        value9 = AcEntryCtxt.u32Current;
-        if (AcEntryCtxt.u32Current) {
-          if (value4 > lobyte) {
-            hyp_log (4u, "Memory constraints crash. Filled(0x%x)+size(0x%x) Total(0x%x) ", value2, 20, lobyte);
-            value9 = AcEntryCtxt.u32Current;
-          }
-
-          ptr[5]         = 0;
-          ptr[4]         = 1;
-          ptr[7]         = 0;
-          ptr[6]         = 0;
-          ptr[11]        = 0;
-          *(_DWORD *)ptr = 24 * value9 + 20;
-          ptr[12]        = value9;
-          ptr[15]        = HIBYTE (value9);
-          ptr[10]        = 0;
-          ptr[14]        = BYTE2 (value9);
-          ptr[13]        = BYTE1 (value9);
-          ptr[8]         = eVm;
-          acTypeIs       = ACTypeIs (eVm, AC_MASTER_XPU);
-          ++value3;
-          value10 = *ptr
-                    | (uint64)(uint16)(ptr[1] << 8)
-                    | ((uint64)(uint16)(ptr[2] | (ptr[3] << 8)) << 16);
-          value2 += *ptr | (uint16)(ptr[1] << 8) | ((uint16)(ptr[2] | (ptr[3] << 8)) << 16);
-          ptr[16] = 20;
-          ptr2    = ptr + 16;
-          ptr[9]  = acTypeIs != 0;
-          ptr[17] = 0;
-          ptr    += value10;
-          ptr2[3] = 0;
-          ptr2[2] = 0;
-        }
-
-        value = eVm + 1;
-      }
-    }
-
-    LOBYTE (pSocTable->NumACConfigNodes) = value3;
-    p_NumACConfigNodes                   = &pSocTable->NumACConfigNodes;
-    *((_BYTE *)p_NumACConfigNodes + 3)   = 0;
-    *((_BYTE *)p_NumACConfigNodes + 2)   = 0;
-    *((_BYTE *)p_NumACConfigNodes + 1)   = 0;
-  } else {
-    hyp_log (3u, "AddToAcpi_ACConfigNodes_RD pSocTable = NULL");
-    return E_INVALID_ARG;
-  }
-
-  return status;
-}
-
-// Inlined into Acpi_AddACNode in stock (no symbol).
-static IxErrnoType
+  Inlined into Acpi_AddACNode in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) IxErrnoType
 Acpi_LogACNode (
   AC_NODE_ENTRY  *pAddACEntry
   )
 {
-  IxErrnoType  ret;
   char         szPerm[4];
   char         szType[8];
   int          iLen;
-  uint16_t     attr;
+  IxErrnoType  ret;
 
   ret  = E_SUCCESS;
   iLen = 0;
-  attr = pAddACEntry->lpae_attrib.lower_block_attr.raw;
-  if ((attr & 0x10) != 0) {
+
+  if (pAddACEntry->lpae_attrib.lower_block_attr.S2.HAP & S2_HAP_R) {
     szPerm[iLen++] = 'R';
   }
 
-  if ((attr & 0x20) != 0) {
+  if (pAddACEntry->lpae_attrib.lower_block_attr.S2.HAP & S2_HAP_W) {
     szPerm[iLen++] = 'W';
   }
 
-  if ((pAddACEntry->lpae_attrib.upper_block_attr.raw & 2) == 0) {
+  if (!pAddACEntry->lpae_attrib.upper_block_attr.S2.XN) {
     szPerm[iLen++] = 'X';
   }
 
   szPerm[iLen] = '\0';
 
-  //
-  // szType is never initialised and the names are copied without their
-  // terminator, as in stock: the log shows whatever the stack held before
-  // (e.g. "Devicee" after "NoCache").
-  //
-  if ((attr & 0xF) < 2) {
-    __builtin_memcpy (szType, "Device", 6);
-  } else if ((attr & 0xF) == 5) {
-    __builtin_memcpy (szType, "NoCache", 7);
-  } else if ((attr & 0xF) == 0xF) {
+  if (pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr == S2_MEMATTR_NORMAL_WB) {
     __builtin_memcpy (szType, "Normal", 6);
+  } else if (pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr <= S2_MEMATTR_DEVICE_MAX) {
+    __builtin_memcpy (szType, "Device", 6);
+  } else if (pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr == S2_MEMATTR_NOCACHE) {
+    __builtin_memcpy (szType, "NoCache", 7);
   }
 
-  if (((attr >> 6) & 3) != 0) {
-    hyp_log (3u, "Acpi_LogACNode():share type SH 0x%x MemAttr 0x%x", (uint16_t)((attr >> 6) & 3), attr & 0xF);
+  if (pAddACEntry->lpae_attrib.lower_block_attr.S2.SH != 0) {
+    hyp_log (
+      HYP_LOG_ERROR,
+      "Acpi_LogACNode():share type SH 0x%x MemAttr 0x%x",
+      (uint16_t)pAddACEntry->lpae_attrib.lower_block_attr.S2.SH,
+      pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr
+      );
   }
 
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "IPA [0x%x]  PA [0x%x] Size[0x%x] Permission [%s] Type[%s]",
     pAddACEntry->lpae_attrib.input_addr,
     pAddACEntry->lpae_attrib.output_addr,
@@ -254,11 +110,17 @@ Acpi_LogACNode (
     szPerm,
     szType
     );
+
   return ret;
 }
 
-// Inlined into Acpi_AddACNode in stock (no symbol).
-static int
+/**
+  TRUE when a range overlaps the PCIe eDMA window that is kept out of the
+  ACPI AC data (hyp_socdata_exclude_range[0] is the start, [1] the end).
+
+  Inlined into Acpi_AddACNode in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
 IsMarkedForExclude (
   uint64_t  base,
   uint64_t  size
@@ -285,8 +147,20 @@ IsMarkedForExclude (
   return 0;
 }
 
-// Original: 0x8571a690
-IxErrnoType
+/**
+  Append one stage 2 mapping to the current access control node.
+
+  Ranges in the excluded window are skipped. When the node is full the
+  entry is counted in u32ErrorEntry and dropped.
+
+  @param[in] pAcpiContext  ACEntryContext of the node being filled.
+  @param[in] pAddACEntry   Mapping to add.
+
+  @return E_SUCCESS, E_FAILURE when the node is full, or E_INVALID_ARG.
+
+  Original: 0x8571a690
+**/
+static IxErrnoType
 Acpi_AddACNode (
   void           *pAcpiContext,
   AC_NODE_ENTRY  *pAddACEntry
@@ -297,6 +171,7 @@ Acpi_AddACNode (
 
   ret          = E_INVALID_ARG;
   pAcEntryCtxt = (ACEntryContext *)pAcpiContext;
+
   if ((pAcEntryCtxt == NULL) || (pAddACEntry == NULL)) {
     return ret;
   }
@@ -305,93 +180,262 @@ Acpi_AddACNode (
     return E_SUCCESS;
   }
 
-  if (pAcEntryCtxt->u32Current >= pAcEntryCtxt->u32Max) {
-    pAcEntryCtxt->u32ErrorEntry++;
-    hyp_log (4u, "Acpi_AddACNode():Cannot accomodate entry. Current(0x%x) >= Max(0x%x) ", pAcEntryCtxt->u32Current, pAcEntryCtxt->u32Max);
-    return E_FAILURE;
-  }
+  if (pAcEntryCtxt->u32Current < pAcEntryCtxt->u32Max) {
+    pAcEntryCtxt->pACEntry->PhysicalAddress = pAddACEntry->lpae_attrib.output_addr;
+    pAcEntryCtxt->pACEntry->Size            = pAddACEntry->lpae_attrib.size;
+    pAcEntryCtxt->pACEntry->ACPermissions   = 0;
+    pAcEntryCtxt->pACEntry->Reserved1       = 0;
+    pAcEntryCtxt->pACEntry->Reserved2       = 0;
 
-  pAcEntryCtxt->pACEntry->PhysicalAddress = pAddACEntry->lpae_attrib.output_addr;
-  pAcEntryCtxt->pACEntry->Size            = pAddACEntry->lpae_attrib.size;
-  pAcEntryCtxt->pACEntry->ACPermissions   = 0;
-  pAcEntryCtxt->pACEntry->Reserved1       = 0;
-  pAcEntryCtxt->pACEntry->Reserved2       = 0;
-  if ((pAddACEntry->lpae_attrib.lower_block_attr.raw & 0x10) != 0) {
-    pAcEntryCtxt->pACEntry->ACPermissions = 4;
-  }
+    if (pAddACEntry->lpae_attrib.lower_block_attr.S2.HAP & S2_HAP_R) {
+      pAcEntryCtxt->pACEntry->ACPermissions = ACPI_AC_PERM_R;
+    }
 
-  if ((pAddACEntry->lpae_attrib.lower_block_attr.raw & 0x20) != 0) {
-    pAcEntryCtxt->pACEntry->ACPermissions |= 2;
-  }
+    if (pAddACEntry->lpae_attrib.lower_block_attr.S2.HAP & S2_HAP_W) {
+      pAcEntryCtxt->pACEntry->ACPermissions |= ACPI_AC_PERM_W;
+    }
 
-  if ((pAddACEntry->lpae_attrib.upper_block_attr.raw & 2) == 0) {
-    pAcEntryCtxt->pACEntry->ACPermissions |= 1;
-  }
+    if (!pAddACEntry->lpae_attrib.upper_block_attr.S2.XN) {
+      pAcEntryCtxt->pACEntry->ACPermissions |= ACPI_AC_PERM_X;
+    }
 
-  if ((pAddACEntry->lpae_attrib.lower_block_attr.raw & 0xF) == 0xF) {
-    pAcEntryCtxt->pACEntry->MemoryType = 0;
-  } else if (((pAddACEntry->lpae_attrib.lower_block_attr.raw & 0xF) <= 1) && (pAddACEntry->vm_id == AC_VM_HLOS)) {
-    pAcEntryCtxt->pACEntry->MemoryType = 1;
+    if (pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr == S2_MEMATTR_NORMAL_WB) {
+      pAcEntryCtxt->pACEntry->MemoryType = ACPI_AC_MEMTYPE_NORMAL;
+    } else if (  (pAddACEntry->lpae_attrib.lower_block_attr.S2.MemAttr <= S2_MEMATTR_DEVICE_MAX)
+              && (pAddACEntry->vm_id == AC_VM_HLOS))
+    {
+      pAcEntryCtxt->pACEntry->MemoryType = ACPI_AC_MEMTYPE_DEVICE;
+    } else {
+      pAcEntryCtxt->pACEntry->MemoryType = ACPI_AC_MEMTYPE_NORMAL;
+      Acpi_LogACNode (pAddACEntry);
+    }
+
+    pAcEntryCtxt->u32Current++;
+    pAcEntryCtxt->pACEntry++;
+    ret = E_SUCCESS;
   } else {
-    pAcEntryCtxt->pACEntry->MemoryType = 0;
-    Acpi_LogACNode (pAddACEntry);
+    pAcEntryCtxt->u32ErrorEntry++;
+    hyp_log (
+      HYP_LOG_FATAL,
+      "Acpi_AddACNode():Cannot accomodate entry. Current(0x%x) >= Max(0x%x) ",
+      pAcEntryCtxt->u32Current,
+      pAcEntryCtxt->u32Max
+      );
+    ret = E_FAILURE;
   }
 
-  pAcEntryCtxt->u32Current++;
-  pAcEntryCtxt->pACEntry++;
-  ret = E_SUCCESS;
   return ret;
 }
 
-// Original: 0x8571a9b4
+/**
+  Add an AC entry for every in-use shared memory region shared with a
+  master XPU VM. All entries are normal memory, readable and writable as the
+  region's read/write VM masks say.
+
+  As in stock, the entry is not initialized: input_addr and the attribute
+  bits other than MemAttr and HAP keep whatever the stack held.
+
+  Inlined into AddToAcpi_ACConfigNodes_RD in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) IxErrnoType
+PopulateSharedXPURegionForVM (
+  ACVirtualMachineId  VMId,
+  ACEntryContext      *acContext
+  )
+{
+  IxErrnoType       status;
+  ACMemoryInfoType  *pSharedMem;
+  AC_NODE_ENTRY     acEntry;
+
+  status = E_SUCCESS;
+
+  if (!ACTypeIs (VMId, AC_MASTER_XPU)) {
+    return E_INVALID_ARG;
+  }
+
+  pSharedMem = (ACMemoryInfoType *)ACSmmuGetSharedMemoryTable ();
+  while (pSharedMem != NULL) {
+    if ((pSharedMem->uSharedVmMask & (1 << VMId)) && pSharedMem->uInUse) {
+      acEntry.vm_id                                  = VMId;
+      acEntry.lpae_attrib.output_addr                = pSharedMem->uMemoryStart;
+      acEntry.lpae_attrib.size                       = pSharedMem->uSize;
+      acEntry.lpae_attrib.lower_block_attr.S2.MemAttr = S2_MEMATTR_NORMAL_WB;
+      acEntry.lpae_attrib.lower_block_attr.S2.HAP     = 0;
+
+      if (pSharedMem->uReadVmMask & (1 << VMId)) {
+        acEntry.lpae_attrib.lower_block_attr.S2.HAP = S2_HAP_R;
+      }
+
+      if (pSharedMem->uWriteVmMask & (1 << VMId)) {
+        acEntry.lpae_attrib.lower_block_attr.S2.HAP |= S2_HAP_W;
+      }
+
+      status = Acpi_AddACNode (acContext, &acEntry);
+      if (status != E_SUCCESS) {
+        break;
+      }
+    }
+
+    pSharedMem = pSharedMem->pNext;
+  }
+
+  return status;
+}
+
+/**
+  Fill the access control nodes of a SOC data resource descriptor.
+
+  On entry NumACConfigNodes holds the size of the node buffer at
+  ACConfigNodesOffset; on exit it holds the number of nodes written. Every
+  VM but the hypervisor gets a node: master XPU VMs list their shared
+  memory regions, the others their stage 2 page tables. VMs with no entries
+  get no node.
+
+  @param[in,out] pSocTable  Resource descriptor to fill.
+
+  @return E_SUCCESS, or the error of the last VM processed.
+
+  Original: 0x8571a350
+**/
+IxErrnoType
+AddToAcpi_ACConfigNodes_RD (
+  ACPI_RESOURCEDESCRIPTOR_RD  *pSocTable
+  )
+{
+  UINT8                   u8TotalVMs;
+  UINT32                  u32ACConfigNodesBufferLengthFilled;
+  UINT32                  u32ACConfigNodesBufferLengthTotal;
+  UINT32                  u32VMId;
+  IxErrnoType             ret;
+  ACPI_ACCESSCONTROLNODE  *pAccessControlNode;
+
+  u8TotalVMs                         = 0;
+  u32ACConfigNodesBufferLengthFilled = 0;
+  ret                                = E_FAILURE;
+
+  if (pSocTable == NULL) {
+    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_RD pSocTable = NULL");
+    return E_INVALID_ARG;
+  }
+
+  u32ACConfigNodesBufferLengthTotal = pSocTable->NumACConfigNodes;
+  pAccessControlNode                = (ACPI_ACCESSCONTROLNODE *)((UINT8 *)pSocTable + pSocTable->ACConfigNodesOffset);
+
+  for (u32VMId = 0; u32VMId < AC_VM_LAST; u32VMId++) {
+    ACEntryContext  AcEntryCtxt = { 0 };
+
+    if (u32VMId == AC_VM_HYP) {
+      continue;
+    }
+
+    if (u32ACConfigNodesBufferLengthFilled + sizeof (ACPI_ACCESSCONTROLNODE) > u32ACConfigNodesBufferLengthTotal) {
+      AcEntryCtxt.u32Max = 0;
+    } else {
+      AcEntryCtxt.u32Max = (u32ACConfigNodesBufferLengthTotal - u32ACConfigNodesBufferLengthFilled - sizeof (ACPI_ACCESSCONTROLNODE)) / sizeof (ACPI_ACENTRY);
+    }
+
+    AcEntryCtxt.pACEntry = (ACPI_ACENTRY *)((UINT8 *)pAccessControlNode + sizeof (ACPI_ACCESSCONTROLNODE));
+
+    if (ACTypeIs ((ACVirtualMachineId)u32VMId, AC_MASTER_XPU)) {
+      ret = PopulateSharedXPURegionForVM ((ACVirtualMachineId)u32VMId, &AcEntryCtxt);
+    } else {
+      ret = PopulatePageTableEntriesIntoAcpiForVM ((ACVirtualMachineId)u32VMId, Acpi_AddACNode, &AcEntryCtxt);
+    }
+
+    if (AcEntryCtxt.u32ErrorEntry != 0) {
+      hyp_log (HYP_LOG_FATAL, "AddToAcpi_ACConfigNodes_RD():Cannot accomodate entry due to mem constraints in ACPI");
+    }
+
+    if (AcEntryCtxt.u32Current != 0) {
+      //
+      // As in stock, an overflowing node is only logged; it is still
+      // written below.
+      //
+      if (u32ACConfigNodesBufferLengthFilled + sizeof (ACPI_ACCESSCONTROLNODE) > u32ACConfigNodesBufferLengthTotal) {
+        hyp_log (
+          HYP_LOG_FATAL,
+          "Memory constraints crash. Filled(0x%x)+size(0x%x) Total(0x%x) ",
+          u32ACConfigNodesBufferLengthFilled,
+          sizeof (ACPI_ACCESSCONTROLNODE),
+          u32ACConfigNodesBufferLengthTotal
+          );
+      }
+
+      pAccessControlNode->ACNodeSize          = sizeof (ACPI_ACCESSCONTROLNODE) + AcEntryCtxt.u32Current * sizeof (ACPI_ACENTRY);
+      pAccessControlNode->Revision            = ACPI_ACCESSCONTROLNODE_REVISION;
+      pAccessControlNode->Reserved0           = 0;
+      pAccessControlNode->Reserved2           = 0;
+      pAccessControlNode->ACEntriesValidCount = AcEntryCtxt.u32Current;
+      pAccessControlNode->Vmid                = (UINT8)u32VMId;
+      pAccessControlNode->VmType              = ACTypeIs ((ACVirtualMachineId)u32VMId, AC_MASTER_XPU) ? 1 : 0;
+      pAccessControlNode->ACEntriesOffset     = sizeof (ACPI_ACCESSCONTROLNODE);
+
+      u32ACConfigNodesBufferLengthFilled += pAccessControlNode->ACNodeSize;
+      pAccessControlNode                  = (ACPI_ACCESSCONTROLNODE *)((UINT8 *)pAccessControlNode + pAccessControlNode->ACNodeSize);
+      u8TotalVMs++;
+    }
+  }
+
+  pSocTable->NumACConfigNodes = u8TotalVMs;
+
+  return ret;
+}
+
+/**
+  Fill the AC nodes of a Qualcomm SOC data table.
+
+  @return E_SUCCESS, E_NOT_ALLOWED for a non-Qualcomm table, or an error.
+
+  Original: 0x8571a9b4
+**/
 IxErrnoType
 AddToAcpi_ACConfigNodes_SOCD (
   ACPI_SOCDTABLE_SOCD  *pSocD
   )
 {
-  IxErrnoType  status;
+  IxErrnoType  ret;
 
-  hyp_log (3u, "AddToAcpi_ACConfigNodes_SOCD function Entry  pSocD=0x%x ", (_DWORD)pSocD);
-  if (pSocD) {
-    if (((uint16)(LOBYTE (pSocD->VendorId) | (BYTE1 (pSocD->VendorId) << 8))
-         | ((uint16)(BYTE2 (pSocD->VendorId) | (HIBYTE (pSocD->VendorId) << 8)) << 16)) == 0x4D4F4351)
-    {
-      status = AddToAcpi_ACConfigNodes_RD (&pSocD->ResourceDescriptors_rd);
-    } else {
-      status = E_NOT_ALLOWED;
-    }
+  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Entry  pSocD=0x%x ", pSocD);
+
+  if (pSocD == NULL) {
+    ret = E_INVALID_ARG;
+  } else if (pSocD->VendorId == ACPI_SOCD_VENDOR_ID_QCOM) {
+    ret = AddToAcpi_ACConfigNodes_RD (&pSocD->ResourceDescriptors_rd);
   } else {
-    status = E_INVALID_ARG;
+    ret = E_NOT_ALLOWED;
   }
 
-  hyp_log (3u, "AddToAcpi_ACConfigNodes_SOCD function Exit ret = 0x%x", status);
-  return status;
+  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Exit ret = 0x%x", ret);
+  return ret;
 }
 
-// Original: 0x8571aa4c
+/**
+  Fill the AC nodes of the SOC data in the CSRT.
+
+  @return E_SUCCESS, E_NOT_ALLOWED for a table that is not a CSRT, or an
+          error.
+
+  Original: 0x8571aa4c
+**/
 IxErrnoType
 AddToAcpi_ACConfigNodes_CSRT (
   ACPI_SOCD_CSRT_TABLE  *pCSRTTable
   )
 {
-  int          ret;
-  IxErrnoType  status;
+  IxErrnoType  ret;
 
-  hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT function Entry  pCSRTTable=0x%x ", (_DWORD)pCSRTTable);
-  if (pCSRTTable) {
-    ret = (uint16)(LOBYTE (pCSRTTable->CsrtHeader.Signature) | (BYTE1 (pCSRTTable->CsrtHeader.Signature) << 8))
-          | ((uint16)(BYTE2 (pCSRTTable->CsrtHeader.Signature) | (HIBYTE (pCSRTTable->CsrtHeader.Signature) << 8)) << 16);
-    if (ret == 1414681411) {
-      hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT function SocData offset = 0x%x", 92);
-      status = AddToAcpi_ACConfigNodes_SOCD ((ACPI_SOCDTABLE_SOCD *)((uint8 *)pCSRTTable + __builtin_offsetof (ACPI_SOCD_CSRT_TABLE, SocData)));
-    } else {
-      hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT Signature Failure 0x%x", ret);
-      status = E_NOT_ALLOWED;
-    }
+  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Entry  pCSRTTable=0x%x ", pCSRTTable);
+
+  if (pCSRTTable == NULL) {
+    ret = E_INVALID_ARG;
+  } else if (pCSRTTable->CsrtHeader.Signature == ACPI_CSRT_SIGNATURE) {
+    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function SocData offset = 0x%x", __builtin_offsetof (ACPI_SOCD_CSRT_TABLE, SocData));
+    ret = AddToAcpi_ACConfigNodes_SOCD (&pCSRTTable->SocData);
   } else {
-    status = E_INVALID_ARG;
+    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT Signature Failure 0x%x", pCSRTTable->CsrtHeader.Signature);
+    ret = E_NOT_ALLOWED;
   }
 
-  hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT function Exit ret = 0x%x", status);
-  return status;
+  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Exit ret = 0x%x", ret);
+  return ret;
 }
