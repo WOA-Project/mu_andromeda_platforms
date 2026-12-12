@@ -317,7 +317,7 @@ DCC_HYP_CheckForEnable (
   hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Configured: lock:%x, trigger:%x\n", locked, trigger);
 
   {
-    uint32  sram_offset = *(uint32 *)(uintptr_t)(regAddr + 4);
+    uint32  sram_offset = *(uint32 *)((uintptr_t)regAddr + 4);
 
     //
     // As in stock, an offset that lands below the linked-list area is
@@ -413,7 +413,7 @@ DCC_HYP_VirtualizeRead (
     *buf = *(uint32 *)(uintptr_t)regAddr;
   } else if (bufSize == 8) {
     buf32[0]  = *(uint32 *)(uintptr_t)regAddr;
-    buf32[1]  = *(uint32 *)(uintptr_t)(regAddr + 4);
+    buf32[1]  = *(uint32 *)((uintptr_t)regAddr + 4);
     uRegVal64 = ((uint64)buf32[1] << 32) | buf32[0];
     *buf      = uRegVal64;
   }
