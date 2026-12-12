@@ -63,10 +63,9 @@ add_hyp_dynamic_entry (
   uint32  index;
 
   hyp_mutex_lock (&hyp_dynamic_log_mutex.lock);
-  index = hyp_dynamic_log_index;
-  if (index + 1 < HYP_DYNAMIC_LOG_SIZE) {
-    hyp_dynamic_log_index = index + 1;
-  } else {
+  index                 = hyp_dynamic_log_index;
+  hyp_dynamic_log_index = index + 1;
+  if (hyp_dynamic_log_index > HYP_DYNAMIC_LOG_SIZE - 1) {
     hyp_dynamic_log_index = 0;
   }
 
