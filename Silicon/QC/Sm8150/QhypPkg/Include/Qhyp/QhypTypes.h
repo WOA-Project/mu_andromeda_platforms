@@ -2957,11 +2957,12 @@ _Static_assert(sizeof(union __anon_a93c) == 0x4, "__anon_a93c");
 struct mem_block_header_struct {
   uint16 header_guard;
   unsigned char extra;
-  char section_index : 4;
-  char start_flag : 1;
-  char free_flag : 1;
-  char next_freeBlk_offset_sign : 1;
-  char last_flag : 1;
+  // Plain char in stock, which is unsigned on AArch64 ELF but signed here.
+  unsigned char section_index : 4;
+  unsigned char start_flag : 1;
+  unsigned char free_flag : 1;
+  unsigned char next_freeBlk_offset_sign : 1;
+  unsigned char last_flag : 1;
   uint32 forw_offset;
   uint32 prev_block_forw_offset;
   union {
