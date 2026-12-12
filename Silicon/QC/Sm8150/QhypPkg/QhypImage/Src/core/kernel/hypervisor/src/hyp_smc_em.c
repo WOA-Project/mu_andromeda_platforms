@@ -17,7 +17,6 @@
 //
 // Data
 //
-extern hyp_syscall_entry_t  hyp_syscall_entry_smc_set_s2_noop_flag;
 
 /* 0x857594c0 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_smc_set_s2_noop_flag = { .smc_id = 0x200fd53, .param_id = 1, .func = smc_set_s2_noop_flag };
