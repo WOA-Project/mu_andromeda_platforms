@@ -16,6 +16,10 @@
 #include <Uefi.h>
 #include <Library/BaseMemoryLib.h>
 
+// QHEE image region. secure_mor_zero never clears it.
+#define QHEE_HYP_IMAGE_BASE  0x85700000ULL
+#define QHEE_HYP_IMAGE_SIZE  0x00600000ULL
+
 // QHEE's reset/entry point (hyp_main, __main). Entered by TZ at boot; also the
 // resume entry. The common prologue derives the CPU index from VMPIDR_EL2 and
 // sets up its stack; because QHEE already cold-booted before UEFI hijacked EL2,
@@ -56,6 +60,22 @@
 #define QHEE_PT_CONTEXT_STRIDE        0x170
 #define QHEE_PT_CONTEXT_ROOT_OFFSET   0x10
 #define QHEE_PT_MEM_PHYS_OFFSET_ADDR  0x858A6748ULL
+
+// Stage-2 table pool: g_hyp_pt_addr, g_hyp_pt_space_size (UINT64).
+#define QHEE_G_HYP_PT_ADDR_ADDR        0x85775CC0ULL
+#define QHEE_G_HYP_PT_SPACE_SIZE_ADDR  0x85775CC8ULL
+
+// devcfg values hyp_mm_cold_init copies into globals (UINT32).
+#define QHEE_HYP_SECURE_MOR_ENABLED_ADDR  0x858A582CULL
+#define QHEE_HYP_TZ_RESERVED_START_ADDR   0x858A5994ULL
+#define QHEE_HYP_TZ_RESERVED_LEN_ADDR     0x858A5998ULL
+
+// DDR partition table hyp_mm_cold_init walks for secure MOR: ddrpartcount
+// (UINT32) and ramptable, an array of { UINT64 Base; UINT64 Length; } that is
+// 0x210 bytes long in hyp.elf.
+#define QHEE_DDRPARTCOUNT_ADDR          0x858A59F8ULL
+#define QHEE_RAMPTABLE_ADDR             0x858A5A00ULL
+#define QHEE_RAMPTABLE_MAX_ENTRIES      (0x210 / 16)
 
 // bSHMBridgeHypEnabled (UINT32): set by hyp_enable_shm_bridge once
 // TZ_SHM_BRIDGE_ENABLE succeeds, and its guard against issuing it again.

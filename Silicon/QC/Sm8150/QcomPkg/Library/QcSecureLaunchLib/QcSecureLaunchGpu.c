@@ -24,7 +24,7 @@
 //
 // The PRR and ACTLR writes are journaled with QC_QHEE_JF_GPU_SMMU_CLOCK, so a
 // QHEE hand-back restores them with the clock on. QHEE writes the same values
-// itself when it launches (in its own, swapped, PRR order).
+// itself when it launches.
 VOID
 QcSlProgramGpuPrr (
   VOID
@@ -42,18 +42,14 @@ QcSlProgramGpuPrr (
     return;
   }
 
-  // SC8180X order: hyp_gpu_prr_base_addr_phys_lo at the config register, then
-  // _hi at +4. These are the GPU SMMU's GFX_PRR_CFG_LADDR (0x6008) and _UADDR
-  // (0x600C), as Linux's arm-smmu-qcom names them. The SM8150 QHEE swaps the
-  // two (_lo at +4, _hi at +0), which puts the PRR page at
-  // 0x85F40000_00000000. Deviation from stock (stock: _lo at +4, then _hi at +0).
+  // hyp_gpu_prr_base_addr_phys_lo at +4 first, then _hi at the config register.
   QcQheeJournalMmioWrite32 (
-    (UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR,
+    (UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR + 4,
     (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_LO,
     QC_QHEE_JF_GPU_SMMU_CLOCK
     );
   QcQheeJournalMmioWrite32 (
-    (UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR + 4,
+    (UINTN)QC_SL_DAL_HYP_GPU_PRR_CONFIG_REG_ADDR,
     (UINT32)QC_SL_DAL_HYP_GPU_PRR_BASE_ADDR_PHYS_HI,
     QC_QHEE_JF_GPU_SMMU_CLOCK
     );

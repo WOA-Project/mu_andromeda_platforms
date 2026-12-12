@@ -26,14 +26,8 @@
 #define QC_SL_VMCFG_LENGTH_OFFSET      0x00
 #define QC_SL_VMCFG_VMID_OFFSET        0x08
 #define QC_SL_VMCFG_MIN_SIZE           0x0c
-// AddToAcpi_ACConfigNodes_RD loops VMIDs 0..0x2F inclusive, as the SC8180X
-// hyp.elf does. Deviation from stock (stock: 0..0x2E, the SM8150 QHEE).
-#define QC_SL_RD_VM_COUNT         0x30
-// pt_context entries in the resident (SM8150) QHEE: VMIDs 0..0x2E. SC8180X has
-// 0x30, but its pt_context[0x2F] is never initialised (VMCreate runs only for
-// VM 4 and the vmidCfgArr VMs of type 0 or 4, and 0x2F is not one), so VMID
-// 0x2F has no stage-2 tables there either.
-#define QC_SL_HYP_PT_CONTEXT_COUNT  0x2F
+// hyp loops VMIDs 0..0x2e inclusive, which is wider than its 35-entry VM table.
+#define QC_SL_RD_VM_COUNT         0x2F
 #define QC_SL_RD_SKIP_VMID        4
 #define QC_SL_RD_BLOCK_HDR_SIZE   0x14
 #define QC_SL_RD_RECORD_SIZE      0x18
@@ -70,17 +64,6 @@
 #define QC_SL_S2_ATTR_READ           BIT4
 #define QC_SL_S2_ATTR_WRITE          BIT5
 #define QC_SL_S2_XN_NO_EXEC          BIT1
-
-// RD record kind byte (+0x11) for a stage-2 leaf, as the SC8180X hyp.elf
-// Acpi_AddACNode sets it: 0 for MemAttr 0xF; 1 for MemAttr 0 or 1 when the
-// leaf's first word is 3; 0 otherwise. IterateThroughPageTableEntries zeroes
-// that word and never writes it, so the kind is always 0.
-// Deviation from stock (stock: 1 for MemAttr 0, 0 otherwise).
-#define QC_SL_S2_LEAF_TYPE           0
-#define QC_SL_RD_STAGE2_KIND(Attr)                                      \
-  (((((Attr) & QC_SL_S2_ATTR_MEMATTR_MASK) != 0xF) &&                   \
-    (((Attr) & QC_SL_S2_ATTR_MEMATTR_MASK) <= 1) &&                     \
-    (QC_SL_S2_LEAF_TYPE == 3)) ? 1 : 0)
 
 // Read/write bits of an RD record perm byte.
 #define QC_SL_RD_PERM_EXEC        BIT0

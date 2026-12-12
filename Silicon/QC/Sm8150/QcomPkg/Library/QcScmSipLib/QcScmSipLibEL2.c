@@ -93,14 +93,12 @@ QcSmcRaw (
 // does. New calls and retries carry x6 = 0. SMC_ERR_BUSY is retried with the
 // original registers. QHEE tests it on the low 32 bits (hyp_query_tz_busy), as
 // this does.
-STATIC
 EFI_STATUS
-QcScmSipSysCallEL2Common (
-  IN  UINT32   SmcId,
-  IN  UINT32   ParamId,
-  IN  UINT64   Parameters[SCM_MAX_NUM_PARAMETERS],
-  OUT UINT64   Results[SCM_MAX_NUM_RESULTS],
-  IN  BOOLEAN  FastCall
+QcScmSipSysCallEL2 (
+  IN  UINT32  SmcId,
+  IN  UINT32  ParamId,
+  IN  UINT64  Parameters[SCM_MAX_NUM_PARAMETERS],
+  OUT UINT64  Results[SCM_MAX_NUM_RESULTS]
   )
 {
   UINT64  Call[8];
@@ -116,7 +114,7 @@ QcScmSipSysCallEL2Common (
 
   // Fast call (bit 31) and SMC64 (bit 30) convention bits, as QHEE sets them.
   ZeroMem (Call, sizeof (Call));
-  Call[0] = (UINT64)(SmcId | BIT30 | (FastCall ? BIT31 : 0));
+  Call[0] = (UINT64)(SmcId | BIT31 | BIT30);
   Call[1] = ParamId & 0x7FFFFFFF;
 
   if (ParamCount <= 4) {
@@ -160,26 +158,4 @@ QcScmSipSysCallEL2Common (
   }
 
   return EFI_SUCCESS;
-}
-
-EFI_STATUS
-QcScmSipSysCallEL2 (
-  IN  UINT32  SmcId,
-  IN  UINT32  ParamId,
-  IN  UINT64  Parameters[SCM_MAX_NUM_PARAMETERS],
-  OUT UINT64  Results[SCM_MAX_NUM_RESULTS]
-  )
-{
-  return QcScmSipSysCallEL2Common (SmcId, ParamId, Parameters, Results, TRUE);
-}
-
-EFI_STATUS
-QcScmSipSysCallEL2Std (
-  IN  UINT32  SmcId,
-  IN  UINT32  ParamId,
-  IN  UINT64  Parameters[SCM_MAX_NUM_PARAMETERS],
-  OUT UINT64  Results[SCM_MAX_NUM_RESULTS]
-  )
-{
-  return QcScmSipSysCallEL2Common (SmcId, ParamId, Parameters, Results, FALSE);
 }

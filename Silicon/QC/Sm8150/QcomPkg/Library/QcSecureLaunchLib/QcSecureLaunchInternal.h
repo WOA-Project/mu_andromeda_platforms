@@ -26,9 +26,4 @@ QcSlSecureMor (
   VOID
   );
 
-VOID
-QcSlMorSetSdamFlag (
-  VOID
-  );
-
 #endif
