@@ -4160,7 +4160,7 @@ struct ipa_table_s {
   uint64_t ipa_start;
   uint64_t pa_start;
   uint32 size;
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct ipa_table_s) == 0x14, "ipa_table_s");
 
