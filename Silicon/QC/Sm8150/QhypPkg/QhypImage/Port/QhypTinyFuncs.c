@@ -66,31 +66,6 @@ SpmiOs_Wait (
   busywait (us);
 }
 
-// Original: 0x85733f1c
-int
-ACMapIoRange (
-  ACVirtualMachineId         eVm,
-  const ACMapAttributesType  *pAttr,
-  uint32                     uNumMappings
-  )
-{
-  return ACSmmuMapIoRange (eVm, pAttr, uNumMappings);
-}
-
-// Original: 0x8573490c
-// Stock tail-calls ACHypGetMemoryPerm; checkTzMemoryList (w4) is ignored.
-uint32
-ACGetMemoryPermCommon (
-  uint64          uStart,
-  uint64          uSize,
-  ACMemoryVmInfo  *pVMInfo,
-  uint32          uVMInfoSize,
-  bool32          checkTzMemoryList
-  )
-{
-  return ACHypGetMemoryPerm (uStart, uSize, pVMInfo, uVMInfoSize);
-}
-
 // Original: 0x85714414
 void
 hyp_mm_cold_init_test_wrapper (
@@ -129,24 +104,6 @@ hyp_alloc_buffer_aligned_def (
   return ((uint64 *(*)(uint64)) hyp_alloc_buffer_aligned)(size);
 }
 
-// Original: 0x85725a90
-int
-pil_is_subsystem_mandated_api_ns (
-  unsigned int  proc
-  )
-{
-  return pil_is_subsystem_supported (proc);
-}
-
-// Original: 0x85725a94
-int
-pil_is_subsystem_supported_api_ns (
-  unsigned int  proc
-  )
-{
-  return pil_is_subsystem_supported (proc);
-}
-
 // Original: 0x857317d4
 void
 ChipInfo_Init_RCINIT (
@@ -154,17 +111,6 @@ ChipInfo_Init_RCINIT (
   )
 {
   ChipInfo_Init ();
-}
-
-// Original: 0x85733f20
-int
-ACUnmapIoRange (
-  ACVirtualMachineId           eVm,
-  const ACUnmapAttributesType  *pUnmapAttributes,
-  uint32                       uNumMappings
-  )
-{
-  return ACSmmuUnmapIoRange (eVm, pUnmapAttributes, uNumMappings);
 }
 
 // Original: 0x8573c560

@@ -3522,7 +3522,7 @@ struct _ACPI_RESOURCEDESCRIPTOR_RD {
   UINT32 SKExtTablesOffset;
   UINT32 NumACConfigNodes;
   UINT32 ACConfigNodesOffset;
-};
+} __attribute__ ((packed));
 
 _Static_assert(sizeof(struct _ACPI_RESOURCEDESCRIPTOR_RD) == 0x40, "_ACPI_RESOURCEDESCRIPTOR_RD");
 
@@ -3574,7 +3574,7 @@ struct _ACPI_SOCDTABLE_SOCD {
   UINT16 Reserved;
   UINT32 SharedInfoLength;
   ACPI_RESOURCEDESCRIPTOR_RD ResourceDescriptors_rd;
-};
+} __attribute__ ((packed));
 
 _Static_assert(sizeof(struct _ACPI_SOCDTABLE_SOCD) == 0x58, "_ACPI_SOCDTABLE_SOCD");
 
@@ -3735,7 +3735,7 @@ struct _ACPI_ACCESSCONTROLNODE {
   UINT16 Reserved2;
   UINT32 ACEntriesValidCount;
   UINT32 ACEntriesOffset;
-};
+} __attribute__ ((packed));
 
 _Static_assert(sizeof(struct _ACPI_ACCESSCONTROLNODE) == 0x14, "_ACPI_ACCESSCONTROLNODE");
 

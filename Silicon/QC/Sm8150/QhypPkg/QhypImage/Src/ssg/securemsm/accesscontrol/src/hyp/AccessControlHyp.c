@@ -1,16 +1,36 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/hyp/AccessControlHyp.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Hypervisor front end of the access control (AC) component: the static AC
+  configuration at boot, the TZ-subsystem secure channels, the locked
+  wrappers around the SMMU AC back end, IO device assignment, SID to VM
+  assignment, AC heap accounting and the hyp_assign timestamp log.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
+#define HYP_LOG_ERROR  3u
+#define HYP_LOG_FATAL  4u
+
+#define DAL_SUCCESS  0
+
+//
+// hyp_memprot permission bits.
+//
+#define AC_PERM_W   0x2
+#define AC_PERM_R   0x4
+#define AC_PERM_RW  (AC_PERM_R | AC_PERM_W)
+
+//
+// Qtimer CNTPCT_LO, sampled by the hyp_assign timestamp log.
+//
+#define AC_LOG_TIMESTAMP_REG  (*(volatile uint32 *)0x17C23000ULL)
+
 //
 // Data
 //
-static hyp_mutex_t  gAcMutex;
-static hyp_mutex_t  gAcLogMutex;
 
 /* 0x85771f00 HYP_RW */
 static hyp_mutex_t  gAcMutex;
@@ -34,45 +54,80 @@ uint32  ACLogHistoryInfoIdx;
 // Code
 //
 
-// Original: 0x857337a0
-void
+/**
+  Take the AC lock.
+
+  Inlined into every caller in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
 ACHypMutexLock (
   void
   )
 {
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
+  hyp_mutex_lock (&gAcMutex);
 }
 
-// Original: 0x857337ac
-void
+/**
+  Release the AC lock.
+
+  Inlined into every caller in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
 ACHypMutexUnlock (
   void
   )
 {
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
+  hyp_mutex_unlock (&gAcMutex);
 }
 
-// Original: 0x857337b8
+/**
+  Release the AC lock for the common AC code.
+
+  @return 0.
+
+  Original: 0x857337b8
+**/
 uint32
 ACRWMutexUnlockCommon (
   void
   )
 {
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
+  ACHypMutexUnlock ();
   return 0;
 }
 
-// Original: 0x857337d8
+/**
+  Take the AC lock for the common AC code.
+
+  @return 0.
+
+  Original: 0x857337d8
+**/
 uint32
 ACRWMutexLockCommon (
   void
   )
 {
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
+  ACHypMutexLock ();
   return 0;
 }
 
-// Original: 0x857337f8
+/**
+  Map a list of TZ-subsystem shared channels into the stage 2 of their
+  destination VMs.
+
+  Each channel is mapped 1:1, inner shareable and non-cacheable, from the
+  given source VM into up to four destination VMs.
+
+  @param[in]  src_vm     VM that owns the channels now.
+  @param[in]  subsysptr  Channel list.
+  @param[in]  ch_size    Number of channels.
+  @param[out] rsp_idx    Index of the channel that failed, or ch_size.
+
+  @return An AC_ERROR_CODE.
+
+  Original: 0x857337f8
+**/
 int
 ACSubsysChannelCreation (
   uint32                    src_vm,
@@ -81,388 +136,190 @@ ACSubsysChannelCreation (
   uint32                    *rsp_idx
   )
 {
-  uint32                         value;
-  int                            ret;
-  uint32                         dstVMCnt;
-  int                            value2;
-  int64                          value3;
-  char                           *u_permissions;
-  ACDestinationVmAndMemAttrType  *ac_destination_vm_and_mem_attr;
+  ACDestinationVmAndMemAttrType  ac_map_attr[4];
   ACVirtualMachineId             src_vmid;
-  ACTZSubsysChannel              *actz_subsys_channel;
-  uint64                         IPAsize;
-  uint64                         IPAaddr;
-  int                            map_attr;
-  ACMapAddrType                  pMappings;
-  ACVirtualMachineId             pSourceVmList;
-  ACDestinationVmAndMemAttrType  pACDestinationVmAndMemAttrList[4];
+  int32                          ret;
+  uint8                          i;
+  uint8                          j;
+  ACMapAddrType                  map_attr;
 
-  memset (pACDestinationVmAndMemAttrList, 0, sizeof (pACDestinationVmAndMemAttrList));
-  value         = 0;
-  pSourceVmList = src_vm;
-  memset (&pMappings, 0, sizeof (pMappings));
-  if (ch_size) {
-    ret = 88;
-    while (1) {
-      dstVMCnt = subsysptr[(uint8)value].dstVMCnt;
-      if (dstVMCnt > 4) {
-        break;
-      }
+  ret = AC_SUCCESS;
 
-      if (dstVMCnt) {
-        value2 = 0;
-        do {
-          value3                                         = (uint8)value2++;
-          u_permissions                                  = (char *)&subsysptr[(uint8)value] + 4 * (uint32)value3;
-          ac_destination_vm_and_mem_attr                 = &pACDestinationVmAndMemAttrList[value3];
-          src_vmid                                       = *((_DWORD *)u_permissions + 4);
-          LODWORD (u_permissions)                        = *((_DWORD *)u_permissions + 8);
-          ac_destination_vm_and_mem_attr->eShareability  = AC_MEMORY_SHAREABLE_INNER;
-          ac_destination_vm_and_mem_attr->eMemAttributes = AC_CACHE_OUTER_NC_INNER_NC;
-          ac_destination_vm_and_mem_attr->uCtxSize       = 0;
-          ac_destination_vm_and_mem_attr->ctx            = 0;
-          ac_destination_vm_and_mem_attr->eDestinationVm = src_vmid;
-          ac_destination_vm_and_mem_attr->uPermissions   = (uint32)u_permissions;
-        } while (dstVMCnt > (uint8)value2);
-      }
+  memset (ac_map_attr, 0, sizeof (ac_map_attr));
+  src_vmid = (ACVirtualMachineId)src_vm;
+  memset (&map_attr, 0, sizeof (map_attr));
 
-      actz_subsys_channel   = &subsysptr[(uint8)value];
-      IPAaddr               = actz_subsys_channel->IPAaddr;
-      IPAsize               = actz_subsys_channel->IPAsize;
-      pMappings.uInputAddr  = IPAaddr;
-      pMappings.uOutputAddr = IPAaddr;
-      pMappings.uSize       = IPAsize;
-      map_attr              = ACMapMemoryRangeExt (pACDestinationVmAndMemAttrList, dstVMCnt, &pSourceVmList, 1u, &pMappings, 1u);
-      if (map_attr) {
-        ret = map_attr;
-        break;
-      }
-
-      value = (uint8)(value + 1);
-      if (value >= ch_size) {
-        goto LABEL_9;
-      }
+  for (i = 0; i < ch_size; i++) {
+    if (subsysptr[i].dstVMCnt > 4) {
+      ret = AC_ERR_VM_SIZE_OVERFLOW;
+      break;
     }
-  } else {
-LABEL_9:
-    ret = 0;
+
+    for (j = 0; j < subsysptr[i].dstVMCnt; j++) {
+      ac_map_attr[j].eDestinationVm = (ACVirtualMachineId)subsysptr[i].dstVM[j];
+      ac_map_attr[j].eShareability  = AC_MEMORY_SHAREABLE_INNER;
+      ac_map_attr[j].eMemAttributes = AC_CACHE_OUTER_NC_INNER_NC;
+      ac_map_attr[j].uPermissions   = subsysptr[i].dstVMperm[j];
+      ac_map_attr[j].uCtxSize       = 0;
+      ac_map_attr[j].ctx            = 0;
+    }
+
+    map_attr.uInputAddr  = subsysptr[i].IPAaddr;
+    map_attr.uOutputAddr = subsysptr[i].IPAaddr;
+    map_attr.uSize       = subsysptr[i].IPAsize;
+
+    ret = ACMapMemoryRangeExt (ac_map_attr, subsysptr[i].dstVMCnt, &src_vmid, 1, &map_attr, 1);
+    if (ret != AC_SUCCESS) {
+      break;
+    }
   }
 
-  *rsp_idx = value;
+  *rsp_idx = i;
   return ret;
 }
 
-// Original: 0x85733948
-int
-ACMapMemoryRangeExt (
-  ACDestinationVmAndMemAttrType  *pACDestinationVmAndMemAttrList,
-  uint32                         uNumDestinationVmAndMemAttr,
-  ACVirtualMachineId             *pSourceVmList,
-  uint32                         uNumSourceVm,
-  ACMapAddrType                  *pMappings,
-  uint32                         uNumMappings
-  )
-{
-  int                            acSmmuMapMemoryRange;
-  hyp_memprot_dstVM_perm_info_t  *acAllocateMemory;
-  int64                          value;
-  uint64                         *p_ctx;
-  uint64                         *ptr;
-  int                            value2;
-  int                            value3;
-  uint64                         value4;
-  int                            value5;
-  int64                          value6;
-  char                           *acAllocateMemory2;
-  int64                          value7;
-  uint64                         *p_uInputAddr;
-  _BYTE                          *ptr2;
-  uint64                         value8;
-  _BYTE                          *ptr3;
-  uint64                         value9;
-  char                           bYTE3;
-  char                           bYTE2;
-  _BYTE                          *ptr4;
-  _BYTE                          *ptr5;
-  int64                          value10;
-  _BYTE                          *ptr6;
-  uint64                         *acAllocateMemory3;
-  uint64                         *s;
-  int64                          value11;
-  uint64                         *p_uOutputAddr;
-  uint64                         *ptr7;
-  uint64                         value12;
-  ACDestinationAttrType          *acAllocateMemory4;
-  ACDestinationAttrType          *s2;
-  int64                          value13;
-  ACMemoryAttributesType         *p_eMemAttributes;
-  ACMemoryAttributesType         *acMemoryAttributes;
-  ACMemoryAttributesType         acMemoryAttributes2;
-  int                            value14;
-  ACDestinationAttrType          *pDestinationAttrInfo;
-  uint64                         *ptr8;
-  uint64                         n;
-  uint64                         n2;
-  hyp_memprot_ipa_info_t         *pIPAinfo;
-  hyp_memprot_dstVM_perm_info_t  *s3;
+/**
+  Map the TZ secure channels from HLOS to their subsystems.
 
-  acSmmuMapMemoryRange = 64;
-  if (pACDestinationVmAndMemAttrList) {
-    if (pSourceVmList) {
-      if (pMappings) {
-        acSmmuMapMemoryRange = 1;
-        if (uNumDestinationVmAndMemAttr) {
-          if (uNumSourceVm && uNumMappings) {
-            acAllocateMemory = (hyp_memprot_dstVM_perm_info_t *)ACAllocateMemory (24LL * uNumDestinationVmAndMemAttr);
-            if (acAllocateMemory) {
-              value = 0;
-              s3    = acAllocateMemory;
-              p_ctx = &acAllocateMemory->ctx;
-              ptr   = &pACDestinationVmAndMemAttrList->ctx;
-              do {
-                value2 = *((_DWORD *)ptr - 4);
-                value3 = *((_DWORD *)ptr - 3);
-                value4 = *ptr;
-                ++value;
-                value5                 = *((_DWORD *)ptr + 2);
-                ptr                   += 4;
-                *((_DWORD *)p_ctx - 2) = value2;
-                *((_DWORD *)p_ctx - 1) = value3;
-                *p_ctx                 = value4;
-                *((_DWORD *)p_ctx + 2) = value5;
-                p_ctx                 += 3;
-              } while (value != uNumDestinationVmAndMemAttr);
+  @return An AC_ERROR_CODE.
 
-              value6            = uNumMappings;
-              n                 = 16LL * uNumMappings;
-              acAllocateMemory2 = (char *)ACAllocateMemory (n);
-              n2                = 24LL * uNumDestinationVmAndMemAttr;
-              pIPAinfo          = (hyp_memprot_ipa_info_t *)acAllocateMemory2;
-              if (acAllocateMemory2) {
-                value7       = 0;
-                p_uInputAddr = &pMappings->uInputAddr;
-                ptr2         = acAllocateMemory2 + 8;
-                do {
-                  value8 = *p_uInputAddr;
-                  ptr3   = ptr2 + 16;
-                  ++value7;
-                  value9        = *p_uInputAddr >> 40;
-                  bYTE3         = BYTE3 (*p_uInputAddr);
-                  bYTE2         = BYTE2 (*p_uInputAddr);
-                  *(ptr2 - 8)   = *p_uInputAddr;
-                  ptr4          = ptr2 - 8;
-                  *(ptr2 - 3)   = value9;
-                  ptr4[3]       = bYTE3;
-                  ptr4[2]       = bYTE2;
-                  *(ptr2 - 7)   = BYTE1 (value8);
-                  ptr4[4]       = BYTE4 (value8);
-                  ptr5          = ptr2 - 4;
-                  ptr5[2]       = BYTE6 (value8);
-                  value10       = *(p_uInputAddr - 1);
-                  p_uInputAddr += 3;
-                  *ptr2         = value10;
-                  ptr2[5]       = BYTE5 (value10);
-                  ptr2[3]       = BYTE3 (value10);
-                  ptr2[2]       = BYTE2 (value10);
-                  ptr2[1]       = BYTE1 (value10);
-                  ptr2[4]       = BYTE4 (value10);
-                  ptr6          = ptr2 + 4;
-                  ptr6[3]       = HIBYTE (value10);
-                  ptr6[2]       = BYTE6 (value10);
-                  ptr2          = ptr3;
-                  ptr5[3]       = HIBYTE (value8);
-                } while (value7 != uNumMappings);
-
-                acAllocateMemory3 = (uint64 *)ACAllocateMemory (8LL * uNumMappings);
-                s                 = acAllocateMemory3;
-                if (acAllocateMemory3) {
-                  value11       = 0;
-                  p_uOutputAddr = &pMappings->uOutputAddr;
-                  ptr7          = acAllocateMemory3;
-                  do {
-                    value12        = *p_uOutputAddr;
-                    p_uOutputAddr += 3;
-                    ++value11;
-                    *ptr7++ = value12;
-                  } while (value11 != uNumMappings);
-
-                  acAllocateMemory4 = (ACDestinationAttrType *)ACAllocateMemory (8LL * uNumDestinationVmAndMemAttr);
-                  s2                = acAllocateMemory4;
-                  if (acAllocateMemory4) {
-                    value13            = 0;
-                    p_eMemAttributes   = &pACDestinationVmAndMemAttrList->eMemAttributes;
-                    acMemoryAttributes = &acAllocateMemory4->eMemAttributes;
-                    do {
-                      value14             = *((_DWORD *)p_eMemAttributes - 1);
-                      acMemoryAttributes2 = *p_eMemAttributes;
-                      ++value13;
-                      p_eMemAttributes                   += 8;
-                      *((_DWORD *)acMemoryAttributes - 1) = value14;
-                      *acMemoryAttributes                 = acMemoryAttributes2;
-                      acMemoryAttributes                 += 2;
-                    } while (value13 != uNumDestinationVmAndMemAttr);
-
-                    hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-                    acSmmuMapMemoryRange = ACSmmuMapMemoryRange (
-                                             s3,
-                                             uNumDestinationVmAndMemAttr,
-                                             (uint32 *)pSourceVmList,
-                                             uNumSourceVm,
-                                             pIPAinfo,
-                                             uNumMappings,
-                                             s,
-                                             s2
-                                             );
-                    hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-                    pDestinationAttrInfo = s2;
-                  } else {
-                    pDestinationAttrInfo = 0;
-                    acSmmuMapMemoryRange = 29;
-                  }
-
-                  ptr8 = s;
-                } else {
-                  s2                   = 0;
-                  pDestinationAttrInfo = 0;
-                  ptr8                 = 0;
-                  acSmmuMapMemoryRange = 29;
-                }
-              } else {
-                s2                   = 0;
-                pDestinationAttrInfo = 0;
-                s                    = 0;
-                ptr8                 = 0;
-                acSmmuMapMemoryRange = 29;
-              }
-
-              memset (s3, 0, n2);
-              uACHypMemFreeSize += n2;
-              hyp_free (s3);
-              if (pIPAinfo) {
-                memset (pIPAinfo, 0, n);
-                uACHypMemFreeSize += n;
-                hyp_free (pIPAinfo);
-              }
-
-              if (ptr8) {
-                memset (s, 0, 8 * value6);
-                uACHypMemFreeSize += 8 * value6;
-                hyp_free (s);
-              }
-
-              if (pDestinationAttrInfo) {
-                memset (s2, 0, 8LL * uNumDestinationVmAndMemAttr);
-                uACHypMemFreeSize += 8LL * uNumDestinationVmAndMemAttr;
-                hyp_free (s2);
-              }
-            } else {
-              return 29;
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return acSmmuMapMemoryRange;
-}
-
-// Original: 0x85733c78
+  Original: 0x85733c78
+**/
 int
 ACSubsysSecureChannelInit (
   void
   )
 {
-  int     acSubsysChannelCreation;
   uint32  rsp_idx;
+  int32   ret;
 
-  rsp_idx                 = 0;
-  acSubsysChannelCreation = ACSubsysChannelCreation (3u, ACTZSecChannels, ACTZSecChannelLength, &rsp_idx);
-  if (acSubsysChannelCreation) {
-    hyp_log (3u, "Failed to map TZ-subsys secure channel subsysID:%x ", (uint32)&ACTZSecChannels[rsp_idx] + 16);
+  rsp_idx = 0;
+
+  ret = ACSubsysChannelCreation (AC_VM_HLOS, ACTZSecChannels, ACTZSecChannelLength, &rsp_idx);
+  if (ret != AC_SUCCESS) {
+    //
+    // As in stock, the address of the failing channel's dstVM list is
+    // logged as the subsystem ID.
+    //
+    hyp_log (HYP_LOG_ERROR, "Failed to map TZ-subsys secure channel subsysID:%x ", ACTZSecChannels[rsp_idx].dstVM);
   }
 
-  return acSubsysChannelCreation;
+  return ret;
 }
 
-// Original: 0x85733d0c
+/**
+  Bring up the static AC configuration.
+
+  Reads the SMMU AC disable flag (secure devices only) and the automotive
+  custom policy flag from devcfg, programs the static SMMU apertures, then
+  initializes SMEM partitions, the TZ secure channels, BAM, AOP and BLSP
+  access control and the target specific apertures.
+
+  @return An AC_ERROR_CODE.
+
+  Original: 0x85733d0c
+**/
 int
 ACStaticConfigInit (
   void
   )
 {
-  uint32             dwVal;
-  int                result;
-  uint32             return_value;
-  uint32             uStatic_aperture_size_auto;
-  uint32             uStatic_aperture_size;
-  void               *p_aperture_groups_auto;
-  void               *aperture_groups;
-  bool32             ns;
-  DALSYSPropertyVar  pDALPropVar;
   DevCfgMemAddr      hPropAC[2];
+  void               *p_aperture_groups_auto;
+  void               *p_aperture_groups;
+  DALResult          status;
+  uint32             uACAutoPolicyEnable;
+  uint32             uSmmuDisable;
+  uint32             uStatic_aperture_size;
+  uint32             uStatic_aperture_size_auto;
+  bool32             bIsNonSecureDevice;
+  DALSYSPropertyVar  ACprop;
+  int32              return_value;
 
-  p_aperture_groups_auto     = 0;
-  aperture_groups            = 0;
-  uStatic_aperture_size_auto = 0;
+  p_aperture_groups_auto     = NULL;
+  p_aperture_groups          = NULL;
+  uACAutoPolicyEnable        = 0;
+  uSmmuDisable               = 0;
   uStatic_aperture_size      = 0;
-  if (ACSmmuIsDeviceNonSecure (&ns)) {
-    dwVal = 0;
-    ns    = 0;
-  } else if (  !ns
-            || DALSYS_GetDALPropertyHandleStrEx ("/ac/smmu", hPropAC, DEVCFG_PROP_INFO_OEM)
-            && DALSYS_GetDALPropertyHandleStr ("/ac/smmu", hPropAC))
-  {
-    dwVal = 0;
-  } else if (DALSYS_GetPropertyValue (hPropAC, "disable_smmu_ac", 0, &pDALPropVar)) {
-    dwVal = 0;
-  } else {
-    dwVal = pDALPropVar.Val.dwVal;
-  }
+  uStatic_aperture_size_auto = 0;
 
-  AcSmmuTargetApertureUpdate (&aperture_groups, &uStatic_aperture_size);
-  result = ACSmmuStaticConfigInit (dwVal, aperture_groups, uStatic_aperture_size);
-  if (!result) {
-    if (  DALSYS_GetDALPropertyHandleStrEx ("/ac/autosmmuconfig", hPropAC, DEVCFG_PROP_INFO_OEM)
-       && DALSYS_GetDALPropertyHandleStr ("/ac/autosmmuconfig", hPropAC)
-       || DALSYS_GetPropertyValue (hPropAC, "smmu_policy_custom_enable", 0, &pDALPropVar))
-    {
-      AcSmmuAutoTargetApertureUpdate (&p_aperture_groups_auto, &uStatic_aperture_size_auto);
-    } else {
-      return_value = pDALPropVar.Val.dwVal;
-      AcSmmuAutoTargetApertureUpdate (&p_aperture_groups_auto, &uStatic_aperture_size_auto);
-      if (return_value == 1) {
-        result = ACSmmuStaticConfigAutoCustom (dwVal, (aperture *)p_aperture_groups_auto, uStatic_aperture_size_auto);
-        if (result) {
-          return result;
-        }
-      }
+  if (ACSmmuIsDeviceNonSecure (&bIsNonSecureDevice) != AC_SUCCESS) {
+    bIsNonSecureDevice = FALSE;
+  } else if (bIsNonSecureDevice) {
+    status = DALSYS_GetDALPropertyHandleStrEx ("/ac/smmu", hPropAC, DEVCFG_PROP_INFO_OEM);
+    if (status != DAL_SUCCESS) {
+      status = DALSYS_GetDALPropertyHandleStr ("/ac/smmu", hPropAC);
     }
 
-    smem_init_partitions ();
-    result = ACSubsysSecureChannelInit ();
-    if (!result) {
-      result = bam_ac_init ();
-      if (!result) {
-        result = aop_accesscontrol_init ();
-        if (!result) {
-          result = hyp_blsp_initaccess ();
-          if (!result) {
-            result = ACSmmuTargetSpecificApertureConfiguration ();
-            if (!result) {
-              hyp_mutex_init (&gAcMutex);
-              return 0;
-            }
-          }
-        }
+    if (status == DAL_SUCCESS) {
+      if (DALSYS_GetPropertyValue (hPropAC, "disable_smmu_ac", 0, &ACprop) == DAL_SUCCESS) {
+        uSmmuDisable = ACprop.Val.dwVal;
       }
     }
   }
 
-  return result;
+  AcSmmuTargetApertureUpdate (&p_aperture_groups, &uStatic_aperture_size);
+
+  return_value = ACSmmuStaticConfigInit (uSmmuDisable, p_aperture_groups, uStatic_aperture_size);
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  status = DALSYS_GetDALPropertyHandleStrEx ("/ac/autosmmuconfig", hPropAC, DEVCFG_PROP_INFO_OEM);
+  if (status != DAL_SUCCESS) {
+    status = DALSYS_GetDALPropertyHandleStr ("/ac/autosmmuconfig", hPropAC);
+  }
+
+  if (status == DAL_SUCCESS) {
+    if (DALSYS_GetPropertyValue (hPropAC, "smmu_policy_custom_enable", 0, &ACprop) == DAL_SUCCESS) {
+      uACAutoPolicyEnable = ACprop.Val.dwVal;
+    }
+  }
+
+  AcSmmuAutoTargetApertureUpdate (&p_aperture_groups_auto, &uStatic_aperture_size_auto);
+  if (uACAutoPolicyEnable == 1) {
+    return_value = ACSmmuStaticConfigAutoCustom (uSmmuDisable, (aperture *)p_aperture_groups_auto, uStatic_aperture_size_auto);
+    if (return_value != AC_SUCCESS) {
+      return return_value;
+    }
+  }
+
+  smem_init_partitions ();
+
+  return_value = ACSubsysSecureChannelInit ();
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  return_value = bam_ac_init ();
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  return_value = aop_accesscontrol_init ();
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  return_value = hyp_blsp_initaccess ();
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  return_value = ACSmmuTargetSpecificApertureConfiguration ();
+  if (return_value != AC_SUCCESS) {
+    return return_value;
+  }
+
+  hyp_mutex_init (&gAcMutex);
+  return AC_SUCCESS;
 }
 
-// Original: 0x85733eb0
+/**
+  Check, under the AC lock, that the listed VMs own a region.
+
+  Original: 0x85733eb0
+**/
 AC_ERROR_CODE
 ACCheckIfVMsOwnTheRegion (
   hyp_memprot_dstVM_perm_info_t  *pVMList,
@@ -471,15 +328,54 @@ ACCheckIfVMsOwnTheRegion (
   bool32                         bExternalFlag
   )
 {
-  AC_ERROR_CODE  status;
+  AC_ERROR_CODE  eRetVal;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  status = ACSmmuCheckIfVMsOwnTheRegion (pVMList, uNumVms, attr, bExternalFlag);
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return status;
+  ACHypMutexLock ();
+  eRetVal = ACSmmuCheckIfVMsOwnTheRegion (pVMList, uNumVms, attr, bExternalFlag);
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x85733f24
+/**
+  Map IO register regions into a VM's SMMU stage 2.
+
+  Also inlined into ACIODeviceAssignMultipleDest in stock.
+
+  Original: 0x85733f1c
+**/
+__attribute__ ((always_inline)) int
+ACMapIoRange (
+  ACVirtualMachineId         eVm,
+  const ACMapAttributesType  *pAttr,
+  uint32                     uNumMappings
+  )
+{
+  return ACSmmuMapIoRange (eVm, pAttr, uNumMappings);
+}
+
+/**
+  Unmap IO register regions from a VM's SMMU stage 2.
+
+  Also inlined into ACIODeviceAssignMultipleDest in stock.
+
+  Original: 0x85733f20
+**/
+__attribute__ ((always_inline)) int
+ACUnmapIoRange (
+  ACVirtualMachineId           eVm,
+  const ACUnmapAttributesType  *pUnmapAttributes,
+  uint32                       uNumMappings
+  )
+{
+  return ACSmmuUnmapIoRange (eVm, pUnmapAttributes, uNumMappings);
+}
+
+/**
+  Map memory ranges into HLOS, under the AC lock.
+
+  Original: 0x85733f24
+**/
 AC_ERROR_CODE
 ACHlosMapMemoryRange (
   ACMapAddrType  *pMappings,
@@ -487,15 +383,59 @@ ACHlosMapMemoryRange (
   uint32         uPerm
   )
 {
-  AC_ERROR_CODE  status;
+  AC_ERROR_CODE  eRetVal;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  status = ACSmmuHlosMapMemoryRange (pMappings, uNumMappings, uPerm);
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return status;
+  ACHypMutexLock ();
+  eRetVal = ACSmmuHlosMapMemoryRange (pMappings, uNumMappings, uPerm);
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x85733f80
+/**
+  Check that the destination VM permissions are allowed by every locked
+  region the IPA ranges touch.
+
+  @return AC_SUCCESS, or AC_ERR_MEMORY_IS_LOCKED.
+
+  Inlined into ACMapMemoryRange in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) AC_ERROR_CODE
+HypValidateAgainstLockedRegions (
+  const hyp_memprot_ipa_info_t         *IPAinfo,
+  uint32                               IPAInfoSize,
+  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
+  uint32                               dstVMlistsize
+  )
+{
+  uint64         uWriteVmMask;
+  uint64         uReadVmMask;
+  AC_ERROR_CODE  eRetVal;
+  uint32         i;
+
+  eRetVal = AC_SUCCESS;
+
+  uReadVmMask  = ACConvertVmlistToReadMask (destVMlist, dstVMlistsize);
+  uWriteVmMask = ACConvertVmlistToWriteMask (destVMlist, dstVMlistsize);
+
+  for (i = 0; i < IPAInfoSize; i++) {
+    eRetVal = ACLockedRegionsPermissionsAllowed (IPAinfo[i].IPAaddr, IPAinfo[i].IPAsize, uReadVmMask, uWriteVmMask);
+    if (eRetVal != AC_SUCCESS) {
+      return AC_ERR_MEMORY_IS_LOCKED;
+    }
+  }
+
+  return eRetVal;
+}
+
+/**
+  Move IPA ranges from the source VMs to the destination VMs, under the AC
+  lock, once the locked regions allow the new permissions.
+
+  @return An AC_ERROR_CODE.
+
+  Original: 0x85733f80
+**/
 int
 ACMapMemoryRange (
   hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
@@ -506,59 +446,34 @@ ACMapMemoryRange (
   uint32                         uNumMappings
   )
 {
-  uint64_t  Mask;
-  uint64_t  uWriteVmMask;
-  uint64    uReadVmMask;
-  uint8     *p_IPAsize;
-  int       acSmmuMapMemoryRange;
+  AC_ERROR_CODE  eRetVal;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  Mask         = ACConvertVmlistToReadMask (pDestinationVMList, uNumDestinationVm);
-  uWriteVmMask = ACConvertVmlistToWriteMask (pDestinationVMList, uNumDestinationVm);
-  if (uNumMappings) {
-    uReadVmMask          = 0;
-    p_IPAsize            = (uint8 *)&pIPAinfo->IPAsize;
-    acSmmuMapMemoryRange = 107;
-    while (ACLockedRegionsPermissionsAllowed (
-             *(p_IPAsize - 8)
-             | (uint16)(*(p_IPAsize - 7) << 8)
-             | ((uint16)(*(p_IPAsize - 6) | (*(p_IPAsize - 5) << 8)) << 16)
-             | ((uint64)((uint16)(*(p_IPAsize - 4) | (*(p_IPAsize - 3) << 8))
-                         | ((uint16)(*(p_IPAsize - 2) | (*(p_IPAsize - 1) << 8)) << 16)) << 32),
-             *p_IPAsize
-             | (uint16)(p_IPAsize[1] << 8)
-             | ((uint16)(p_IPAsize[2] | (p_IPAsize[3] << 8)) << 16)
-             | ((uint64)((uint16)(p_IPAsize[4] | (p_IPAsize[5] << 8))
-                         | ((uint16)(p_IPAsize[6] | (p_IPAsize[7] << 8)) << 16)) << 32),
-             Mask,
-             uWriteVmMask
-             ) == AC_SUCCESS)
-    {
-      ++uReadVmMask;
-      p_IPAsize += 16;
-      if (uReadVmMask >= uNumMappings) {
-        goto LABEL_5;
-      }
-    }
-  } else {
-LABEL_5:
-    acSmmuMapMemoryRange = ACSmmuMapMemoryRange (
-                             pDestinationVMList,
-                             uNumDestinationVm,
-                             pSourceVmList,
-                             uNumSourceVm,
-                             pIPAinfo,
-                             uNumMappings,
-                             0,
-                             0
-                             );
+  ACHypMutexLock ();
+
+  eRetVal = HypValidateAgainstLockedRegions (pIPAinfo, uNumMappings, pDestinationVMList, uNumDestinationVm);
+  if (eRetVal == AC_SUCCESS) {
+    eRetVal = ACSmmuMapMemoryRange (
+                pDestinationVMList,
+                uNumDestinationVm,
+                pSourceVmList,
+                uNumSourceVm,
+                pIPAinfo,
+                uNumMappings,
+                NULL,
+                NULL
+                );
   }
 
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return acSmmuMapMemoryRange;
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x857340f0
+/**
+  Register a shared memory bridge, under the AC lock.
+
+  Original: 0x857340f0
+**/
 int
 ACMarkMemoryAsSHMBridge (
   hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
@@ -568,54 +483,148 @@ ACMarkMemoryAsSHMBridge (
   ACVirtualMachineId             eCallerVmId
   )
 {
-  int  acSmmuAddToSharedMemoryTable;
+  AC_ERROR_CODE  eRetVal;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  acSmmuAddToSharedMemoryTable = ACSmmuAddToSharedMemoryTable (pDestinationVMList, uNumDestinationVm, pMappings, uHandle, eCallerVmId);
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return acSmmuAddToSharedMemoryTable;
+  ACHypMutexLock ();
+  eRetVal = ACSmmuAddToSharedMemoryTable (pDestinationVMList, uNumDestinationVm, pMappings, uHandle, eCallerVmId);
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x85734164
+/**
+  Drop a VM's ownership of a shared memory bridge, under the AC lock.
+
+  Original: 0x85734164
+**/
 int
 ACHypDeleteSHMBridge (
   uint64              uHandle,
   ACVirtualMachineId  eCallerVmId
   )
 {
-  int  acSmmuRemoveVMOwnershipFromSharedMemoryTable;
+  AC_ERROR_CODE  eRetVal;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  acSmmuRemoveVMOwnershipFromSharedMemoryTable = ACSmmuRemoveVMOwnershipFromSharedMemoryTable (uHandle, eCallerVmId, AC_VM_TZ);
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return acSmmuRemoveVMOwnershipFromSharedMemoryTable;
+  ACHypMutexLock ();
+  eRetVal = ACSmmuRemoveVMOwnershipFromSharedMemoryTable (uHandle, eCallerVmId, AC_VM_TZ);
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x857341bc
-void *
-ACAllocateMemory (
-  uint64  uSize
+/**
+  Map memory ranges with per destination memory attributes.
+
+  The AC front end types are converted to the hyp_memprot types the SMMU
+  back end takes (destination VM list, IPA list, output addresses and
+  destination attributes), and the ranges are mapped under the AC lock.
+
+  @return An AC_ERROR_CODE.
+
+  Original: 0x85733948
+**/
+int
+ACMapMemoryRangeExt (
+  ACDestinationVmAndMemAttrType  *pACDestinationVmAndMemAttrList,
+  uint32                         uNumDestinationVmAndMemAttr,
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  ACMapAddrType                  *pMappings,
+  uint32                         uNumMappings
   )
 {
-  if (HIDWORD (uSize)) {
-    hyp_log (3u, "AC malloc parameter size more than 32 bits");
-    return 0;
-  } else {
-    uACHypMemAllocSize += uSize;
-    return hyp_malloc (uSize);
+  uint64                         *pOutPutAddresses;
+  ACDestinationAttrType          *pDestinationAttrInfo;
+  int                            eRetVal;
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList;
+  hyp_memprot_ipa_info_t         *pIPAinfo;
+  uint32                         i;
+
+  pOutPutAddresses     = NULL;
+  pDestinationAttrInfo = NULL;
+  pIPAinfo             = NULL;
+
+  if ((pACDestinationVmAndMemAttrList == NULL) || (pSourceVmList == NULL) || (pMappings == NULL)) {
+    return AC_ERR_NULL_POINTER;
   }
-}
 
-// Original: 0x857341fc
-void
-ACFreeMemory (
-  void    *pNode,
-  uint64  uSize
-  )
-{
-  memset (pNode, 0, uSize);
-  uACHypMemFreeSize += uSize;
-  hyp_free (pNode);
+  if ((uNumDestinationVmAndMemAttr == 0) || (uNumSourceVm == 0) || (uNumMappings == 0)) {
+    return AC_FAILURE;
+  }
+
+  pDestinationVMList = ACAllocateMemory (uNumDestinationVmAndMemAttr * sizeof (hyp_memprot_dstVM_perm_info_t));
+  if (pDestinationVMList == NULL) {
+    return AC_ERR_MALLOC_FAILED;
+  }
+
+  for (i = 0; i < uNumDestinationVmAndMemAttr; i++) {
+    pDestinationVMList[i].dstVM     = pACDestinationVmAndMemAttrList[i].eDestinationVm;
+    pDestinationVMList[i].dstVMperm = pACDestinationVmAndMemAttrList[i].uPermissions;
+    pDestinationVMList[i].ctx       = pACDestinationVmAndMemAttrList[i].ctx;
+    pDestinationVMList[i].ctxsize   = pACDestinationVmAndMemAttrList[i].uCtxSize;
+  }
+
+  pIPAinfo = ACAllocateMemory (uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+  if (pIPAinfo == NULL) {
+    eRetVal = AC_ERR_MALLOC_FAILED;
+    goto exit;
+  }
+
+  for (i = 0; i < uNumMappings; i++) {
+    pIPAinfo[i].IPAaddr = pMappings[i].uInputAddr;
+    pIPAinfo[i].IPAsize = pMappings[i].uSize;
+  }
+
+  pOutPutAddresses = ACAllocateMemory (uNumMappings * sizeof (uint64));
+  if (pOutPutAddresses == NULL) {
+    eRetVal = AC_ERR_MALLOC_FAILED;
+    goto exit;
+  }
+
+  for (i = 0; i < uNumMappings; i++) {
+    pOutPutAddresses[i] = pMappings[i].uOutputAddr;
+  }
+
+  pDestinationAttrInfo = ACAllocateMemory (uNumDestinationVmAndMemAttr * sizeof (ACDestinationAttrType));
+  if (pDestinationAttrInfo == NULL) {
+    eRetVal = AC_ERR_MALLOC_FAILED;
+    goto exit;
+  }
+
+  for (i = 0; i < uNumDestinationVmAndMemAttr; i++) {
+    pDestinationAttrInfo[i].eShareability  = pACDestinationVmAndMemAttrList[i].eShareability;
+    pDestinationAttrInfo[i].eMemAttributes = pACDestinationVmAndMemAttrList[i].eMemAttributes;
+  }
+
+  ACHypMutexLock ();
+  eRetVal = ACSmmuMapMemoryRange (
+              pDestinationVMList,
+              uNumDestinationVmAndMemAttr,
+              (uint32 *)pSourceVmList,
+              uNumSourceVm,
+              pIPAinfo,
+              uNumMappings,
+              pOutPutAddresses,
+              pDestinationAttrInfo
+              );
+  ACHypMutexUnlock ();
+
+exit:
+  ACFreeMemory (pDestinationVMList, uNumDestinationVmAndMemAttr * sizeof (hyp_memprot_dstVM_perm_info_t));
+
+  if (pIPAinfo != NULL) {
+    ACFreeMemory (pIPAinfo, uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+  }
+
+  if (pOutPutAddresses != NULL) {
+    ACFreeMemory (pOutPutAddresses, uNumMappings * sizeof (uint64));
+  }
+
+  if (pDestinationAttrInfo != NULL) {
+    ACFreeMemory (pDestinationAttrInfo, uNumDestinationVmAndMemAttr * sizeof (ACDestinationAttrType));
+  }
+
+  return eRetVal;
 }
 
 /**
@@ -657,7 +666,17 @@ ACValidateSid (
   return TRUE;
 }
 
-// Original: 0x857342b0
+/**
+  Assign whitelisted SIDs to a VM, under the AC lock.
+
+  Assigning to TZ parks the SIDs on AC_VM_UNMAPPED; SIDs that have no entry
+  yet (E_NO_ENTRY) are not an error then.
+
+  @return AC_SUCCESS, AC_ERR_SID_VALIDATION_FAIL or
+          AC_ERR_SID2VM_SMMU_API_FAILED.
+
+  Original: 0x857342b0
+**/
 int
 ACMapSidToVM (
   SMMU_Instance_e_type  uSmmuInstance,
@@ -666,65 +685,113 @@ ACMapSidToVM (
   ACVirtualMachineId    uDestinationVm
   )
 {
-  int  ret;
-  int  ret2;
+  AC_ERROR_CODE  eRetVal;
+  int            ret;
 
-  hyp_mutex_lock ((uint32 *)&gAcMutex.lock);
-  if (ACValidateSid (pSIDList, uNumSIDs)) {
-    if (uDestinationVm != AC_VM_TZ) {
-      if (!SMMU_SetDynamicSID2VMID (uSmmuInstance, pSIDList, uNumSIDs, uDestinationVm)) {
-        ret2 = 0;
-        goto LABEL_10;
-      }
+  eRetVal = AC_SUCCESS;
 
-      goto LABEL_8;
-    }
+  ACHypMutexLock ();
 
-    ret  = SMMU_SetDynamicSID2VMID (uSmmuInstance, pSIDList, uNumSIDs, AC_VM_UNMAPPED);
-    ret2 = 0;
-    if (ret && (ret != 41)) {
-LABEL_8:
-      ret2 = 49;
+  if (!ACValidateSid (pSIDList, uNumSIDs)) {
+    eRetVal = AC_ERR_SID_VALIDATION_FAIL;
+  } else if (uDestinationVm == AC_VM_TZ) {
+    ret = (int)SMMU_SetDynamicSID2VMID (uSmmuInstance, pSIDList, uNumSIDs, AC_VM_UNMAPPED);
+    if ((ret != 0) && (ret != E_NO_ENTRY)) {
+      eRetVal = AC_ERR_SID2VM_SMMU_API_FAILED;
     }
   } else {
-    ret2 = 50;
+    //
+    // As in stock, the full 64-bit result is tested here.
+    //
+    if (SMMU_SetDynamicSID2VMID (uSmmuInstance, pSIDList, uNumSIDs, uDestinationVm) != 0) {
+      eRetVal = AC_ERR_SID2VM_SMMU_API_FAILED;
+    }
   }
 
-LABEL_10:
-  hyp_mutex_unlock ((uint32 *)&gAcMutex.lock);
-  return ret2;
+  ACHypMutexUnlock ();
+
+  return eRetVal;
 }
 
-// Original: 0x85734368
+/**
+  Free AC heap memory, clearing it first.
+
+  Also inlined into ACMapMemoryRangeExt in stock.
+
+  Original: 0x857341fc
+**/
+__attribute__ ((always_inline)) void
+ACFreeMemory (
+  void    *pNode,
+  uint64  uSize
+  )
+{
+  memset (pNode, 0, uSize);
+  uACHypMemFreeSize += uSize;
+  hyp_free (pNode);
+}
+
+/**
+  Allocate AC heap memory. Sizes of 4 GB or more are refused.
+
+  Original: 0x857341bc
+**/
+void *
+ACAllocateMemory (
+  uint64  uSize
+  )
+{
+  if ((uSize >> 32) != 0) {
+    hyp_log (HYP_LOG_ERROR, "AC malloc parameter size more than 32 bits");
+    return NULL;
+  }
+
+  uACHypMemAllocSize += uSize;
+  return hyp_malloc (uSize);
+}
+
+/**
+  Log a fatal AC error.
+
+  Original: 0x85734368
+**/
 void
 ACFatalError (
   AC_ERROR_CODE  eError
   )
 {
-  hyp_log (4u, "Hyp Fatal from AC %x", eError);
+  hyp_log (HYP_LOG_FATAL, "Hyp Fatal from AC %x", eError);
 }
 
-// Original: 0x85734380
+/**
+  Advance the timestamp log to its next entry and clear it.
+
+  Original: 0x85734380
+**/
 void
 ACGetLogIndex (
   void
   )
 {
-  uint32  value;
+  hyp_mutex_lock (&gAcLogMutex);
 
-  hyp_mutex_lock ((uint32 *)&gAcLogMutex.lock);
-  if (ACLogHistoryInfoIdx + 1 <= 0xF) {
-    value = ACLogHistoryInfoIdx + 1;
+  if (ACLogHistoryInfoIdx + 1 > ARRAY_SIZE (ACLogHistoryInfo) - 1) {
+    ACLogHistoryInfoIdx = 0;
   } else {
-    value = 0;
+    ACLogHistoryInfoIdx = ACLogHistoryInfoIdx + 1;
   }
 
-  ACLogHistoryInfoIdx = value;
-  memset (&ACLogHistoryInfo[value], 0, sizeof (ACLogHistory));
-  hyp_mutex_unlock ((uint32 *)&gAcLogMutex.lock);
+  memset (&ACLogHistoryInfo[ACLogHistoryInfoIdx], 0, sizeof (ACLogHistory));
+
+  hyp_mutex_unlock (&gAcLogMutex);
 }
 
-// Original: 0x857343e0
+/**
+  Record a hyp_assign timestamp in the current log entry. The entry stage
+  opens a new entry.
+
+  Original: 0x857343e0
+**/
 void
 ACLogTimeStamp (
   ACSmmuTimeStampLocaiton  eType
@@ -733,52 +800,52 @@ ACLogTimeStamp (
   switch (eType) {
     case AC_HYP_ASSIGN_ENTRY:
       ACGetLogIndex ();
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_entry = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_entry = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_HYP_ASSIGN_BEFORE_MAP_AND_COPY_AND_UNMAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAc_hyp_assign_before_map_and_copy_and_unmap = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAc_hyp_assign_before_map_and_copy_and_unmap = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_HYP_ASSIGN_AFTER_MAP_AND_COPY_AND_UNMAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAc_hyp_assign_after_map_and_copy_and_unmap = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAc_hyp_assign_after_map_and_copy_and_unmap = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_HYP_ASSIGN_BEFOREAC:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_beforeAC = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_beforeAC = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_AFTER_VALIDATIONS:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_validations = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_validations = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_BEFORE_TZ_ASSIGN:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_TZ_assign = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_TZ_assign = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_AFTER_TZ_ASSIGN:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_TZ_assign = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_TZ_assign = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_BEFORE_UNMAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_unmap = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_unmap = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_AFTER_UNMAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_unmap = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_unmap = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_BEFORE_MAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_map = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_map = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_AFTER_MAP:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_map = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_map = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_HYP_ASSIGN_AFTERAC:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_afterAC = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_afterAC = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_HYP_ASSIGN_EXIT:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_exit = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uHyp_assign_exit = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_BEFORE_SMC:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_smc = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_before_smc = AC_LOG_TIMESTAMP_REG;
       break;
     case AC_AC_AFTER_SMC:
-      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_smc = (*(volatile uint32 *)0x17C23000ULL);
+      ACLogHistoryInfo[ACLogHistoryInfoIdx].uAC_after_smc = AC_LOG_TIMESTAMP_REG;
       break;
     default:
-      return;
+      break;
   }
 }
 
@@ -823,10 +890,10 @@ ACIODeviceAssignMultipleDest (
   int                    eRetVal;
   uint32                 uNumMappings;
   uint32                 uNumExternalSids;
+  uint32                 j;
+  uint32                 i;
   ACVirtualMachineId     eSourceVm;
   ACVirtualMachineId     eDestVm;
-  uint32                 i;
-  uint32                 j;
 
   pDeviceInfo = NULL;
 
@@ -903,7 +970,7 @@ ACIODeviceAssignMultipleDest (
   for (i = 0; i < uNumSource; i++) {
     eSourceVm = pSourceVmList[i];
     if ((uNumMappings != 0) && (eSourceVm != AC_VM_UNMAPPED)) {
-      eRetVal = ACSmmuUnmapIoRange (eSourceVm, pUnmapAttr, uNumMappings);
+      eRetVal = ACUnmapIoRange (eSourceVm, pUnmapAttr, uNumMappings);
       if (eRetVal != AC_SUCCESS) {
         return eRetVal;
       }
@@ -937,7 +1004,7 @@ ACIODeviceAssignMultipleDest (
 
     eDestVm = (ACVirtualMachineId)pDestVMlist[i].dstVM;
     if (eDestVm != AC_VM_UNMAPPED) {
-      eRetVal = ACSmmuMapIoRange (eDestVm, pMapAttr, uNumMappings);
+      eRetVal = ACMapIoRange (eDestVm, pMapAttr, uNumMappings);
       if (eRetVal != AC_SUCCESS) {
         break;
       }
@@ -949,7 +1016,11 @@ ACIODeviceAssignMultipleDest (
   #undef AC_IO_DEVICE_MAX_MAPPINGS
 }
 
-// Original: 0x857348a8
+/**
+  Move an IO device from one VM to another with read/write access.
+
+  Original: 0x857348a8
+**/
 int
 ACIODeviceAssign (
   const char          *sDeviceName,
@@ -957,80 +1028,85 @@ ACIODeviceAssign (
   ACVirtualMachineId  uDestinationVm
   )
 {
-  hyp_memprot_dstVM_perm_info_t  pDestVMlist;
-  ACVirtualMachineId             uSourceVma;
+  hyp_memprot_dstVM_perm_info_t  destinationInfo;
 
-  uSourceVma            = uSourceVm;
-  pDestVMlist.dstVM     = uDestinationVm;
-  pDestVMlist.dstVMperm = 6;
-  pDestVMlist.ctx       = 0;
-  pDestVMlist.ctxsize   = 0;
-  return ACIODeviceAssignMultipleDest (sDeviceName, &uSourceVma, 1u, &pDestVMlist, 1u);
+  destinationInfo.dstVM     = uDestinationVm;
+  destinationInfo.dstVMperm = AC_PERM_RW;
+  destinationInfo.ctx       = 0;
+  destinationInfo.ctxsize   = 0;
+
+  return ACIODeviceAssignMultipleDest (sDeviceName, &uSourceVm, 1, &destinationInfo, 1);
 }
 
-// Original: 0x85734910
+/**
+  Common memory permission query. As in stock, checkTzMemoryList is
+  ignored and the query tail-calls ACHypGetMemoryPerm.
+
+  Original: 0x8573490c
+**/
+uint32
+ACGetMemoryPermCommon (
+  uint64          uStart,
+  uint64          uSize,
+  ACMemoryVmInfo  *pVMInfo,
+  uint32          uVMInfoSize,
+  bool32          checkTzMemoryList
+  )
+{
+  return ACHypGetMemoryPerm (uStart, uSize, pVMInfo, uVMInfoSize);
+}
+
+/**
+  Clear the TZ secure channel shared with a VM.
+
+  The first channel listing the VM as a destination is mapped into the
+  hypervisor stage 1, zeroed and unmapped again.
+
+  @return AC_SUCCESS, or AC_FAILURE when the channel is not found or
+          cannot be mapped or unmapped.
+
+  Original: 0x85734910
+**/
 int
 ACResetSharedChannel (
   ACVirtualMachineId  uChannelVm
   )
 {
-  uint64                value;
-  ACTZSubsysSecChannel  *actzSecChannels;
-  uint32                dstVMCnt;
-  uint32                value2;
-  uint32                *dstVM;
-  uint64_t              IPAsize;
-  int                   result;
-  VMMapAttr_t           vm_map_attr;
+  uint32_t     i;
+  uint32_t     j;
+  VMMapAttr_t  vm_map_attr;
 
-  *(_QWORD *) &vm_map_attr.perm = 0x300000006LL;
-  vm_map_attr.cacheAttr         = VM_CACHE_OUTER_WT_INNER_WT;
-  if (ACTZSecChannelLength) {
-    value           = 0;
-    actzSecChannels = ACTZSecChannels;
-    while (1) {
-      dstVMCnt = actzSecChannels->dstVMCnt;
-      if (dstVMCnt) {
-        break;
-      }
+  vm_map_attr.perm      = VM_PERM_RW;
+  vm_map_attr.shareAttr = VM_SHARE_INNER;
+  vm_map_attr.cacheAttr = VM_CACHE_OUTER_WT_INNER_WT;
 
-LABEL_7:
-      ++value;
-      ++actzSecChannels;
-      if (value >= ACTZSecChannelLength) {
-        goto LABEL_8;
+  for (i = 0; i < ACTZSecChannelLength; i++) {
+    for (j = 0; j < ACTZSecChannels[i].dstVMCnt; j++) {
+      if (ACTZSecChannels[i].dstVM[j] == uChannelVm) {
+        goto found;
       }
     }
-
-    value2 = 0;
-    dstVM  = actzSecChannels->dstVM;
-    while (*dstVM != uChannelVm) {
-      ++value2;
-      ++dstVM;
-      if (value2 >= dstVMCnt) {
-        goto LABEL_7;
-      }
-    }
-
-    IPAsize                = actzSecChannels->IPAsize;
-    vm_map_attr.inputAddr  = actzSecChannels->IPAaddr;
-    vm_map_attr.outputAddr = vm_map_attr.inputAddr;
-    vm_map_attr.size       = IPAsize;
-    if (VMMap (AC_VM_HYP, &vm_map_attr)) {
-      hyp_log (3u, "%s Channel VMMap Failed.", "ACResetSharedChannel");
-    } else {
-      memset (actzSecChannels->IPAaddr, 0, actzSecChannels->IPAsize);
-      result = VMUnmap (AC_VM_HYP, actzSecChannels->IPAaddr, actzSecChannels->IPAsize);
-      if (!result) {
-        return result;
-      }
-
-      hyp_log (3u, "%s Channel VMUnmap Failed.", "ACResetSharedChannel");
-    }
-  } else {
-LABEL_8:
-    hyp_log (3u, "%s Channel not found.", "ACResetSharedChannel");
   }
 
-  return 1;
+  hyp_log (HYP_LOG_ERROR, "%s Channel not found.", __func__);
+  return AC_FAILURE;
+
+found:
+  vm_map_attr.inputAddr  = ACTZSecChannels[i].IPAaddr;
+  vm_map_attr.outputAddr = ACTZSecChannels[i].IPAaddr;
+  vm_map_attr.size       = ACTZSecChannels[i].IPAsize;
+
+  if (VMMap (AC_VM_HYP, &vm_map_attr) != 0) {
+    hyp_log (HYP_LOG_ERROR, "%s Channel VMMap Failed.", __func__);
+    return AC_FAILURE;
+  }
+
+  memset ((void *)ACTZSecChannels[i].IPAaddr, 0, ACTZSecChannels[i].IPAsize);
+
+  if (VMUnmap (AC_VM_HYP, ACTZSecChannels[i].IPAaddr, ACTZSecChannels[i].IPAsize) != 0) {
+    hyp_log (HYP_LOG_ERROR, "%s Channel VMUnmap Failed.", __func__);
+    return AC_FAILURE;
+  }
+
+  return AC_SUCCESS;
 }
