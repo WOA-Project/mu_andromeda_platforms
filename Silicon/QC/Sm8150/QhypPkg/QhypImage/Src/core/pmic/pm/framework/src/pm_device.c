@@ -79,7 +79,7 @@ pm_get_ac_dest_info (
 {
   pm_err_flag_type  err_flag = PM_ERR_FLAG_SUCCESS;
 
-  destInfo->dstVMperm = AC_PERM_RW;
+  destInfo->dstVMperm = VM_PERM_RW;
   destInfo->ctx       = 0;
   destInfo->ctxsize   = 0;
 

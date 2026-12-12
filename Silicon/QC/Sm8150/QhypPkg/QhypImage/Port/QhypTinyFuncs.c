@@ -30,15 +30,6 @@ uint8  hyp_s2_fatal_flag;
 // Tail calls (stock: single B instruction).
 //
 
-// Original: 0x8572e874
-pm_err_flag_type
-pm_init (
-  void
-  )
-{
-  return pm_init_image ();
-}
-
 // Original: 0x85725f3c
 void
 int_restore_at_cpu (

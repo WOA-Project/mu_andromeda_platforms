@@ -7,6 +7,14 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define TZ_INFO_GET_SECURE_STATE_ID     0x02000604u
+#define TZ_INFO_GET_SECURE_STATE_PARAM  1u
+#define TZ_SECURE_STATE_S2_NOOP_BIT     0x4u
+#define HYP_SMC_ERR_NOT_SUPPORTED       (-2147483647) /* 0x80000001, sign-extended as in stock */
+
+//
 // Data
 //
 extern hyp_syscall_entry_t  hyp_syscall_entry_smc_set_s2_noop_flag;
@@ -21,10 +29,10 @@ hyp_syscall_entry_t  hyp_syscall_entry_smc_set_s2_noop_flag = { .smc_id = 0x200f
 /**
   Syscall: set the stage 2 fatal fault flag (hyp_s2_fatal_flag).
 
-  Only allowed when TZ reports the feature (SMC 0x2000604, response bit 2).
+  Only allowed when TZ reports the feature in its secure state word.
 
-  @retval 0           Flag set.
-  @retval 0x80000001  Not supported by TZ.
+  @retval 0                   Flag set.
+  @retval 0xFFFFFFFF80000001  Not supported by TZ.
 
   Original: 0x85717428
 **/
@@ -33,14 +41,14 @@ smc_set_s2_noop_flag (
   el2_reg_t  flag
   )
 {
-  uint32  fatal_flag;
-  _BYTE   features_rsp[24];
+  hyp_smc_rsp_t  rsp;
 
-  fatal_flag = flag;
-  if (hyp_make_smc (0x2000604u, 0x80000000, 0x7FFFFFFFu, 1u, 0, features_rsp) || ((features_rsp[0] & 4) == 0)) {
-    return -2147483647;
+  if ((hyp_make_smc (TZ_INFO_GET_SECURE_STATE_ID, 0x80000000u, 0x7FFFFFFFu, TZ_INFO_GET_SECURE_STATE_PARAM, 0, &rsp) == 0) &&
+      ((rsp.data[0] & TZ_SECURE_STATE_S2_NOOP_BIT) != 0))
+  {
+    hyp_setS2fatalflag ((uint8)flag);
+    return 0;
   }
 
-  hyp_setS2fatalflag (fatal_flag);
-  return 0;
+  return HYP_SMC_ERR_NOT_SUPPORTED;
 }
