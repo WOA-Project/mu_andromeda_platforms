@@ -1,15 +1,28 @@
 /** @file
   QHYP port of core/pmic/spmi/src/core/hal/hoya/hw/v5/GeniImage.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SPMI GENI firmware image: the configuration registers and the
+  configuration RAM program of the SPMI master serial engine.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define SPMI_GENI_CFG_REGn(base, n)  (*(volatile uint32 *)((base) + 0x0140A100u + 4u * (n)))
+#define SPMI_GENI_CFG_RAMn(base, n)  (*(volatile uint32 *)((base) + 0x0140A200u + 4u * (n)))
+
+//
 // Data
 //
+static const uint32  GENI_CFG_RAM_COUNT;
 static const uint32  GENI_CFG_RAM_VALUES[101];
+
+/* Folded into SpmiHal_LoadFirmware in stock (no storage). */
+static const uint32  GENI_CFG_RAM_COUNT = 101;
 
 /* 0x85746860 HYP_CODE1 */
 static const uint32  GENI_CFG_RAM_VALUES[101] = {
@@ -119,60 +132,53 @@ static const uint32  GENI_CFG_RAM_VALUES[101] = {
 // Code
 //
 
-// Original: 0x85730dbc
+/**
+  Loads the GENI firmware: the configuration registers, then up to
+  uNumRamRegs (at most GENI_CFG_RAM_COUNT) configuration RAM words.
+
+  Original: 0x85730dbc
+**/
 void
 SpmiHal_LoadFirmware (
   uint8   *spmi_base_addr,
   uint16  uNumRamRegs
   )
 {
-  uint8         *ptr;
-  uint64        value;
-  const uint32  *ptr2;
-  int           value2;
+  uint32  i;
 
-  *(volatile uint32 *)(spmi_base_addr + 0x140A100) = 33691775;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A104) = 163707;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A108) = 30399;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A10C) = 522494;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A110) = 1048318;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A114) = 545784491;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A118) = 21778;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A11C) = 59244545;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A120) = 543;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A124) = 522494;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A128) = 1048318;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A12C) = 266240;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A130) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A134) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A138) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A13C) = 3000470;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A140) = 9;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A144) = 2081789;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A148) = 524546;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A14C) = 0x100000;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A150) = 8;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A154) = 2131968;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A158) = 6862848;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A15C) = 2048;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A160) = 4730880;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A164) = 5592405;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A168) = 3766849;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A16C) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A170) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A174) = 0;
-  *(volatile uint32 *)(spmi_base_addr + 0x140A178) = 0;
-  if (uNumRamRegs) {
-    ptr   = spmi_base_addr + 21012992;
-    value = 1;
-    ptr2  = GENI_CFG_RAM_VALUES;
-    do {
-      value2                  = *ptr2++;
-      *(volatile uint32 *)ptr = value2;
-      ptr                    += 4;
-      if (value > 0x64) {
-        break;
-      }
-    } while (value++ < uNumRamRegs);
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 0)  = 0x0202187F;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 1)  = 0x00027F7B;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 2)  = 0x000076BF;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 3)  = 0x0007F8FE;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 4)  = 0x000FFEFE;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 5)  = 0x208802AB;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 6)  = 0x00005512;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 7)  = 0x03880001;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 8)  = 0x0000021F;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 9)  = 0x0007F8FE;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 10) = 0x000FFEFE;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 11) = 0x00041000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 12) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 13) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 14) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 15) = 0x002DC896;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 16) = 0x00000009;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 17) = 0x001FC3FD;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 18) = 0x00080102;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 19) = 0x00100000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 20) = 0x00000008;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 21) = 0x00208800;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 22) = 0x0068B800;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 23) = 0x00000800;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 24) = 0x00483000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 25) = 0x00555555;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 26) = 0x00397A41;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 27) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 28) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 29) = 0x00000000;
+  SPMI_GENI_CFG_REGn (spmi_base_addr, 30) = 0x00000000;
+
+  for (i = 0; (i < uNumRamRegs) && (i < GENI_CFG_RAM_COUNT); i++) {
+    SPMI_GENI_CFG_RAMn (spmi_base_addr, i) = GENI_CFG_RAM_VALUES[i];
   }
 }

@@ -133,14 +133,6 @@ map_ADSP_Secure_Table (
 {
 }
 
-// Original: 0x85718f28
-void
-hyp_msg_tracker_delete (
-  hyp_msg_tracker_t  *tracker
-  )
-{
-}
-
 // Original: 0x8572e448
 void
 smem_spin_locks_clear (

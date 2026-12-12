@@ -1,10 +1,19 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_tee_client_api.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Shared memory lane for hypervisor TEE clients: a small heap carved from
+  hyp_shm_heap, registered with TZ as a SHM bridge.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// Local definitions
+//
+#define HYP_LOG_ERROR      4u
+#define HYP_SHM_HEAP_SIZE  0x10000u
 
 //
 // Data
@@ -41,69 +50,80 @@ static mem_heap_type  hypShmBridgeHeapDesc;
 // Code
 //
 
-// Original: 0x85718f84
+/**
+  Initializes the shared memory heap and creates its SHM bridge (HYP RW,
+  read-only for TZ).
+
+  Original: 0x85718f84
+**/
 void
 hypSharedMemoryBridgeInit (
   void
   )
 {
-  hyp_memprot_dstVM_perm_info_t  hypDstVMList;
-  ACMapAddrType                  pMappings;
+  AC_ERROR_CODE                  ret;
   uintnt                         sharedBridgeHandle;
+  hyp_memprot_dstVM_perm_info_t  hypDstVMList = { AC_VM_HYP, VM_PERM_RW, 0, 0 };
+  ACMapAddrType                  hypShmAddr   = { HYP_SHM_HEAP_SIZE, (uint64)hyp_shm_heap, (uint64)hyp_shm_heap };
 
-  pMappings.uOutputAddr                      = (uint64)hyp_shm_heap;
-  pMappings.uSize                            = 0x10000;
-  pMappings.uInputAddr                       = (uint64)hyp_shm_heap;
-  shm_mem_magic_number.magic_num_index       = 0;
-  *(_QWORD *) &hypDstVMList.dstVM            = 0x600000004LL;
-  hypDstVMList.ctx                           = 0;
-  *(_QWORD *) &hypDstVMList.ctxsize          = 0;
   shm_mem_magic_number.magic_num             = magic_num;
   shm_mem_magic_number.magic_num_index_array = magic_num_index_array;
-  if (mem_init_heap (&hypShmBridgeHeapDesc, &shm_mem_magic_number, hyp_shm_heap, 0x10000u) == 1) {
-    hypShmInitDone = 1;
+  shm_mem_magic_number.magic_num_index       = 0;
+
+  if (mem_init_heap (&hypShmBridgeHeapDesc, &shm_mem_magic_number, hyp_shm_heap, HYP_SHM_HEAP_SIZE) == 1) {
+    hypShmInitDone = TRUE;
   }
 
-  if (ACCreateSHMBridge (&pMappings, &hypDstVMList, 1u, 4u, 0, &sharedBridgeHandle)) {
-    hyp_log (4u, "Failed to create the  hyp shared memory bridge region");
+  ret = ACCreateSHMBridge (&hypShmAddr, &hypDstVMList, 1, VM_PERM_R, FALSE, &sharedBridgeHandle);
+  if (ret != AC_SUCCESS) {
+    hyp_log (HYP_LOG_ERROR, "Failed to create the  hyp shared memory bridge region");
   }
 }
 
-// Original: 0x8571906c
+/**
+  Allocates shm->size bytes of shared memory into shm->buffer.
+
+  Original: 0x8571906c
+**/
 teec_result_t
 teec_alloc_shared_memory_lane (
   teec_context_t  *context,
   teec_shm_t      *shm
   )
 {
-  void  *buffer2;
+  IxErrnoType  ret;
+  uint32       dwSize;
 
   if (!hypShmInitDone) {
     return E_FAILURE;
   }
 
-  if (!shm) {
+  if (shm == NULL) {
     return E_BAD_ADDRESS;
   }
 
-  buffer2     = mem_malloc (&hypShmBridgeHeapDesc, &shm_mem_magic_number, shm->size);
-  shm->buffer = buffer2;
-  if (buffer2) {
-    return E_SUCCESS;
+  dwSize      = shm->size;
+  shm->buffer = mem_malloc (&hypShmBridgeHeapDesc, &shm_mem_magic_number, dwSize);
+  if (shm->buffer == NULL) {
+    ret = E_NO_MEMORY;
   } else {
-    return E_NO_MEMORY;
+    ret = E_SUCCESS;
   }
+
+  return ret;
 }
 
-// Original: 0x857190d4
+/**
+  Frees a buffer allocated by teec_alloc_shared_memory_lane.
+
+  Original: 0x857190d4
+**/
 void
 teec_free_shared_memory_lane (
   teec_shm_t  *shm_handle
   )
 {
-  if (shm_handle) {
-    if (hypShmInitDone) {
-      mem_free (&hypShmBridgeHeapDesc, &shm_mem_magic_number, shm_handle->buffer);
-    }
+  if ((shm_handle != NULL) && hypShmInitDone) {
+    mem_free (&hypShmBridgeHeapDesc, &shm_mem_magic_number, shm_handle->buffer);
   }
 }

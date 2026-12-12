@@ -1,10 +1,26 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/components/policy_manager/hyp_mdm_policy.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMC message trackers: one per CPU, recording the routing policy and the
+  calling VM of the message being handled, plus a copy of the tracker of an
+  interrupted message.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// Local definitions
+//
+#define HYP_LOG_ERROR  4u
+
+#define HYP_MSG_TRACKER_CPUS  8u
+
+#define HYP_SMC_OWNER_MASK      0x3F000000u
+#define HYP_SMC_OWNER_TZ_APPS   0x32000000u /* owner 50 */
+#define HYP_SMC_SVC_MASK        0x0000FF00u
+#define HYP_SMC_SVC_APP_MGR     0x00000100u
 
 //
 // Data
@@ -22,7 +38,14 @@ static hyp_msg_tracker_t  g_hyp_interrupted_tracker;
 // Code
 //
 
-// Original: 0x85718d68
+/**
+  Returns the routing policy of msg_id: app manager services go to the app
+  manager, everything else is handled locally. Unknown SMCs (no syscall
+  entry) go to TZ.
+
+  Original: 0x85718d68. Also inlined into hyp_msg_tracker_create in stock.
+**/
+__attribute__ ((always_inline))
 uint32
 convert_msg_id_to_routing_policy (
   uint32               msg_id,
@@ -31,90 +54,85 @@ convert_msg_id_to_routing_policy (
 {
   uint32  ret;
 
-  if ((msg_id & 0xFF00) == 0x100) {
-    ret = 3;
+  if ((msg_id & HYP_SMC_SVC_MASK) == HYP_SMC_SVC_APP_MGR) {
+    ret = MSG_ROUTE_TO_APP_MGR;
   } else {
-    ret = 1;
+    ret = MSG_ROUTE_TO_LOCAL;
   }
 
-  if (syscall_ref) {
-    return ret;
-  } else {
-    return 0;
+  if (syscall_ref == NULL) {
+    ret = MSG_ROUTE_TO_TZ;
   }
+
+  return ret;
 }
 
-// Original: 0x85718d84
+/**
+  (Re)initializes the tracker of the current CPU for msg_id.
+
+  Original: 0x85718d84
+**/
 struct hyp_msg_tracker_s *
 hyp_msg_tracker_create (
   uint32               msg_id,
   hyp_syscall_entry_t  *syscall_ref
   )
 {
-  int64              cpu;
-  hyp_msg_tracker_s  *result;
-  int                value;
-  uint32             value2;
-  uint32             policy2;
   hyp_msg_tracker_t  *p;
-  int                avmid2;
+  uint8              cpu_id;
 
-  cpu    = (uint8)hyp_current_cpu ();
-  result = &g_hyp_per_cpu_msg_trackers[(uint32)cpu];
-  if ((msg_id & 0xFF00) == 0x100) {
-    value = 3;
-  } else {
-    value = 1;
-  }
+  cpu_id = (uint8)hyp_current_cpu ();
+  p      = &g_hyp_per_cpu_msg_trackers[cpu_id];
 
-  result->syscall_ref = syscall_ref;
-  value2              = msg_id & 0x3F000000;
-  if (syscall_ref) {
-    policy2 = value;
-  } else {
-    policy2 = 0;
-  }
+  p->state       = MSG_STATE_INIT;
+  p->policy      = convert_msg_id_to_routing_policy (msg_id, syscall_ref);
+  p->syscall_ref = syscall_ref;
 
-  result->state  = MSG_STATE_INIT;
-  result->policy = policy2;
-  if ((value2 != 838860800) || ((msg_id & 0xFF00) == 0x100)) {
-    p = &g_hyp_per_cpu_msg_trackers[cpu];
-    if (value2 == 838860800) {
-      avmid2 = 3;
-    } else {
-      avmid2 = 0;
+  if ((msg_id & HYP_SMC_OWNER_MASK) == HYP_SMC_OWNER_TZ_APPS) {
+    if ((msg_id & HYP_SMC_SVC_MASK) == HYP_SMC_SVC_APP_MGR) {
+      p->avmid = AC_VM_HLOS;
     }
-
-    p->avmid = avmid2;
+  } else {
+    p->avmid = AC_VM_NONE;
   }
 
-  result->msg_id = msg_id;
-  return result;
+  p->msg_id = msg_id;
+
+  return p;
 }
 
-// Original: 0x85718e10
+/**
+  Returns the tracker of the current CPU, creating a fresh one when it does
+  not track id.
+
+  Original: 0x85718e10
+**/
 struct hyp_msg_tracker_s *
 hyp_msg_tracker_get_from_current_cpu_context (
   hyp_msg_id_t  id
   )
 {
+  hyp_msg_tracker_t  *p;
   uint8              cpu_id;
-  hyp_msg_tracker_s  *result;
 
-  cpu_id = hyp_current_cpu ();
-  if ((cpu_id & 0xF8u) > 7) {
-    return 0;
+  cpu_id = (uint8)hyp_current_cpu ();
+  if (cpu_id >= HYP_MSG_TRACKER_CPUS) {
+    return NULL;
   }
 
-  result = &g_hyp_per_cpu_msg_trackers[cpu_id];
-  if ((result->state == MSG_STATE_NULL) || (result->msg_id != id)) {
-    return hyp_msg_tracker_create (id, 0);
+  p = &g_hyp_per_cpu_msg_trackers[cpu_id];
+  if ((p->state == MSG_STATE_NULL) || (p->msg_id != id)) {
+    return hyp_msg_tracker_create (id, NULL);
   }
 
-  return result;
+  return p;
 }
 
-// Original: 0x85718e80
+/**
+  Returns the saved tracker of the interrupted message.
+
+  Original: 0x85718e80
+**/
 hyp_msg_tracker_t *
 hyp_msg_tracker_get_interrupted_context (
   void
@@ -123,79 +141,117 @@ hyp_msg_tracker_get_interrupted_context (
   return &g_hyp_interrupted_tracker;
 }
 
-// Original: 0x85718e8c
+/**
+  Saves a copy of tracker as the interrupted message tracker.
+
+  Original: 0x85718e8c
+**/
 void
 hyp_msg_tracker_set_interrupted_context (
   hyp_msg_tracker_t  *tracker
   )
 {
-  if (tracker) {
-    memscpy (&g_hyp_interrupted_tracker, 0x18u, tracker, 0x18u);
-  } else {
-    hyp_log (4u, "NULL input msg_tracker ");
+  hyp_msg_tracker_t  *p;
+
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    return;
   }
+
+  p = &g_hyp_interrupted_tracker;
+  memscpy (p, sizeof (*p), tracker, sizeof (*tracker));
 }
 
-// Original: 0x85718ebc
+/**
+  Returns the routing policy of tracker.
+
+  Original: 0x85718ebc
+**/
 hyp_msg_routing_t
 hyp_msg_tracker_get_routing (
   struct hyp_msg_tracker_s  *tracker
   )
 {
-  hyp_msg_routing_t  ret;
-
-  if (tracker) {
-    return tracker->policy;
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    return MSG_ROUTE_TO_NULL;
   }
 
-  ret = MSG_ROUTE_TO_NULL;
-  hyp_log (4u, "NULL input msg_tracker ");
-  return ret;
+  return (hyp_msg_routing_t)tracker->policy;
 }
 
-// Original: 0x85718ef8
+/**
+  Returns the SMC ID tracked by tracker.
+
+  Original: 0x85718ef8
+**/
 uint32
 hyp_msg_tracker_get_smc_id (
   struct hyp_msg_tracker_s  *tracker
   )
 {
-  if (tracker) {
-    return tracker->msg_id;
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    return 0xFFFFFFFFu;
   }
 
-  hyp_log (4u, "NULL input msg_tracker ");
-  return -1;
+  return tracker->msg_id;
 }
 
-// Original: 0x85718f2c
+/**
+  Releases tracker; trackers are static, so there is nothing to do.
+
+  Original: 0x85718f28
+**/
+void
+hyp_msg_tracker_delete (
+  hyp_msg_tracker_t  *tracker
+  )
+{
+}
+
+/**
+  Returns the calling VM recorded in tracker.
+
+  Original: 0x85718f2c
+**/
 uint32
 hyp_msg_tracker_get_avmid (
   hyp_msg_tracker_t  *tracker
   )
 {
-  if (tracker) {
-    return tracker->avmid;
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    return 0xFFFFFFFFu;
   }
 
-  hyp_log (4u, "NULL input msg_tracker ");
-  return -1;
+  return tracker->avmid;
 }
 
-// Original: 0x85718f5c
+/**
+  Records the calling VM in tracker.
+
+  Original: 0x85718f5c
+**/
 void
 hyp_msg_tracker_set_avmid (
   hyp_msg_tracker_t  *tracker,
   uint32             avmid
   )
 {
-  if (tracker) {
-    tracker->avmid = avmid;
-  } else {
-    hyp_log (4u, "NULL input msg_tracker ");
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    return;
   }
+
+  tracker->avmid = avmid;
 }
 
-// Original: 0x85718f78
+/**
+  Returns the SMC ID of the interrupted message.
+
+  Original: 0x85718f78
+**/
 uint32
 hyp_msg_tracker_get_interrupted_smc_id (
   void
