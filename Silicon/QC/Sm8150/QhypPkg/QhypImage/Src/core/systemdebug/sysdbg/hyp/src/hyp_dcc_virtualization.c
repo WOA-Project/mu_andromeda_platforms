@@ -1,27 +1,49 @@
 /** @file
   QHYP port of core/systemdebug/sysdbg/hyp/src/hyp_dcc_virtualization.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Virtualizes the DCC (Data Capture and Compare) linked-list registers for
+  HLOS. When a list is configured and locked, the linked list in DCC SRAM is
+  parsed and, on secure devices with debug disabled, every list containing a
+  read of memory not mapped to HLOS is overwritten with NOP descriptors.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
-// Local functions
+// Local definitions
 //
-static IxErrnoType
-DCC_HYP_Parser (
-  int  ll_start_addr
-  );
+#define HYP_LOG_INFO   3u
+#define HYP_LOG_ERROR  4u
+
+#define DCC_NUM_LISTS  8
+
+/* Linked-list descriptor encoding (bits [31:30] give the type) */
+#define DCC_DESC_TYPE_SHIFT  30
+#define DCC_DESC_ADDRESS     0u
+#define DCC_DESC_LOOP        1u
+#define DCC_DESC_RMW         2u
+#define DCC_DESC_READ        3u
+#define DCC_DESC_NOP         0x40004000u
+#define DCC_DESC_END         0xC0000000u
+
+/* DCC SRAM: the list offset register counts words from the SRAM base */
+#define DCC_SRAM_BASE      0x010A0000u
+#define DCC_LL_SRAM_START  0x010A6000u
+#define DCC_LL_SRAM_DELTA  (DCC_LL_SRAM_START - DCC_SRAM_BASE)
+
+/* DCC register space is 0x010A0000 - 0x010AFFFF */
+#define DCC_REG_SPACE_PAGE  0x10Au
+
+#define TZ_DCC_SECURE_LIST_SMC_ID    0x02000502u
+#define TZ_DCC_SECURE_LIST_PARAM_ID  2u
+#define TZ_DCC_LIST_SECURE_BIT       8u
+#define TZ_SMC_BUSY                  (-12)
 
 //
 // Data
 //
-static hyp_mutex_t  dcc_lock;
-static int          dcc_ll_base;
-static int          counter;
-static uint32       DCC_HYP_VirtualizeWrite_dcc_list_ns_status[8];
-
 /* 0x85771800 HYP_RW */
 static hyp_mutex_t  dcc_lock;
 
@@ -31,20 +53,19 @@ static int  dcc_ll_base;
 /* 0x858becc4 HYP_ZI */
 static int  counter;
 
-/* 0x858beccc HYP_ZI */
-static uint32  DCC_HYP_VirtualizeWrite_dcc_list_ns_status[8];
-
-//
-// Data without debug information (types and values recovered from the image)
-//
-/* 0x858becc8 */
-char  enable_blacklist_check;
+/* 0x858becc8 HYP_ZI (accessed as a byte in stock) */
+static int  enable_blacklist_check;
 
 //
 // Code
 //
 
-// Original: 0x857310b4
+/**
+  Points the linked-list reader at the start of a list.
+
+  Original: 0x857310b4. Also inlined into DCC_HYP_CheckForEnable in stock.
+**/
+__attribute__ ((always_inline))
 void
 set_base_addr (
   int  ll_start_addr
@@ -54,54 +75,190 @@ set_base_addr (
   counter     = 0;
 }
 
-// Original: 0x857310c8
+/**
+  Reads the next word of the linked list and returns its word index.
+
+  Original: 0x857310c8. Also inlined into DCC_HYP_CheckForEnable in stock.
+**/
+__attribute__ ((always_inline))
 void
 read_next_keyword (
   int  *keyword,
   int  *location
   )
 {
-  int  counter2;
-  int  value;
-
-  counter2  = counter;
-  value     = counter + 1;
-  *keyword  = *(_DWORD *)(dcc_ll_base + (int64)(4 * counter));
-  *location = counter2;
-  counter   = value;
+  *keyword  = *(uint32 *)(uintptr_t)(dcc_ll_base + 4 * counter);
+  *location = counter;
+  counter++;
 }
 
-// Original: 0x857310f4
+/**
+  Returns 1 when blacklisting is enabled and the page at addr is not mapped
+  to HLOS.
+
+  Original: 0x857310f4
+**/
 int
 check_bl (
   int  addr
   )
 {
-  VMMapStatus_t  pMapStatus;
+  int            ret;
+  VMMapStatus_t  mapStatus;
 
-  return enable_blacklist_check == 1 && VMIsMapped (AC_VM_HLOS, addr, 0x1000u, &pMapStatus) != E_SUCCESS;
+  if (enable_blacklist_check == 1) {
+    ret = VMIsMapped (AC_VM_HLOS, addr, 0x1000, &mapStatus) != E_SUCCESS;
+  } else {
+    ret = 0;
+  }
+
+  return ret;
 }
 
-// Original: 0x85731164
+/**
+  Enables blacklisting on secure devices with the debug-disable fuse blown.
+
+  Original: 0x85731164
+**/
 void
 DCC_HYP_Parser_CheckAndEnable_BlackListing (
   void
   )
 {
-  bool  flag;
-
-  if (hyp_secure_device_flag) {
-    flag = hyp_debug_disble_fuse_flag == 0;
-  } else {
-    flag = 1;
-  }
-
-  if (!flag) {
+  if (hyp_secure_device_flag && hyp_debug_disble_fuse_flag) {
     enable_blacklist_check = 1;
   }
 }
 
-// Original: 0x85731190
+/**
+  Walks the linked list at ll_start_addr. Every list whose read descriptors
+  touch a blacklisted address is overwritten with NOP descriptors.
+
+  Inlined into DCC_HYP_CheckForEnable in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+IxErrnoType
+DCC_HYP_Parser (
+  int  ll_start_addr
+  )
+{
+  int     bl_flag         = 0;
+  uint32  exp_next_desc   = 1u << DCC_DESC_ADDRESS;
+  int     location_backup = 0;
+  int     ahb_apb         = 0;
+  int     addr            = 0;
+  int     dummy_addr;
+  int     location;
+  int     keyword;
+  int     i;
+  int     j;
+  uint32  desc_type;
+  uint32  desc_type_mask;
+  int     len1;
+  int     len2;
+  int     offset1;
+  int     offset2;
+
+  set_base_addr (ll_start_addr);
+
+  while (1) {
+    do {
+      read_next_keyword (&keyword, &location);
+    } while ((uint32)keyword == DCC_DESC_NOP);
+
+    if ((uint32)keyword == DCC_DESC_END) {
+      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: Parsing completed\n");
+      if (bl_flag) {
+        for (i = location_backup; i < location; i++) {
+          ((uint32 *)(uintptr_t)ll_start_addr)[i] = DCC_DESC_NOP;
+        }
+      }
+
+      return E_SUCCESS;
+    }
+
+    desc_type      = (uint32)keyword >> DCC_DESC_TYPE_SHIFT;
+    desc_type_mask = 1u << desc_type;
+    if (!(desc_type_mask & exp_next_desc)) {
+      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", exp_next_desc, desc_type_mask);
+      return E_NOT_ALLOWED;
+    }
+
+    switch (desc_type) {
+      case DCC_DESC_ADDRESS:
+        //
+        // A new list starts: NOP out the previous one if it was blacklisted.
+        //
+        if (bl_flag) {
+          for (i = location_backup; i < location; i++) {
+            ((uint32 *)(uintptr_t)ll_start_addr)[i] = DCC_DESC_NOP;
+          }
+        }
+
+        bl_flag         = 0;
+        location_backup = location;
+        exp_next_desc   = 1u << DCC_DESC_READ;
+        addr            = keyword << 4;
+        ahb_apb         = ((uint32)keyword >> 28) & 1;
+        break;
+
+      case DCC_DESC_LOOP:
+        exp_next_desc = 1u << DCC_DESC_ADDRESS;
+        break;
+
+      case DCC_DESC_RMW:
+        //
+        // Skip the mask and value words.
+        //
+        counter      += 2;
+        exp_next_desc = (1u << DCC_DESC_ADDRESS) | (1u << DCC_DESC_LOOP) | (1u << DCC_DESC_RMW);
+        break;
+
+      case DCC_DESC_READ:
+        offset1 = ((uint32)keyword & 0xFF) * 4;
+        len1    = ((uint32)keyword >> 8) & 0x7F;
+        offset2 = ((uint32)keyword >> 13) & 0x3FC;
+        len2    = ((uint32)keyword >> 23) & 0x7F;
+
+        dummy_addr = addr + offset1;
+        for (j = 0; j < len1; j++) {
+          bl_flag    |= check_bl (dummy_addr);
+          dummy_addr += 4;
+        }
+
+        addr = dummy_addr - 4;
+
+        if (len2) {
+          dummy_addr = addr + offset2;
+          for (j = 0; j < len2; j++) {
+            bl_flag    |= check_bl (dummy_addr);
+            dummy_addr += 4;
+          }
+
+          addr = dummy_addr - 4;
+        }
+
+        exp_next_desc = (1u << DCC_DESC_ADDRESS) | (1u << DCC_DESC_LOOP) |
+                        (1u << DCC_DESC_RMW) | (1u << DCC_DESC_READ);
+
+        //
+        // AHB/APB reads carry an extra word.
+        //
+        if (ahb_apb == 1) {
+          counter++;
+        }
+
+        break;
+    }
+  }
+}
+
+/**
+  Handles a write to a DCC list LOCK or CONFIG register. A CONFIG write that
+  triggers a locked list parses that list.
+
+  Original: 0x85731190
+**/
 IxErrnoType
 DCC_HYP_CheckForEnable (
   uint32  regAddr,
@@ -111,250 +268,81 @@ DCC_HYP_CheckForEnable (
   int     *configured
   )
 {
-  int          *ptr;
-  int          value;
-  IxErrnoType  ret;
-  int64        value2;
-  uint32       *dccLLCONFIGn;
-  uint32       *dccLLLOCKn;
-  uint64       value3;
-  uint32       value4;
-  bool         flag;
-  int          value5;
-  int64        value6;
-  int          value7;
-  int          value8;
-  int          value9;
-  uint32       value10;
-  int64        value11;
-  int          value12;
-  int          value13;
-  int          value14;
-  int64        value15;
-  int          value16;
-  int64        value17;
-  int64        value18;
-  int          value19;
-  uint32       value20;
-  uint32       value21;
-  int          value22;
-  int          dummy_addr;
-  int          value23;
-  int          value24;
-  int          value25;
-  int          value26;
+  int          trigger;
+  int          locked;
+  int          dcc_configured = 0;
+  int          dcc_list_index;
+  IxErrnoType  rc = E_FAILURE;
   int          ll_start_addr;
-  int          value27;
-  int          checkBl;
-  int64        value28;
-  _DWORD       *ptr2;
-  int64        value29;
-  _DWORD       *ptr3;
-  int64        value30;
-  int          value31;
-  int          value32;
-  int64        value33;
-  int          value34;
-  int          value35;
-  int          *ptr4;
-  int          value36;
+  int          i;
 
-  ptr   = configured;
-  value = buf;
-  ret   = E_FAILURE;
   if (!list || !configured) {
-    return ret;
+    return rc;
   }
 
-  value2       = 0;
-  dccLLCONFIGn = DCC_LL_CONFIGn;
-  dccLLLOCKn   = DCC_LL_LOCKn;
-  while (1) {
-    value4 = *dccLLLOCKn++;
-    value3 = value4;
-    if (value4 == regAddr) {
-      hyp_log (3u, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", buf & 1, 0);
-LABEL_9:
-      value5 = 0;
-      ret    = E_SUCCESS;
-      goto LABEL_50;
+  for (i = 0; i < DCC_NUM_LISTS; i++) {
+    if (DCC_LL_LOCKn[i] == regAddr) {
+      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", (uint32)buf & 1, 0);
+      dcc_configured = 0;
+      rc             = E_SUCCESS;
+      dcc_list_index = i;
+      goto exit;
     }
 
-    if (*dccLLCONFIGn == regAddr) {
+    if (DCC_LL_CONFIGn[i] == regAddr) {
       break;
     }
-
-    flag = value2 < 7;
-    ++dccLLCONFIGn;
-    ++value2;
-    if (!flag) {
-      value5           = 0;
-      ret              = E_SUCCESS;
-      LODWORD (value2) = -1;
-      goto LABEL_50;
-    }
   }
 
-  value6             = regAddr;
-  value7             = *(_DWORD *)value3 & 1;
-  *(_DWORD *)regAddr = buf;
-  hyp_log (3u, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", value7, buf);
-  if (!value || !value7) {
-    goto LABEL_9;
+  if (i == DCC_NUM_LISTS) {
+    dcc_list_index = -1;
+    dcc_configured = 0;
+    rc             = E_SUCCESS;
+    goto exit;
   }
 
-  ptr4 = ptr;
-  hyp_log (3u, "DCC_HYP_Parser Configured: lock:%x, trigger:%x\n", value7, value);
-  value8  = *(_DWORD *)(value6 + 4);
-  value9  = 4 * value8 + 17457151;
-  value10 = 4 * value8 + 17432576;
-  if (value10 >> 13 <= 0x852) {
-    value11 = (uint32)(value9 + 1);
-  } else {
-    value11 = (uint32)value10;
+  dcc_list_index = i;
+
+  locked                           = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[i] & 1;
+  trigger                          = (int)buf;
+  *(uint32 *)(uintptr_t)regAddr    = (uint32)buf;
+  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
+
+  if (!trigger || !locked) {
+    dcc_configured = 0;
+    rc             = E_SUCCESS;
+    goto exit;
   }
 
-  hyp_log (3u, "DCC_HYP_Parser: Start");
-  value12     = 0;
-  value13     = 0;
-  dcc_ll_base = value11;
-  value14     = 0;
-  counter     = 0;
-  value15     = 1;
-  value11     = (int)value11;
-LABEL_16:
-  value36 = value12;
-  value16 = 0;
-LABEL_17:
-  value17 = (uint32)counter;
-  while (1) {
-    value18 = (value17 << 32) - 0x100000000LL;
-    value19 = dcc_ll_base + 4 * value17;
-    do {
-      value17  = (uint32)(value17 + 1);
-      value20  = *(_DWORD *)value19;
-      value18 += 0x100000000LL;
-      value19 += 4;
-      counter  = value17;
-    } while (value20 == 1073758208);
+  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Configured: lock:%x, trigger:%x\n", locked, trigger);
 
-    if (value20 == -1073741824) {
-      break;
-    }
+  {
+    uint32  sram_offset = *(uint32 *)(uintptr_t)(regAddr + 4);
 
-    value21 = value20 >> 30;
-    value22 = 1 << (value20 >> 30);
-    if ((value22 & (uint32)value15) == 0) {
-      hyp_log (3u, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", value15, value22);
-      ret = E_NOT_ALLOWED;
-      goto LABEL_48;
-    }
-
-    switch (value21) {
-      case 3u:
-        value35    = value13;
-        dummy_addr = 4 * (uint8)value20 + value14;
-        value23    = (value20 >> 8) & 0x7F;
-        value24    = (value20 >> 23) & 0x7F;
-        if (value23) {
-          value33 = value11;
-          value25 = 0;
-          value31 = 4 * (uint8)value20 + value14;
-          do {
-            ++value25;
-            value16    |= check_bl (dummy_addr);
-            dummy_addr += 4;
-          } while (value25 != value23);
-
-          value24    = (value20 >> 23) & 0x7F;
-          value11    = value33;
-          value13    = value35;
-          dummy_addr = value31 + 4 * value23;
-        }
-
-        value14 = dummy_addr - 4;
-        if (value24) {
-          value26       = 0;
-          ll_start_addr = value14 + ((value20 >> 13) & 0x3FC);
-          value32       = (value20 >> 13) & 0x3FC;
-          value34       = value14;
-          do {
-            value27 = value24;
-            checkBl = check_bl (ll_start_addr);
-            value24 = value27;
-            ++value26;
-            value16       |= checkBl;
-            ll_start_addr += 4;
-          } while (value26 != value27);
-
-          value13 = value35;
-          value14 = value32 + 4 * value27 + value34 - 4;
-        }
-
-        value15 = 15;
-        if (value13 == 1) {
-          value15 = 15;
-          ++counter;
-        }
-
-        goto LABEL_17;
-      case 2u:
-        value17 = (uint32)(value17 + 2);
-        value15 = 7;
-        counter = value17;
-        break;
-      case 1u:
-        value15 = 1;
-        break;
-      default:
-        value12 = value17 - 1;
-        if (value16 && (value36 < value12)) {
-          value28 = value36;
-          ptr2    = (_DWORD *)(value11 + 4LL * value36);
-          do {
-            ++value28;
-            *ptr2++ = 1073758208;
-          } while (value28 != value18 >> 32);
-        }
-
-        value15 = 8;
-        value14 = 16 * value20;
-        value13 = (value20 >> 28) & 1;
-        goto LABEL_16;
-    }
+    //
+    // As in stock, an offset that lands below the linked-list area is
+    // shifted up by 0x6000.
+    //
+    ll_start_addr = ((DCC_SRAM_BASE + sram_offset * 4) < DCC_LL_SRAM_START) ? (DCC_LL_SRAM_START + sram_offset * 4) : (DCC_SRAM_BASE + sram_offset * 4);
   }
 
-  hyp_log (3u, "DCC_HYP_Parser: Parsing completed\n", value15);
-  ret = E_SUCCESS;
-  if (!value16) {
-LABEL_48:
-    ptr = ptr4;
-    goto LABEL_49;
-  }
+  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: Start");
+  rc = DCC_HYP_Parser (ll_start_addr);
+  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: End");
+  dcc_configured = 1;
 
-  value29 = value11;
-  ptr     = ptr4;
-  if (value36 < (int)value17 - 1) {
-    ptr3    = (_DWORD *)(value29 + 4LL * value36);
-    value30 = value36;
-    do {
-      ++value30;
-      *ptr3++ = 1073758208;
-    } while (value30 != value18 >> 32);
-
-    ret = E_SUCCESS;
-  }
-
-LABEL_49:
-  hyp_log (3u, "DCC_HYP_Parser: End");
-  value5 = 1;
-LABEL_50:
-  *list = value2;
-  *ptr  = value5;
-  return ret;
+exit:
+  *list       = dcc_list_index;
+  *configured = dcc_configured;
+  return rc;
 }
 
-// Original: 0x8573154c
+/**
+  Virtualized write to a DCC register. Writes to a LOCK or CONFIG register
+  are forwarded to TZ so the list is secured while it runs.
+
+  Original: 0x8573154c
+**/
 IxErrnoType
 DCC_HYP_VirtualizeWrite (
   uint32  regAddr,
@@ -362,67 +350,99 @@ DCC_HYP_VirtualizeWrite (
   uint64  buf
   )
 {
-  IxErrnoType  status;
-  int          value;
-  uint32       *ptr;
-  int64        value2;
-  int          smc;
-  int          configured;
-  int          list;
+  static uint32  dcc_list_ns_status[DCC_NUM_LISTS];
+  int            list            = -1;
+  int            assign_to_secure = 0;
+  int            smc_result;
+  IxErrnoType    rc;
 
-  configured = 0;
-  list       = -1;
-  status     = DCC_HYP_CheckForEnable (regAddr, bufSize, buf, &list, &configured);
+  rc = DCC_HYP_CheckForEnable (regAddr, bufSize, buf, &list, &assign_to_secure);
   if ((list != -1) && hyp_secure_dcc_enabled) {
-    value                                            = configured;
-    ptr                                              = (uint32 *)DCC_LL_LOCKn[list];
-    DCC_HYP_VirtualizeWrite_dcc_list_ns_status[list] = *ptr;
-    if (value) {
-      *ptr = 0;
+    dcc_list_ns_status[list] = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[list];
+    if (assign_to_secure) {
+      *(uint32 *)(uintptr_t)DCC_LL_LOCKn[list] = 0;
     }
 
     do {
       hyp_mutex_lock ((uint32 *)&dcc_lock.lock);
-      if (configured) {
-        value2 = DCC_HYP_VirtualizeWrite_dcc_list_ns_status[list] | 8;
-      } else {
-        value2 = 8;
+      {
+        uint32  enable_val = assign_to_secure ? (dcc_list_ns_status[list] | TZ_DCC_LIST_SECURE_BIT) : TZ_DCC_LIST_SECURE_BIT;
+
+        smc_result = hyp_make_smc (TZ_DCC_SECURE_LIST_SMC_ID, TZ_DCC_SECURE_LIST_PARAM_ID, 0x7FFFFFFF, 1, 1, DCC_LL_LOCKn[list], enable_val);
       }
-
-      smc = hyp_make_smc (0x2000502u, 2u, 0x7FFFFFFFu, 1u, 1u, DCC_LL_LOCKn[list], value2);
       hyp_mutex_unlock ((uint32 *)&dcc_lock.lock);
-    } while (smc == -12);
+    } while (smc_result == TZ_SMC_BUSY);
 
-    if (smc) {
-      hyp_log (4u, "Error returned when enabling secure dcc.");
+    if (smc_result) {
+      hyp_log (HYP_LOG_ERROR, "Error returned when enabling secure dcc.");
     }
 
-    if (!configured) {
-      *(_DWORD *)DCC_LL_LOCKn[list] = DCC_HYP_VirtualizeWrite_dcc_list_ns_status[list];
+    if (!assign_to_secure) {
+      *(uint32 *)(uintptr_t)DCC_LL_LOCKn[list] = dcc_list_ns_status[list];
     }
   }
 
-  if (bufSize == 8) {
-    *(_QWORD *)regAddr = buf;
-  } else if (bufSize == 4) {
-    *(_DWORD *)regAddr = buf;
+  if (bufSize == 4) {
+    *(uint32 *)(uintptr_t)regAddr = (uint32)buf;
+  } else if (bufSize == 8) {
+    *(uint64 *)(uintptr_t)regAddr = buf;
   } else {
-    return E_FAILURE;
+    rc = E_FAILURE;
   }
 
-  return status;
+  return rc;
 }
 
-// Original: 0x857316d4
+/**
+  Virtualized read of a DCC register.
+
+  Inlined into DCC_HYP_ReadReg in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+IxErrnoType
+DCC_HYP_VirtualizeRead (
+  uint32  regAddr,
+  uint32  bufSize,
+  uint64  *buf
+  )
+{
+  uint64  uRegVal64;
+  uint32  buf32[2];
+
+  if (bufSize == 4) {
+    *buf = *(uint32 *)(uintptr_t)regAddr;
+  } else if (bufSize == 8) {
+    buf32[0]  = *(uint32 *)(uintptr_t)regAddr;
+    buf32[1]  = *(uint32 *)(uintptr_t)(regAddr + 4);
+    uRegVal64 = ((uint64)buf32[1] << 32) | buf32[0];
+    *buf      = uRegVal64;
+  }
+
+  //
+  // As in stock, an unsupported size still returns success.
+  //
+  return E_SUCCESS;
+}
+
+/**
+  Returns TRUE when the IPA lies in the DCC register space.
+
+  Original: 0x857316d4
+**/
 boolean
 DCC_HYP_ValidateAddress (
   uint32  ipa_addr
   )
 {
-  return HIWORD (ipa_addr) == 266;
+  boolean  ret;
+
+  ret = (ipa_addr >> 16) == DCC_REG_SPACE_PAGE;
+  return ret;
 }
 
-// Original: 0x857316e4
+/**
+  Original: 0x857316e4
+**/
 IxErrnoType
 DCC_HYP_ReadReg (
   uint32  regAddr,
@@ -430,30 +450,19 @@ DCC_HYP_ReadReg (
   uint64  *buf
   )
 {
-  IxErrnoType  result;
-  uint64       uRegVal64;
-
   if (!buf) {
     return E_BAD_ADDRESS;
   }
 
   secure_memset (buf, 0, bufSize);
-  if (bufSize == 8) {
-    uRegVal64 = *(uint32 *)regAddr | ((uint64)*(uint32 *)(regAddr + 4LL) << 32);
-  } else {
-    result = E_SUCCESS;
-    if (bufSize != 4) {
-      return result;
-    }
-
-    uRegVal64 = *(uint32 *)regAddr;
-  }
-
-  *buf = uRegVal64;
-  return E_SUCCESS;
+  return DCC_HYP_VirtualizeRead (regAddr, bufSize, buf);
 }
 
-// Original: 0x85731764
+/**
+  As in stock, the result of DCC_HYP_VirtualizeWrite is ignored.
+
+  Original: 0x85731764
+**/
 IxErrnoType
 DCC_HYP_WriteReg (
   uint32  regAddr,
@@ -461,6 +470,9 @@ DCC_HYP_WriteReg (
   uint64  buf
   )
 {
-  DCC_HYP_VirtualizeWrite (regAddr, bufSize, buf);
+  uint32  rc;
+
+  rc = DCC_HYP_VirtualizeWrite (regAddr, bufSize, buf);
+  (void)rc;
   return E_SUCCESS;
 }
