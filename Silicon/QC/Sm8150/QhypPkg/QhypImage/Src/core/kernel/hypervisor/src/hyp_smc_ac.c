@@ -106,30 +106,19 @@ hyp_clear_table_entries (
   uint32  *index_array
   )
 {
-  int64                      i;
-  secure_adsp_table_entry_t  *secure_table;
-  int                        slot;
-  local_hyp_table_entry_t    *local_entry;
-  secure_adsp_table_entry_t  *secure_entry;
+  uint32  i;
+  uint32  pop_index;
 
-  if (num_entries) {
-    i            = 0;
-    secure_table = hyp_adsp_secure_channel_pointer;
-    do {
-      slot = *index_array++;
-      ++i;
-      local_entry           = &hyp_adsp_local_table[slot];
-      secure_entry          = &secure_table[slot];
-      local_entry->address  = 0;
-      local_entry->size     = 0;
-      secure_entry->address = 0;
-      secure_entry->size    = 0;
+  for (i = 0; i < num_entries; i++) {
+    pop_index = index_array[i];
 
-      //
-      // Clears is_old_entry and is_done with one store.
-      //
-      *(_QWORD *)&secure_entry->is_old_entry = 0;
-    } while (i != num_entries);
+    hyp_adsp_local_table[pop_index].address            = 0;
+    hyp_adsp_local_table[pop_index].size               = 0;
+    hyp_adsp_secure_channel_pointer[pop_index].address = 0;
+    hyp_adsp_secure_channel_pointer[pop_index].size    = 0;
+
+    hyp_adsp_secure_channel_pointer[pop_index].is_old_entry = 0;
+    hyp_adsp_secure_channel_pointer[pop_index].is_done      = 0;
   }
 }
 

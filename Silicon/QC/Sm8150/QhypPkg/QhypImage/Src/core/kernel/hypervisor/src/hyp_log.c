@@ -1,14 +1,15 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_log.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Hypervisor DIAG log: a text ring in QHYP_LOG_AREA (published in IMEM),
+  the _doprnt formatter, the SMC trace log, and the lower-EL abort report
+  that also stores the faulting context in the SDI crash dump.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
-/**
-  _doprnt output callback: writes to the DIAG log, "\n" becomes "\r\n".
-**/
 //
 // Local functions
 //
@@ -18,9 +19,6 @@ cnputc (
   vm_offset_t  bogus
   );
 
-/**
-  Log the register context of a faulting CPU (fallback when no SDI table).
-**/
 static void
 hyp_populate_context_dump_in_diag (
   uint64                    cpu_id,
@@ -34,6 +32,42 @@ hyp_populate_context_dump_in_diag (
 #define HYP_DIAG_LOG          ((hyp_diag_log_t *)hyp_log_area)
 #define HYP_DIAG_LOG_MAGIC    0x6879706D   // "hypm"
 #define HYP_DIAG_RING_OFFSET  0x200
+#define HYP_DIAG_LOG_CPUS     8
+
+#define HYP_DIAG_LOG_IMEM_ADDR  0x146BFB30u /* IMEM: DIAG log address */
+#define HYP_DIAG_LOG_IMEM_SIZE  0x146BFB34u /* IMEM: DIAG log size */
+#define HYP_DIAG_LOG_IMEM_LEN   0x2000u
+
+#define HYP_LOG_INFO   3u
+#define HYP_LOG_ERROR  4u
+
+#define SPSR_MODE_MASK     0x1Fu
+#define SPSR_MODE_AARCH32  0x10u
+
+#define ESR_EC_SHIFT     26
+#define ESR_EC_IABT_LOW  0x20u
+#define ESR_EC_IABT_CUR  0x21u
+#define ESR_EC_DABT_LOW  0x24u
+#define ESR_EC_DABT_CUR  0x25u
+
+#define ABORT_TYPE_DATA         0u
+#define ABORT_TYPE_INSTRUCTION  1u
+#define ABORT_TYPE_OTHER        2u
+
+#define ESR_ISS_WNR  0x40u
+
+#define TZ_SECURE_WDOG_TRIGGER_ID     0x02000108u
+#define TZ_SECURE_WDOG_TRIGGER_PARAM  1u
+
+//
+// SDI (system debug image) dump table, published in IMEM.
+//
+#define SDI_IMEM_BASE              0x146BF000u
+#define SDI_IMEM_DUMP_TABLE_ADDR   0x146BF010u
+#define SDI_MAP_SIZE               0x1000u
+#define SDI_APPS_TABLE_ENTRY       0
+#define SDI_DUMP_DATA_VERSION      0x13u
+#define SDI_DUMP_DATA_MAGIC        0x42445953u /* "SYDB" */
 
 //
 // Data
@@ -41,6 +75,7 @@ hyp_populate_context_dump_in_diag (
 static char                      _doprnt_digits[17];
 static hyp_smc_log_regs_t        hyp_smc_log[256];
 static hyp_diag_log_t            *g_pHyp_log;
+static boolean                   hyp_logging_initialized;
 static hyp_mutex_t               log_lock;
 static sdi_cpu64_ctxt_regs_type  *hyp_reg_dump[8];
 static hyp_mutex_t               hyp_smc_log_lock;
@@ -93,6 +128,9 @@ boolean_t  _doprnt_truncates;
 /* 0x858a2d08 HYP_ZI */
 static hyp_diag_log_t  *g_pHyp_log;
 
+/* 0x858a2d10 HYP_ZI */
+static boolean  hyp_logging_initialized;
+
 /* 0x858a2d80 HYP_ZI */
 static hyp_mutex_t  log_lock;
 
@@ -107,21 +145,6 @@ static uint32  hyp_smc_log_idx;
 
 /* 0x858e3000 HYP_LOG
  * Port: hyp_log_area is the fixed QHYP_LOG_AREA (see QhypLayout.h). */
-
-//
-// Data without debug information (types and values recovered from the image)
-//
-/* 0x85741500: printed for a NULL %s argument */
-char  _doprnt_null_string = '\0';
-
-/* 0x858a2d10 */
-char  hyp_logging_initialized;
-
-/* 0x85741470: exception level for an AArch32 SPSR mode (unreachable as compiled, see prepare_exception_debug_info) */
-int64  exception_el_from_aarch32_mode[11] = { 0LL, 1LL, 1LL, 1LL, 1LL, 1LL, 3LL, 1LL, 1LL, 1LL, 2LL };
-
-/* 0x857414d0: abort type for ESR EC 0x20..0x25: 0 = data, 1 = instruction, 2 = other */
-int64  abort_type_from_ec[6] = { 1LL, 1LL, 2LL, 2LL, 0LL, 0LL };
 
 //
 // Code
@@ -339,7 +362,7 @@ _doprnt (
 
         p = va_arg (*argp, char *);
         if (p == NULL) {
-          p = &_doprnt_null_string;
+          p = "";
         }
 
         if ((length > 0) && !ladjust) {
@@ -524,26 +547,55 @@ hyp_log_put_ch (
   const char  c
   )
 {
-  uint32  next;
+  if (g_pHyp_log == NULL) {
+    return;
+  }
 
-  //
-  // Same access widths and volatility as stock (the offset is read plainly).
-  //
-  if (g_pHyp_log) {
-    *(_BYTE *)(*(_QWORD *)&HYP_DIAG_LOG->log_buf_p + HYP_DIAG_LOG->log_pos.offset) = c;
-    next                                                                           = ((uint32)HYP_DIAG_LOG->log_pos.offset + 1) % *(_DWORD *)&HYP_DIAG_LOG->log_len;
-    *(_WORD *) &HYP_DIAG_LOG->log_pos.offset                                       = next;
-    if (!(_WORD)next) {
-      ++*(_WORD *)&HYP_DIAG_LOG->log_pos.wrap;
-    }
+  HYP_DIAG_LOG->log_buf_p[HYP_DIAG_LOG->log_pos.offset] = c;
+
+  HYP_DIAG_LOG->log_pos.offset = (HYP_DIAG_LOG->log_pos.offset + 1) % HYP_DIAG_LOG->log_len;
+  if (HYP_DIAG_LOG->log_pos.offset == 0) {
+    HYP_DIAG_LOG->log_pos.wrap++;
   }
 }
 
 /**
-  Format into the DIAG log.
+  Terminal output primitive: one character into the DIAG log.
 
-  Original: 0x85714f8c
+  Original: 0x85714f84. Also inlined (through char_out) into cnputc,
+  hyp_append and hyp_put_log_into_buffer in stock.
 **/
+__attribute__ ((always_inline))
+void
+term_put (
+  char  character
+  )
+{
+  hyp_log_put_ch (character);
+}
+
+/**
+  Writes one character of log output.
+
+  Original: 0x85714f88. Also inlined into cnputc, hyp_append and
+  hyp_put_log_into_buffer in stock.
+**/
+__attribute__ ((always_inline))
+void
+char_out (
+  char  c
+  )
+{
+  term_put (c);
+}
+
+/**
+  Formats into the DIAG log.
+
+  Original: 0x85714f8c. Also inlined into hyp_append and
+  hyp_put_log_into_buffer in stock.
+**/
+__attribute__ ((always_inline))
 void
 hyp_vprintf (
   const char  *fmt,
@@ -553,22 +605,27 @@ hyp_vprintf (
   _doprnt ((char *)fmt, plistp, cnputc, 16, 0);
 }
 
-// Original: 0x85714fa0
-void
+/**
+  _doprnt output callback: writes to the DIAG log, "\n" becomes "\r\n".
+
+  Original: 0x85714fa0
+**/
+static void
 cnputc (
   char         ch,
   vm_offset_t  bogus
   )
 {
-  if (ch == 10) {
-    hyp_log_put_ch (13);
+  if (ch == '\n') {
+    char_out ('\r');
   }
 
-  hyp_log_put_ch (ch);
+  char_out (ch);
 }
 
 /**
-  Ask TZ to bite the secure watchdog so the fault reaches the crash dump path.
+  Asks TZ to bite the secure watchdog so the fault reaches the crash dump
+  path.
 
   Original: 0x85714fd4
 **/
@@ -577,14 +634,15 @@ hyp_trigger_sec_wdog_bite (
   void
   )
 {
-  hyp_log (3u, "Making SMC call with ID: TZ_SECURE_WDOG_TRIGGER_ID to ensure the fault is handled");
-  hyp_make_smc (0x2000108u, 1u, 0x7FFFFFFFu, 1u, 1u, 0);
+  hyp_log (HYP_LOG_INFO, "Making SMC call with ID: TZ_SECURE_WDOG_TRIGGER_ID to ensure the fault is handled");
+  hyp_make_smc (TZ_SECURE_WDOG_TRIGGER_ID, TZ_SECURE_WDOG_TRIGGER_PARAM, 0x7FFFFFFFu, 1u, 1u, 0);
 }
 
 /**
-  Log a timestamped message to the DIAG log.
+  Logs a timestamped message to the DIAG log.
 
-  Priority 4 is fatal: the secure watchdog is triggered and the CPU hangs.
+  HYP_LOG_ERROR is fatal: the secure watchdog is triggered and the CPU
+  hangs.
 
   Original: 0x85715010
 **/
@@ -595,13 +653,15 @@ hyp_log (
   ...
   )
 {
-  va_list  pList;
+  va_list  args;
 
-  va_start (pList, fmt);
-  hyp_put_log_into_buffer (fmt, &pList);
-  va_end (pList);
+  va_start (args, fmt);
+  hyp_put_log_into_buffer (fmt, &args);
+  va_end (args);
+
   __dsb (0xFu);
-  if (pri == 4) {
+
+  if (pri == HYP_LOG_ERROR) {
     hyp_trigger_sec_wdog_bite ();
     while (1) {
     }
@@ -609,7 +669,7 @@ hyp_log (
 }
 
 /**
-  Append formatted text plus a space to the current DIAG log line.
+  Appends formatted text plus a space to the current DIAG log line.
 
   Original: 0x857150a0
 **/
@@ -619,9 +679,9 @@ hyp_append (
   va_list     *pList
   )
 {
-  if (hyp_logging_initialized == 1) {
-    _doprnt ((char *)fmt, pList, cnputc, 16, 0);
-    hyp_log_put_ch (32);
+  if (hyp_logging_initialized == TRUE) {
+    hyp_vprintf (fmt, pList);
+    char_out (' ');
   }
 }
 
@@ -641,11 +701,12 @@ hyp_log_append (
   va_start (args, fmt);
   hyp_append (fmt, &args);
   va_end (args);
+
   __dsb (0xFu);
 }
 
 /**
-  Write one log line: "<cpu> <seconds>.<microseconds> <message>\r\n".
+  Writes one log line: "<cpu> <seconds>.<microseconds> <message>\r\n".
 
   Runs with interrupts masked and the log lock held.
 
@@ -657,27 +718,30 @@ hyp_put_log_into_buffer (
   va_list     *pList
   )
 {
-  short   irq_state;
-  uint64  uptime_usecs;
-  uint64  seconds;
-  uint64  microseconds;
-  int     curr_cpu;
+  if ((hyp_logging_initialized == TRUE) && (fmt != NULL) && (g_pHyp_log != NULL)) {
+    uint64  mask;
+    uint64  time;
+    uint64  time_in_sec;
+    uint32  curr_cpu;
+    uint64  time_in_us;
 
-  if ((hyp_logging_initialized == 1) && fmt) {
-    if (g_pHyp_log) {
-      irq_state = hyp_int_disable_all ();
-      hyp_mutex_lock ((uint32 *)&log_lock.lock);
-      uptime_usecs = hyp_get_uptime_usecs ();
-      seconds      = uptime_usecs / 0xF4240;
-      microseconds = uptime_usecs % 0xF4240;
-      curr_cpu     = hyp_current_cpu ();
-      hyp_log_append ("%d % 7lu.%06lu", curr_cpu, seconds, microseconds);
-      _doprnt ((char *)fmt, pList, cnputc, 16, 0);
-      hyp_log_put_ch (13);
-      hyp_log_put_ch (10);
-      hyp_mutex_unlock ((uint32 *)&log_lock.lock);
-      hyp_int_restore (irq_state);
-    }
+    mask = hyp_int_disable_all ();
+
+    hyp_mutex_lock ((uint32 *)&log_lock.lock);
+
+    time        = hyp_get_uptime_usecs ();
+    time_in_sec = time / 1000000;
+    time_in_us  = time % 1000000;
+    curr_cpu    = (uint32)hyp_current_cpu ();
+
+    hyp_log_append ("%d % 7lu.%06lu", curr_cpu, time_in_sec, time_in_us);
+    hyp_vprintf (fmt, pList);
+    char_out ('\r');
+    char_out ('\n');
+
+    hyp_mutex_unlock ((uint32 *)&log_lock.lock);
+
+    hyp_int_restore (mask);
   }
 }
 
@@ -691,7 +755,7 @@ Hypx_log_fatal_wrapper (
   void
   )
 {
-  hyp_log (4u, "Error Fatal Triggered by Hypx Module!");
+  hyp_log (HYP_LOG_ERROR, "Error Fatal Triggered by Hypx Module!");
 }
 
 /**
@@ -723,28 +787,36 @@ hyp_log_init (
   void
   )
 {
-  uint64  uptime_usecs;
-
-  if ((hyp_logging_initialized & 1) == 0) {
-    hyp_logging_initialized = 1;
-    hyp_mutex_init (&log_lock);
-    (*(volatile uint32 *)0x146BFB30ULL)  = (uint32)hyp_log_area;
-    (*(volatile uint32 *)0x146BFB34ULL)  = 0x2000;
-    g_pHyp_log                           = HYP_DIAG_LOG;
-    *(_DWORD *) &HYP_DIAG_LOG->log_len   = QHYP_LOG_AREA_SIZE - HYP_DIAG_RING_OFFSET;
-    *(_QWORD *) &HYP_DIAG_LOG->log_buf_p = &hyp_log_area[HYP_DIAG_RING_OFFSET];
-    *(_DWORD *) &HYP_DIAG_LOG->ring_off  = HYP_DIAG_RING_OFFSET;
-
-    //
-    // magic_num and cpu_count (8) in one store.
-    //
-    *(_QWORD *) &HYP_DIAG_LOG->magic_num = ((uint64)8 << 32) | HYP_DIAG_LOG_MAGIC;
-    uptime_usecs                         = hyp_get_uptime_usecs ();
-    hyp_log (3u, "HYP Timestamp Log Init: %lu", uptime_usecs);
-    hyp_log (3u, "HYP Version Info: %s", QC_IMAGE_VERSION_STRING_AUTO_UPDATED);
-    hyp_log (3u, "HYP Version Info: %s", IMAGE_VARIANT_STRING_AUTO_UPDATED);
-    hyp_log (3u, "OEM Version Info: %s", OEM_IMAGE_VERSION_STRING_AUTO_UPDATED);
+  if (hyp_logging_initialized) {
+    return;
   }
+
+  hyp_logging_initialized = 1;
+  hyp_mutex_init (&log_lock);
+
+  //
+  // Publish the DIAG log in IMEM.
+  //
+  {
+    uint32  *addr_p = (uint32 *)(uintptr_t)HYP_DIAG_LOG_IMEM_ADDR;
+    uint32  *size_p = (uint32 *)(uintptr_t)HYP_DIAG_LOG_IMEM_SIZE;
+
+    *addr_p = (uint32)(uintptr_t)hyp_log_area;
+    *size_p = HYP_DIAG_LOG_IMEM_LEN;
+  }
+
+  g_pHyp_log = HYP_DIAG_LOG;
+
+  HYP_DIAG_LOG->log_len   = QHYP_LOG_AREA_SIZE - HYP_DIAG_RING_OFFSET;
+  HYP_DIAG_LOG->log_buf_p = &hyp_log_area[HYP_DIAG_RING_OFFSET];
+  HYP_DIAG_LOG->ring_off  = HYP_DIAG_RING_OFFSET;
+  HYP_DIAG_LOG->magic_num = HYP_DIAG_LOG_MAGIC;
+  HYP_DIAG_LOG->cpu_count = HYP_DIAG_LOG_CPUS;
+
+  hyp_log (HYP_LOG_INFO, "HYP Timestamp Log Init: %lu", hyp_get_uptime_usecs ());
+  hyp_log (HYP_LOG_INFO, "HYP Version Info: %s", QC_IMAGE_VERSION_STRING_AUTO_UPDATED);
+  hyp_log (HYP_LOG_INFO, "HYP Version Info: %s", IMAGE_VARIANT_STRING_AUTO_UPDATED);
+  hyp_log (HYP_LOG_INFO, "OEM Version Info: %s", OEM_IMAGE_VERSION_STRING_AUTO_UPDATED);
 }
 
 /**
@@ -851,70 +923,73 @@ hyp_log_exception (
       fmt = "EL2 with SP_EL0 irq.";
       goto LogFormat;
     case 0xAuLL:
-      hyp_log (3u, "EL2 with SP_EL0 fiq.");
+      hyp_log (HYP_LOG_INFO, "EL2 with SP_EL0 fiq.");
       return;
     case 0xBuLL:
-      hyp_log (3u, "EL2 with SP_EL0 error.");
+      hyp_log (HYP_LOG_INFO, "EL2 with SP_EL0 error.");
       return;
     case 0xCuLL:
-      hyp_log (3u, "EL2 with SP_EL2 sync.");
+      hyp_log (HYP_LOG_INFO, "EL2 with SP_EL2 sync.");
       return;
     case 0xDuLL:
-      hyp_log (3u, "EL2 with SP_EL2 irq.");
+      hyp_log (HYP_LOG_INFO, "EL2 with SP_EL2 irq.");
       return;
     case 0xEuLL:
-      hyp_log (3u, "EL2 with SP_EL2 fiq.");
+      hyp_log (HYP_LOG_INFO, "EL2 with SP_EL2 fiq.");
       return;
     case 0xFuLL:
       fmt = "EL2 with SP_EL2 error (%u)";
 LogFormat:
-      hyp_log (3u, fmt);
+      hyp_log (HYP_LOG_INFO, fmt);
       break;
     case 0x10uLL:
-      hyp_log (3u, "LoA64 sync.");
+      hyp_log (HYP_LOG_INFO, "LoA64 sync.");
       break;
     case 0x11uLL:
-      hyp_log (3u, "LoA64 irq.");
+      hyp_log (HYP_LOG_INFO, "LoA64 irq.");
       break;
     case 0x12uLL:
-      hyp_log (3u, "LoA64 fiq.");
+      hyp_log (HYP_LOG_INFO, "LoA64 fiq.");
       break;
     case 0x13uLL:
-      hyp_log (3u, "LoA64 error.");
+      hyp_log (HYP_LOG_INFO, "LoA64 error.");
       break;
     case 0x15uLL:
-      hyp_log (3u, "LoA32 irq.");
+      hyp_log (HYP_LOG_INFO, "LoA32 irq.");
       break;
     case 0x16uLL:
-      hyp_log (3u, "LoA32 fiq.");
+      hyp_log (HYP_LOG_INFO, "LoA32 fiq.");
       break;
     case 0x17uLL:
-      hyp_log (3u, "LoA32 error.");
+      hyp_log (HYP_LOG_INFO, "LoA32 error.");
       break;
     default:
-      hyp_log (3u, "Non-defined exception code (%u)", ex);
+      hyp_log (HYP_LOG_INFO, "Non-defined exception code (%u)", ex);
       break;
   }
 }
 
 /**
-  Map a page-aligned range RW in the hypervisor's own tables (for SDI dumps).
+  Maps a range of the SDI dump area (1:1, RW, rounded out to pages) in the
+  hypervisor page table.
 
-  Original: 0x85715594
+  Original: 0x85715594. Also inlined into hyp_log_lel_s in stock.
 **/
+__attribute__ ((always_inline))
 IxErrnoType
 hyp_log_map_sdi (
   uint64  addr,
   uint64  size
   )
 {
-  HMM_attr_t  p_map_attr;
+  HMM_attr_t  map_attr;
 
-  p_map_attr.va   = addr & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.pa   = addr & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.size = (size + 4095) & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.perm = 6;
-  return HMM_Map (&p_map_attr, 1);
+  map_attr.va   = addr & ~(uint64)0xFFF;
+  map_attr.pa   = addr & ~(uint64)0xFFF;
+  map_attr.size = (size + 0xFFF) & ~(uint64)0xFFF;
+  map_attr.perm = VM_PERM_RW;
+
+  return HMM_Map (&map_attr, 1);
 }
 
 /**
@@ -932,44 +1007,64 @@ prepare_exception_debug_info (
   sdi_cpu64_ctxt_regs_type  *regs_p
   )
 {
-  el2_reg_t  ec_index;
-  uint64     type;
-  uint64     el;
+  uint64  error_code;
 
-  *exception_el = regs_p->spsr_el2 & 0x1F;
-  ec_index      = (regs_p->esr_el2 >> 26) + 0x3FFFFFFFE0LL;
-  if ((ec_index & 0x3FFFFFFFFFLL) > 5) {
-    type = 2;
-  } else {
-    type = abort_type_from_ec[(int64)(ec_index << 26) >> 26];
+  *exception_el = regs_p->spsr_el2 & SPSR_MODE_MASK;
+
+  error_code = regs_p->esr_el2 >> ESR_EC_SHIFT;
+
+  switch (error_code) {
+    case ESR_EC_IABT_LOW:
+    case ESR_EC_IABT_CUR:
+      *abort_type = ABORT_TYPE_INSTRUCTION;
+      break;
+    case ESR_EC_DABT_LOW:
+    case ESR_EC_DABT_CUR:
+      *abort_type = ABORT_TYPE_DATA;
+      break;
+    default:
+      *abort_type = ABORT_TYPE_OTHER;
+      break;
   }
 
-  *abort_type = type;
-  el          = *exception_el;
-  if ((*exception_el & 0x10) == 0) {
-    switch (el) {
-      case 0xBuLL:
-        el = 3;
-        goto Store;
-      case 9uLL:
-        el = 2;
-        goto Store;
-      case 0uLL:
-        goto Store;
+  if ((*exception_el & SPSR_MODE_AARCH32) == 0) {
+    //
+    // AArch64 mode. As in stock, EL3 is matched as 0xB.
+    //
+    switch (*exception_el) {
+      case 0x0:
+        *exception_el = 0;
+        break;
+      case 0x9:
+        *exception_el = 2;
+        break;
+      case 0xB:
+        *exception_el = 3;
+        break;
+      default:
+        *exception_el = 1;
+        break;
     }
-
-    goto DefaultEl1;
+  } else {
+    //
+    // AArch32 mode. As in stock, the case values lack the M[4] bit, so every
+    // AArch32 mode reports EL1.
+    //
+    switch (*exception_el) {
+      case 0x0: /* usr */
+        *exception_el = 0;
+        break;
+      case 0x6: /* mon */
+        *exception_el = 3;
+        break;
+      case 0xA: /* hyp */
+        *exception_el = 2;
+        break;
+      default:
+        *exception_el = 1;
+        break;
+    }
   }
-
-  if (el > 0xA) {
-DefaultEl1:
-    el = 1;
-    goto Store;
-  }
-
-  el = exception_el_from_aarch32_mode[el];
-Store:
-  *exception_el = el;
 }
 
 /**
@@ -999,7 +1094,7 @@ get_ipa_perm_abort (
     }
   }
 
-  hyp_log (3u, "Unable to retrieve correct IPA through ATOS operation");
+  hyp_log (HYP_LOG_INFO, "Unable to retrieve correct IPA through ATOS operation");
   return 4095;
 }
 
@@ -1018,52 +1113,117 @@ hyp_log_lel_s (
   sdi_cpu64_ctxt_regs_type  *regs_p
   )
 {
-  el2_reg_t    fault_ipa = 0; // stock: stale x22 when el >= 2, where it is never read
-  uint64       el;
-  uint64       type;
-  el2_reg_t    esr_el2;
-  uint32       fsc;
-  const char   *kind;
-  const char   *access;
-  uint64       ipa_perm_abort;
-  el2_reg_t    fault_addr;
-  IxErrnoType  ret;
-  int64        sdi_table;
-  int64        cpu_table;
-  uint64       cpu_count;
-  uint64       i;
-  _QWORD       *cpu_entry_ctx;
-  const char   *kind2;
-  int64        cpu_ctx_hdr;
-  int64        ctx_buf;
-  int64        ctx_buf2;
-  const char   *kind3;
-  uint64       abort_type;
-  uint64       exception_el;
-  HMM_attr_t   p_map_attr;
+  uint64           dump_entry_id;
+  uint64           max_table_entries_cnt;
+  IxErrnoType      ret;
+  uint64           abort_type;
+  uint64           exception_el;
+  uint64           faulting_ipa = 0; /* stock: stale register when exception_el >= 2, never read */
+  uint64           par;
+  sdi_cpu_ctx_type *cpuctx;
+  uint64           *addr_p;
+  dump_table_type  *table_p;
+  dump_data_type   *data_p;
 
-  if (cpu_id >= 8) {
-    hyp_log (3u, "Core(%d)Context DUMP Error\n", cpu_id);
+  if (cpu_id >= HYP_DIAG_LOG_CPUS) {
+    hyp_log (HYP_LOG_INFO, "Core(%d)Context DUMP Error\n", cpu_id);
     return;
   }
 
-  if (hyp_reg_dump[cpu_id]) {
-    hyp_log (4u, "Core(%d), Abort Nesting happend.", cpu_id);
+  if (hyp_reg_dump[cpu_id] != NULL) {
+    hyp_log (HYP_LOG_ERROR, "Core(%d), Abort Nesting happend.", cpu_id);
   }
 
   hyp_reg_dump[cpu_id] = regs_p;
-  ++*(_DWORD *)&HYP_DIAG_LOG->s2_fault_counter;
+
+  HYP_DIAG_LOG->s2_fault_counter++;
+
   prepare_exception_debug_info (&exception_el, &abort_type, regs_p);
-  el = exception_el;
+
   if (exception_el <= 1) {
-    fault_ipa = regs_p->far_el2 & 0xFFF | (regs_p->hpfar_el2 << 8);
+    faulting_ipa = (regs_p->far_el2 & 0xFFF) | (regs_p->hpfar_el2 << 8);
   }
 
-  type    = abort_type;
-  esr_el2 = regs_p->esr_el2;
-  if (abort_type == 2) {
+  if (abort_type != ABORT_TYPE_OTHER) {
+    uint32  iss;
+    uint32  lv;
+
+    iss = (regs_p->esr_el2 >> 2) & 0xF; /* fault status code, without the level */
+    lv  = regs_p->esr_el2 & 0x3;        /* lookup level */
+
+    switch (iss) {
+      case 0x0: /* address size */
+      case 0x1: /* translation */
+      case 0x2: /* access flag */
+      case 0x3: /* permission */
+      case 0x5: /* synchronous external abort on table walk */
+      case 0x7: /* synchronous parity/ECC error on table walk */
+        hyp_log (
+          HYP_LOG_INFO,
+          "Core:%d, %s abort from EL%d, %s %s",
+          cpu_id,
+          abort_type ? "Instruction" : "Data",
+          exception_el,
+          abort_string[iss],
+          lvl_string[lv]
+          );
+        break;
+
+      case 0x4:
+      case 0x6:
+      case 0x8:
+      case 0xA:
+        hyp_log (
+          HYP_LOG_INFO,
+          "Core:%d, %s abort from EL%d, %s",
+          cpu_id,
+          abort_type ? "Instruction" : "Data",
+          exception_el,
+          abort_string[iss]
+          );
+        break;
+
+      default:
+        hyp_log (HYP_LOG_INFO, "Core:%d, %s abort from EL%d", cpu_id, abort_type ? "Instruction" : "Data", exception_el);
+        break;
+    }
+
+    if (abort_type == ABORT_TYPE_DATA) {
+      hyp_log (HYP_LOG_INFO, " %s operation", (regs_p->esr_el2 & ESR_ISS_WNR) ? "Write" : "Read");
+    }
+
+    //
+    // For a stage 1 permission fault HPFAR_EL2 is not valid: translate FAR.
+    //
+    if ((iss == 0x3) && (exception_el <= 1)) {
+      par = get_ipa_perm_abort (regs_p->far_el2, regs_p->esr_el2 & ESR_ISS_WNR);
+      if (par != 0xFFF) {
+        faulting_ipa = par;
+      }
+    }
+
     hyp_log (
-      3u,
+      HYP_LOG_INFO,
+      " Faulting Address: 0x%X\n"
+      " Address of Last Instruction Executed: 0x%X at EL%d\n"
+      " System Registers:\n"
+      "  ESR_EL2(%X)\n"
+      "  FAR_EL2(%X)\n"
+      "  HPFAR_EL2(%X)\n"
+      "  ELR_EL2(%X)\n"
+      "  HCR_EL2(%X)\n",
+      (exception_el < 2) ? faulting_ipa : regs_p->far_el2,
+      regs_p->elr_el2,
+      exception_el,
+      regs_p->esr_el2,
+      regs_p->far_el2,
+      regs_p->hpfar_el2,
+      regs_p->elr_el2,
+      regs_p->hcr_el2
+      );
+  } else {
+    hyp_log (
+      HYP_LOG_INFO,
       "Irregular Exception from EL%d on Core%d:\n"
       "Please Refer to ARMv8 Documentation on ESR_EL2 for more specifics\n"
       "System Registers:\n"
@@ -1074,195 +1234,75 @@ hyp_log_lel_s (
       " HCR_EL2(%X)\n",
       exception_el,
       cpu_id,
-      esr_el2,
+      regs_p->esr_el2,
       regs_p->far_el2,
       regs_p->hpfar_el2,
       regs_p->elr_el2,
       regs_p->hcr_el2
       );
-    goto DumpContext;
   }
 
-  fsc = ((uint32)esr_el2 >> 2) & 0xF;
-  if (fsc > 0xA) {
-    goto OtherFault;
-  }
-
-  if (((1 << fsc) & 0xAF) != 0) {
-    if (abort_type) {
-      kind = "Instruction";
-    } else {
-      kind = "Data";
-    }
-
-    hyp_log (
-      3u,
-      "Core:%d, %s abort from EL%d, %s %s",
-      cpu_id,
-      kind,
-      exception_el,
-      abort_string[fsc],
-      lvl_string[regs_p->esr_el2 & 3]
-      );
-    if (type) {
-      goto LogAddress;
-    }
-
-    goto LogAccess;
-  }
-
-  if (((1 << fsc) & 0x550) != 0) {
-    if (abort_type) {
-      kind2 = "Instruction";
-    } else {
-      kind2 = "Data";
-    }
-
-    hyp_log (3u, "Core:%d, %s abort from EL%d, %s", cpu_id, kind2, exception_el, abort_string[fsc]);
-    if (type) {
-      goto LogAddress;
-    }
-  } else {
-OtherFault:
-    if (abort_type) {
-      kind3 = "Instruction";
-    } else {
-      kind3 = "Data";
-    }
-
-    hyp_log (3u, "Core:%d, %s abort from EL%d", cpu_id, kind3, exception_el);
-    if (type) {
-      goto LogAddress;
-    }
-  }
-
-LogAccess:
-  if ((regs_p->esr_el2 & 0x40) != 0) {
-    access = "Write";
-  } else {
-    access = "Read";
-  }
-
-  hyp_log (3u, " %s operation", access);
-LogAddress:
-  if ((fsc == 3) && (el <= 1)) {
-    ipa_perm_abort = get_ipa_perm_abort (regs_p->far_el2, regs_p->esr_el2 & 0x40);
-    if (ipa_perm_abort != 4095) {
-      fault_ipa = ipa_perm_abort;
-    }
-  }
-
-  if (el >= 2) {
-    fault_addr = regs_p->far_el2;
-  } else {
-    fault_addr = fault_ipa;
-  }
-
-  hyp_log (
-    3u,
-    " Faulting Address: 0x%X\n"
-    " Address of Last Instruction Executed: 0x%X at EL%d\n"
-    " System Registers:\n"
-    "  ESR_EL2(%X)\n"
-    "  FAR_EL2(%X)\n"
-    "  HPFAR_EL2(%X)\n"
-    "  ELR_EL2(%X)\n"
-    "  HCR_EL2(%X)\n",
-    fault_addr,
-    regs_p->elr_el2,
-    el,
-    regs_p->esr_el2,
-    regs_p->far_el2,
-    regs_p->hpfar_el2,
-    regs_p->elr_el2,
-    regs_p->hcr_el2
-    );
-DumpContext:
-  p_map_attr.va   = (uint64_t)((volatile void *)0x146BF000ULL);
-  p_map_attr.pa   = (uint64_t)((volatile void *)0x146BF000ULL);
-  p_map_attr.size = 4096;
-  p_map_attr.perm = 6;
-  ret             = HMM_Map (&p_map_attr, 1);
-  sdi_table       = (*(volatile uint64 *)0x146BF010ULL);
-  if (ret || !(*(volatile uint64 *)0x146BF010ULL)) {
+  //
+  // Store the context in this CPU's SDI dump entry ("hyp<n>"). As in stock,
+  // mapping failures only add a DIAG log dump and carry on.
+  //
+  ret     = hyp_log_map_sdi (SDI_IMEM_BASE, SDI_MAP_SIZE);
+  addr_p  = (uint64 *)(uintptr_t)SDI_IMEM_DUMP_TABLE_ADDR;
+  table_p = (dump_table_type *)(uintptr_t)*addr_p;
+  if ((ret != E_SUCCESS) || (table_p == NULL)) {
     hyp_populate_context_dump_in_diag (cpu_id, regs_p);
   }
 
-  p_map_attr.va   = sdi_table & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.pa   = sdi_table & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.size = 4096;
-  p_map_attr.perm = 6;
-  if (HMM_Map (&p_map_attr, 1)) {
+  if (hyp_log_map_sdi ((uint64)(uintptr_t)table_p, SDI_MAP_SIZE) != E_SUCCESS) {
     hyp_populate_context_dump_in_diag (cpu_id, regs_p);
   }
 
-  if (!sdi_table) {
-    goto DumpToLog;
-  }
+  if ((table_p != NULL) && (table_p->entries[SDI_APPS_TABLE_ENTRY].addr != 0)) {
+    table_p = (dump_table_type *)(uintptr_t)table_p->entries[SDI_APPS_TABLE_ENTRY].addr;
 
-  cpu_table = *(_QWORD *)(sdi_table + 48);
-  if (!cpu_table) {
-    goto DumpToLog;
-  }
-
-  cpu_count       = *(uint32 *)(cpu_table + 4);
-  p_map_attr.va   = cpu_table & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.pa   = cpu_table & 0xFFFFFFFFFFFFF000LL;
-  p_map_attr.size = 4096;
-  p_map_attr.perm = 6;
-  if (HMM_Map (&p_map_attr, 1)) {
-    hyp_populate_context_dump_in_diag (cpu_id, regs_p);
-  }
-
-  if (!(_DWORD)cpu_count) {
-    goto DumpToLog;
-  }
-
-  i             = 0;
-  cpu_entry_ctx = (_QWORD *)(cpu_table + 48);
-  while (*((_DWORD *)cpu_entry_ctx - 10) != cpu_id) {
-    ++i;
-    cpu_entry_ctx += 6;
-    if (i >= cpu_count) {
-      goto DumpToLog;
-    }
-  }
-
-  cpu_ctx_hdr = *cpu_entry_ctx;
-  if (*cpu_entry_ctx) {
-    p_map_attr.va   = cpu_ctx_hdr & 0xFFFFFFFFFFFFF000LL;
-    p_map_attr.pa   = cpu_ctx_hdr & 0xFFFFFFFFFFFFF000LL;
-    p_map_attr.size = 4096;
-    p_map_attr.perm = 6;
-    if (HMM_Map (&p_map_attr, 1)) {
+    max_table_entries_cnt = table_p->num_entries;
+    if (hyp_log_map_sdi ((uint64)(uintptr_t)table_p, SDI_MAP_SIZE) != E_SUCCESS) {
       hyp_populate_context_dump_in_diag (cpu_id, regs_p);
     }
 
-    ctx_buf = *(_QWORD *)(cpu_ctx_hdr + 40);
-    if (!ctx_buf) {
-      hyp_populate_context_dump_in_diag (cpu_id, regs_p);
-      ctx_buf = *(_QWORD *)(cpu_ctx_hdr + 40);
-    }
+    for (dump_entry_id = 0; dump_entry_id < max_table_entries_cnt; dump_entry_id++) {
+      if (table_p->entries[dump_entry_id].id != cpu_id) {
+        continue;
+      }
 
-    p_map_attr.va   = ctx_buf & 0xFFFFFFFFFFFFF000LL;
-    p_map_attr.pa   = ctx_buf & 0xFFFFFFFFFFFFF000LL;
-    p_map_attr.size = 4096;
-    p_map_attr.perm = 6;
-    if (HMM_Map (&p_map_attr, 1)) {
-      hyp_populate_context_dump_in_diag (cpu_id, regs_p);
-    }
+      data_p = (dump_data_type *)(uintptr_t)table_p->entries[dump_entry_id].addr;
+      if (data_p == NULL) {
+        break;
+      }
 
-    ctx_buf2                     = *(_QWORD *)(cpu_ctx_hdr + 40);
-    *(_QWORD *)cpu_ctx_hdr       = 0x4244595300000013LL;
-    *(_WORD *)(cpu_ctx_hdr + 8)  = 31080;
-    *(_BYTE *)(cpu_ctx_hdr + 10) = 112;
-    *(_BYTE *)(cpu_ctx_hdr + 11) = cpu_id + 48;
-    memscpy ((void *)(ctx_buf2 + 16), 0xFF0u, regs_p, 0x180u);
-  } else {
-DumpToLog:
-    hyp_populate_context_dump_in_diag (cpu_id, regs_p);
+      if (hyp_log_map_sdi ((uint64)(uintptr_t)data_p, SDI_MAP_SIZE) != E_SUCCESS) {
+        hyp_populate_context_dump_in_diag (cpu_id, regs_p);
+      }
+
+      if (data_p->addr == 0) {
+        hyp_populate_context_dump_in_diag (cpu_id, regs_p);
+      }
+
+      if (hyp_log_map_sdi (data_p->addr, SDI_MAP_SIZE) != E_SUCCESS) {
+        hyp_populate_context_dump_in_diag (cpu_id, regs_p);
+      }
+
+      data_p->version = SDI_DUMP_DATA_VERSION;
+      data_p->magic   = SDI_DUMP_DATA_MAGIC;
+      data_p->name[0] = 'h';
+      data_p->name[1] = 'y';
+      data_p->name[2] = 'p';
+      data_p->name[3] = (char)('0' + cpu_id);
+
+      cpuctx = (sdi_cpu_ctx_type *)(uintptr_t)data_p->addr;
+      memscpy (&cpuctx->cpu_regs, SDI_MAP_SIZE - sizeof (cpuctx->status), regs_p, sizeof (sdi_cpu64_ctxt_regs_type));
+
+      hyp_trigger_sec_wdog_bite ();
+      return;
+    }
   }
 
+  hyp_populate_context_dump_in_diag (cpu_id, regs_p);
   hyp_trigger_sec_wdog_bite ();
 }
 
@@ -1273,7 +1313,7 @@ hyp_populate_context_dump_in_diag (
   sdi_cpu64_ctxt_regs_type  *regs_p
   )
 {
-  hyp_log (3u, "Core(%d) context dump:", cpu_id);
+  hyp_log (HYP_LOG_INFO, "Core(%d) context dump:", cpu_id);
   hyp_log (
     3u,
     "x 0(%8X) x 1(%8X) x 2(%8X) x 3(%8X) x 4(%8X)",
@@ -1301,7 +1341,7 @@ hyp_populate_context_dump_in_diag (
     regs_p->x13,
     regs_p->x14
     );
-  hyp_log (3u, "x15(%8X) x16(%8X) x17(%8X) x18(%8X) x19(%8X)", regs_p->x15, regs_p->x16, regs_p->x17, regs_p->x18, regs_p->x19);
+  hyp_log (HYP_LOG_INFO, "x15(%8X) x16(%8X) x17(%8X) x18(%8X) x19(%8X)", regs_p->x15, regs_p->x16, regs_p->x17, regs_p->x18, regs_p->x19);
   hyp_log (
     3u,
     "x20(%8X) x21(%8X) x22(%8X) x23(%8X) x24(%8X)",
@@ -1320,8 +1360,8 @@ hyp_populate_context_dump_in_diag (
     regs_p->x28,
     regs_p->x29
     );
-  hyp_log (3u, "x30(%8X)", regs_p->x30);
-  hyp_log (3u, "ELR_EL1(%8X) SP_EL1(%8X) SPSR_EL1(%8X)", regs_p->elr_el1, regs_p->sp_el1, regs_p->spsr_el1);
+  hyp_log (HYP_LOG_INFO, "x30(%8X)", regs_p->x30);
+  hyp_log (HYP_LOG_INFO, "ELR_EL1(%8X) SP_EL1(%8X) SPSR_EL1(%8X)", regs_p->elr_el1, regs_p->sp_el1, regs_p->spsr_el1);
   hyp_log (
     3u,
     "ELR_EL2(%8X) SP_EL2(%8X) SPSR_EL2(%8X) ESR_EL2(%8X) ",
@@ -1330,8 +1370,8 @@ hyp_populate_context_dump_in_diag (
     regs_p->spsr_el2,
     regs_p->esr_el2
     );
-  hyp_log (3u, "FAR_EL2(%8X) HPFAR_EL2(%8X) HCR_EL2(%8X)", regs_p->far_el2, regs_p->hpfar_el2, regs_p->hcr_el2);
-  hyp_log (4u, "SDI dump table not ready.");
+  hyp_log (HYP_LOG_INFO, "FAR_EL2(%8X) HPFAR_EL2(%8X) HCR_EL2(%8X)", regs_p->far_el2, regs_p->hpfar_el2, regs_p->hcr_el2);
+  hyp_log (HYP_LOG_ERROR, "SDI dump table not ready.");
 }
 
 /**
@@ -1344,7 +1384,7 @@ hyp_log_get_s2_fault_counter (
   void
   )
 {
-  return *(_DWORD *)&HYP_DIAG_LOG->s2_fault_counter;
+  return HYP_DIAG_LOG->s2_fault_counter;
 }
 
 /**
@@ -1357,7 +1397,7 @@ increment_s2_fault (
   void
   )
 {
-  ++*(_DWORD *)&HYP_DIAG_LOG->s2_fault_counter;
+  HYP_DIAG_LOG->s2_fault_counter++;
 }
 
 /**

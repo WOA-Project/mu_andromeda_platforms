@@ -1,9 +1,6 @@
 /** @file
-  Functions and data with no stock compile unit to live in.
-
-  The asm-owned words at the start of Image$$HYP_RW, and single-instruction
-  stock functions that have no DWARF compile unit. Each body is checked
-  against the SC8180X hyp.elf (TZ.XF.5.7) disassembly at the listed address.
+  Data with no stock compile unit to live in: the asm-owned words at the
+  start of Image$$HYP_RW (SC8180X hyp.elf, TZ.XF.5.7).
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -25,33 +22,3 @@ uint8  hyp_is_init;
 
 /* 0x8575a019 */
 uint8  hyp_s2_fatal_flag;
-
-//
-// Code
-//
-
-/**
-  Writes a character to the hyp log (printf backend).
-
-  Original: 0x85714f84 (stock: a single B)
-**/
-void
-term_put (
-  char  character
-  )
-{
-  hyp_log_put_ch (character);
-}
-
-/**
-  Writes a character to the hyp log.
-
-  Original: 0x85714f88 (stock: a single B)
-**/
-void
-char_out (
-  char  c
-  )
-{
-  hyp_log_put_ch (c);
-}

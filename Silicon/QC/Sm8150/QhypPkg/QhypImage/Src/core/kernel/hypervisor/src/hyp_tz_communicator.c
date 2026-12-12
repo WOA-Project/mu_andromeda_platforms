@@ -15,24 +15,47 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define HYP_LOG_ERROR  4u
+
+#define HYP_MAX_CPUS  8u
+
+//
 // dynamic_stack_usage[] marker for an allocated stack.
 //
 #define HYP_DYNAMIC_STACK_IN_USE  0xDEAD
 
 //
-// dynamic_sp_id[] value for "this CPU runs on its percore stack".
+// Number of dynamic stacks; also the dynamic_sp_id[] value for "this CPU
+// runs on its percore stack".
 //
-#define HYP_NO_DYNAMIC_STACK  9
+#define HYP_DYNAMIC_STACK_COUNT  9u
+#define HYP_NO_DYNAMIC_STACK     HYP_DYNAMIC_STACK_COUNT
+
+#define HYP_DYNAMIC_STACK_SHIFT  13 /* QHYP_STACK_SIZE */
 
 //
 // hyp_dynamic_stack_usage_log[] is a 100-entry ring.
 //
-#define HYP_STACK_LOG_LAST_INDEX  98
+#define HYP_STACK_LOG_LAST_INDEX  98u
 
 //
 // First interrupted-session ID handed out.
 //
 #define HYP_FIRST_SESSION_ID  0x61900000
+
+//
+// TZ function ID that resumes an interrupted call, and the return value of
+// an interrupted call.
+//
+#define TZ_SMC_RESUME_ID         1
+#define TZ_SMC_INTERRUPTED       1
+#define TZ_SMC_FAST_CALL_MASK    0xFF00u  /* function numbers 0xFFxx */
+#define TZ_SMC_ID_MASK           0x3FFFFFFFu
+#define HYP_SMC_DEFAULT_AVMID    0x7FFFFFFFu
+#define HYP_SMC_PARAM_RSP        0x80000000u /* param_type: response pointer given */
+#define HYP_SMC_PARAM_COUNT_MASK 0xFu
 
 //
 // Data
@@ -77,10 +100,12 @@ static uint64  tz_smc_interrupted_count;
 //
 
 /**
-  Take the lock protecting g_hyp_tzCommData.
+  Takes the lock protecting g_hyp_tzCommData.
 
-  Original: 0x85717588
+  Original: 0x85717588. Also inlined into hyp_return_dynamic_stack,
+  hyp_free_dynamic_stack and hyp_tzComm_wrapper in stock.
 **/
+__attribute__ ((always_inline))
 void
 hyp_tzComm_acquire_DataLock (
   void
@@ -90,10 +115,12 @@ hyp_tzComm_acquire_DataLock (
 }
 
 /**
-  Release the lock protecting g_hyp_tzCommData.
+  Releases the lock protecting g_hyp_tzCommData.
 
-  Original: 0x85717594
+  Original: 0x85717594. Also inlined into hyp_return_dynamic_stack,
+  hyp_free_dynamic_stack and hyp_tzComm_wrapper in stock.
 **/
+__attribute__ ((always_inline))
 void
 hyp_tzComm_release_DataLock (
   void
@@ -103,7 +130,7 @@ hyp_tzComm_release_DataLock (
 }
 
 /**
-  Initialise the TZ communication state.
+  Initializes the TZ communication state.
 
   @param[in]  rs_addr  Address TZ resumes interrupted calls at.
 
@@ -114,18 +141,26 @@ hyp_tzComm_init (
   uint64  rs_addr
   )
 {
+  uint32  cpu_id;
+
   hyp_mutex_init (&hyp_tzComm_data_mx);
   hyp_mutex_init (&hyp_tzComm_call_mx);
+
   hyp_smc_uni_sid = HYP_FIRST_SESSION_ID;
-  __builtin_memset (g_hyp_tzCommData.dynamic_sp_id, HYP_NO_DYNAMIC_STACK, sizeof (g_hyp_tzCommData.dynamic_sp_id));
+
+  for (cpu_id = 0; cpu_id < HYP_MAX_CPUS; cpu_id++) {
+    g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
+  }
+
   g_hyp_tzCommData.resume_addr = rs_addr;
 }
 
 /**
-  Take an interrupted session off the session list so that it can resume.
+  Takes an interrupted session off the session list so that it can resume.
 
   Restores the session's SMC ID and dynamic stack on the current CPU, then
-  removes it from the list by moving the last session into its slot.
+  removes it from the list by moving the last session into its slot. As in
+  stock, an unknown sid is only logged, and the slot past the end is used.
 
   @param[out]  res  res[0] = saved stack pointer, res[1] = TZ resume address.
   @param[in]   sid  Session ID returned to HLOS when the call was interrupted.
@@ -140,85 +175,61 @@ hyp_get_int_data (
   uint64  sid
   )
 {
-  uint64                       index;
-  int64                        cpu_id;
-  int64                        session_count;
-  hyp_smc_int_data_t           *session;
-  volatile hyp_smc_int_data_t  *found;
-  hyp_smc_int_data_t           *found_slot;
-  uint64                       result;
-  uint32                       remaining;
-  int64                        last_index;
-  hyp_smc_int_data_t           *last;
-  el2_reg_t                    *resume_data;
-  uint64                       sp;
-  uint64                       last_sid;
-  volatile hyp_smc_int_data_t  *last_slot;
-  hyp_smc_int_data_t           *last_slot_plain;
+  uint64     cpu_id;
+  uint64     i;
+  uint64     cur_int_session_num;
+  el2_reg_t  *param;
 
-  index         = 0;
-  cpu_id        = (int)hyp_current_cpu ();
-  session_count = g_hyp_tzCommData.cur_int_session_ind;
-  if (g_hyp_tzCommData.cur_int_session_ind) {
-    session = g_hyp_tzCommData.session_list;
-    while (session->sid != sid) {
-      ++index;
-      ++session;
-      if (index >= g_hyp_tzCommData.cur_int_session_ind) {
-        goto NotFound;
-      }
+  cpu_id = (int)hyp_current_cpu ();
+
+  cur_int_session_num = g_hyp_tzCommData.cur_int_session_ind;
+  for (i = 0; i < cur_int_session_num; i++) {
+    if (g_hyp_tzCommData.session_list[i].sid == sid) {
+      break;
     }
-  } else {
-NotFound:
-    hyp_log (4u, "Can't find sid.\n");
   }
 
-  //
-  // Stock accesses the session fields through raw offsets; the volatile view
-  // keeps the port's accesses identical (sp_id is a plain byte access).
-  //
-  found                                  = g_hyp_tzCommData.session_list + index;
-  found_slot                             = g_hyp_tzCommData.session_list + index;
-  g_hyp_tzCommData.executing_id[cpu_id]  = found->smc_id;
-  g_hyp_tzCommData.dynamic_sp_id[cpu_id] = found_slot->sp_id;
-  result                                 = (uint64)found->resume_data;
-  remaining                              = g_hyp_tzCommData.cur_int_session_ind;
-  *res                                   = found->sp;
-  last_index                             = session_count - 1;
-  res[1]                                 = g_hyp_tzCommData.resume_addr;
-  g_hyp_tzCommData.cur_int_session_ind   = remaining - 1;
+  if (i >= cur_int_session_num) {
+    hyp_log (HYP_LOG_ERROR, "Can't find sid.\n");
+  }
+
+  g_hyp_tzCommData.executing_id[cpu_id]  = g_hyp_tzCommData.session_list[i].smc_id;
+  g_hyp_tzCommData.dynamic_sp_id[cpu_id] = g_hyp_tzCommData.session_list[i].sp_id;
+
+  param  = g_hyp_tzCommData.session_list[i].resume_data;
+  res[0] = g_hyp_tzCommData.session_list[i].sp;
+  res[1] = g_hyp_tzCommData.resume_addr;
+
+  g_hyp_tzCommData.cur_int_session_ind--;
+  cur_int_session_num--;
 
   //
   // Move the last session into the freed slot.
   //
-  if (session_count != 1) {
-    last                                     = &g_hyp_tzCommData.session_list[last_index];
-    sp                                       = last->sp;
-    resume_data                              = last->resume_data;
-    last_sid                                 = last->sid;
-    found->smc_id                            = last->smc_id;
-    LOBYTE (last)                            = last->sp_id;
-    found->resume_data                       = resume_data;
-    found->sp                                = sp;
-    g_hyp_tzCommData.session_list[index].sid = last_sid;
-    found_slot->sp_id                        = (char)last;
+  if (cur_int_session_num != 0) {
+    g_hyp_tzCommData.session_list[i].smc_id      = g_hyp_tzCommData.session_list[cur_int_session_num].smc_id;
+    g_hyp_tzCommData.session_list[i].resume_data = g_hyp_tzCommData.session_list[cur_int_session_num].resume_data;
+    g_hyp_tzCommData.session_list[i].sp          = g_hyp_tzCommData.session_list[cur_int_session_num].sp;
+    g_hyp_tzCommData.session_list[i].sid         = g_hyp_tzCommData.session_list[cur_int_session_num].sid;
+    g_hyp_tzCommData.session_list[i].sp_id       = g_hyp_tzCommData.session_list[cur_int_session_num].sp_id;
   }
 
-  last_slot              = g_hyp_tzCommData.session_list + last_index;
-  last_slot_plain        = g_hyp_tzCommData.session_list + last_index;
-  last_slot_plain->sp_id = 0;
-  last_slot->smc_id      = 0;
-  last_slot->sp          = 0;
-  last_slot->resume_data = 0;
-  last_slot->sid         = 0;
-  return result;
+  g_hyp_tzCommData.session_list[cur_int_session_num].sp_id       = 0;
+  g_hyp_tzCommData.session_list[cur_int_session_num].smc_id      = 0;
+  g_hyp_tzCommData.session_list[cur_int_session_num].sp          = 0;
+  g_hyp_tzCommData.session_list[cur_int_session_num].resume_data = NULL;
+  g_hyp_tzCommData.session_list[cur_int_session_num].sid         = 0;
+
+  return (uint64)param;
 }
 
 /**
-  Append an entry to the dynamic stack usage ring.
+  Appends an entry to the dynamic stack usage ring.
 
-  Original: 0x8571770c
+  Original: 0x8571770c. Also inlined into hyp_get_dynamic_stack,
+  hyp_return_dynamic_stack and hyp_free_dynamic_stack in stock.
 **/
+__attribute__ ((always_inline))
 void
 hyp_track_dynamic_stack_usage (
   uint64                 cpuid,
@@ -227,25 +238,20 @@ hyp_track_dynamic_stack_usage (
   uint64                 sp
   )
 {
-  hyp_dynamic_stack_usage_log_t  *entry;
-  uint32                         next_index;
+  hyp_dynamic_stack_usage_log[hyp_dynamic_stack_usage_log_idx].cpuid     = (uint8)cpuid;
+  hyp_dynamic_stack_usage_log[hyp_dynamic_stack_usage_log_idx].stackid   = stackid;
+  hyp_dynamic_stack_usage_log[hyp_dynamic_stack_usage_log_idx].operation = operation;
+  hyp_dynamic_stack_usage_log[hyp_dynamic_stack_usage_log_idx].sp        = sp;
 
-  entry = &hyp_dynamic_stack_usage_log[hyp_dynamic_stack_usage_log_idx];
-  if (hyp_dynamic_stack_usage_log_idx <= HYP_STACK_LOG_LAST_INDEX) {
-    next_index = hyp_dynamic_stack_usage_log_idx + 1;
+  if (hyp_dynamic_stack_usage_log_idx > HYP_STACK_LOG_LAST_INDEX) {
+    hyp_dynamic_stack_usage_log_idx = 0;
   } else {
-    next_index = 0;
+    hyp_dynamic_stack_usage_log_idx++;
   }
-
-  entry->cpuid                    = cpuid;
-  entry->stackid                  = stackid;
-  entry->operation                = operation;
-  entry->sp                       = sp;
-  hyp_dynamic_stack_usage_log_idx = next_index;
 }
 
 /**
-  Allocate a dynamic SMC stack for a CPU.
+  Allocates a dynamic SMC stack for a CPU.
 
   @param[in]  cpu_id   CPU the stack is for.
   @param[in]  sp_base  Top of the dynamic stack area.
@@ -260,50 +266,31 @@ hyp_get_dynamic_stack (
   uint64  sp_base
   )
 {
-  uint64                         sp;
-  uint32                         stack_id;
-  uint32                         *usage;
-  int64                          log_index;
-  hyp_dynamic_stack_usage_log_t  *entry;
-  uint32                         next_index;
+  uint32  stack_id;
 
-  sp       = sp_base;
-  stack_id = 0;
-  usage    = g_hyp_tzCommData.dynamic_stack_usage;
-  while (*usage == HYP_DYNAMIC_STACK_IN_USE) {
-    ++stack_id;
-    ++usage;
-    if (stack_id >= HYP_NO_DYNAMIC_STACK) {
-      if (stack_id == HYP_NO_DYNAMIC_STACK) {
-        hyp_log (4u, "Failed to allocate dynamic stack for CPU %d", cpu_id);
-        return sp;
-      }
-
+  for (stack_id = 0; stack_id < HYP_DYNAMIC_STACK_COUNT; stack_id++) {
+    if (g_hyp_tzCommData.dynamic_stack_usage[stack_id] != HYP_DYNAMIC_STACK_IN_USE) {
       break;
     }
   }
 
-  log_index                                      = hyp_dynamic_stack_usage_log_idx;
-  g_hyp_tzCommData.dynamic_stack_usage[stack_id] = HYP_DYNAMIC_STACK_IN_USE;
-  sp                                             = sp_base - (stack_id << 13);
-  entry                                          = &hyp_dynamic_stack_usage_log[log_index];
-  g_hyp_tzCommData.dynamic_sp_id[cpu_id]         = stack_id;
-  entry->cpuid                                   = cpu_id;
-  if ((uint32)log_index <= HYP_STACK_LOG_LAST_INDEX) {
-    next_index = log_index + 1;
-  } else {
-    next_index = 0;
+  if (stack_id == HYP_DYNAMIC_STACK_COUNT) {
+    hyp_log (HYP_LOG_ERROR, "Failed to allocate dynamic stack for CPU %d", cpu_id);
+    return sp_base;
   }
 
-  entry->stackid                  = stack_id;
-  entry->operation                = ALLOC;
-  entry->sp                       = sp;
-  hyp_dynamic_stack_usage_log_idx = next_index;
-  return sp;
+  g_hyp_tzCommData.dynamic_stack_usage[stack_id] = HYP_DYNAMIC_STACK_IN_USE;
+  g_hyp_tzCommData.dynamic_sp_id[cpu_id]         = stack_id;
+
+  sp_base -= stack_id << HYP_DYNAMIC_STACK_SHIFT;
+
+  hyp_track_dynamic_stack_usage (cpu_id, stack_id, ALLOC, sp_base);
+
+  return sp_base;
 }
 
 /**
-  Return the saved percore stack pointer of a CPU.
+  Returns the saved percore stack pointer of a CPU.
 
   Original: 0x857177fc
 **/
@@ -316,7 +303,7 @@ hyp_get_percore_stack (
 }
 
 /**
-  Return the top of the dynamic stack currently assigned to a CPU.
+  Returns the top of the dynamic stack currently assigned to a CPU.
 
   Stacks are QHYP_STACK_SIZE bytes and grow down from QHYP_LOG_AREA.
 
@@ -327,11 +314,17 @@ hyp_get_dynamic_stack_base (
   int  cpu_id
   )
 {
-  return (uint64)&hyp_log_area[-QHYP_STACK_SIZE * (uint64)g_hyp_tzCommData.dynamic_sp_id[cpu_id]];
+  uint64  sp_base;
+  uint32  stack_id;
+
+  stack_id = g_hyp_tzCommData.dynamic_sp_id[cpu_id];
+  sp_base  = (uint64)hyp_log_area - ((uint64)stack_id << HYP_DYNAMIC_STACK_SHIFT);
+
+  return sp_base;
 }
 
 /**
-  Return the interrupted-session ID recorded for a CPU.
+  Returns the interrupted-session ID recorded for a CPU.
 
   Original: 0x85717834
 **/
@@ -344,7 +337,7 @@ hyp_get_sid_from_per_core (
 }
 
 /**
-  Return TRUE if the CPU currently runs on a dynamic stack.
+  Returns TRUE if the CPU currently runs on a dynamic stack.
 
   Original: 0x8571784c
 **/
@@ -357,7 +350,8 @@ hyp_is_using_dynamic_stack (
 }
 
 /**
-  Release the dynamic stack a CPU runs on and switch back to its percore stack.
+  Releases the dynamic stack a CPU runs on and switches back to its percore
+  stack. As in stock, inconsistencies are only logged.
 
   @param[in]  cpu_id   Current CPU.
   @param[in]  sp       Current stack pointer, used to cross-check the stack ID.
@@ -374,53 +368,38 @@ hyp_return_dynamic_stack (
   uint64  sp_base
   )
 {
-  uint64                         sp_stack_id;
-  int64                          stack_id;
-  volatile uint32                *usage;
-  int64                          log_index;
-  bool                           log_wraps;
-  hyp_dynamic_stack_usage_log_t  *entry;
-  uint32                         next_index;
+  uint32  ind;
+  uint32  stack_id;
 
-  sp_stack_id = (sp_base - sp) >> 13;
-  hyp_mutex_lock ((uint32 *)&hyp_tzComm_data_mx.lock);
+  ind = (sp_base - sp) >> HYP_DYNAMIC_STACK_SHIFT;
+
+  hyp_tzComm_acquire_DataLock ();
+
   stack_id = g_hyp_tzCommData.dynamic_sp_id[cpu_id];
-  if ((_DWORD)stack_id != (_DWORD)sp_stack_id) {
-    hyp_log (4u, "Stack free: stack id mismatch error for cpu %x", cpu_id);
+  if (stack_id != ind) {
+    hyp_log (HYP_LOG_ERROR, "Stack free: stack id mismatch error for cpu %x", cpu_id);
   }
 
-  if ((uint32)stack_id >= HYP_NO_DYNAMIC_STACK) {
-    hyp_log (4u, "Stack ID is non-existent");
+  if (stack_id >= HYP_DYNAMIC_STACK_COUNT) {
+    hyp_log (HYP_LOG_ERROR, "Stack ID is non-existent");
   }
 
-  usage = g_hyp_tzCommData.dynamic_stack_usage + stack_id;
-  if (*usage == HYP_DYNAMIC_STACK_IN_USE) {
-    *usage = 0;
+  if (g_hyp_tzCommData.dynamic_stack_usage[stack_id] == HYP_DYNAMIC_STACK_IN_USE) {
+    g_hyp_tzCommData.dynamic_stack_usage[stack_id] = 0;
   } else {
-    hyp_log (4u, "Attempted to release a free dynamic stack with id %d", stack_id);
+    hyp_log (HYP_LOG_ERROR, "Attempted to release a free dynamic stack with id %d", stack_id);
   }
 
-  log_index                              = hyp_dynamic_stack_usage_log_idx;
-  log_wraps                              = hyp_dynamic_stack_usage_log_idx > HYP_STACK_LOG_LAST_INDEX;
   g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
-  entry                                  = &hyp_dynamic_stack_usage_log[log_index];
-  if (log_wraps) {
-    next_index = 0;
-  } else {
-    next_index = log_index + 1;
-  }
+  hyp_track_dynamic_stack_usage (cpu_id, stack_id, RETURN, 0);
 
-  entry->cpuid                    = cpu_id;
-  entry->stackid                  = stack_id;
-  entry->operation                = RETURN;
-  entry->sp                       = 0;
-  hyp_dynamic_stack_usage_log_idx = next_index;
-  hyp_mutex_unlock ((uint32 *)&hyp_tzComm_data_mx.lock);
+  hyp_tzComm_release_DataLock ();
+
   return g_hyp_tzCommData.percore_stg[cpu_id].sp_percore;
 }
 
 /**
-  Free the dynamic stack assigned to a CPU, if any.
+  Frees the dynamic stack assigned to a CPU, if any.
 
   Original: 0x85717978
 **/
@@ -429,49 +408,33 @@ hyp_free_dynamic_stack (
   uint64  cpu_id
   )
 {
-  int64                          stack_id;
-  volatile uint32                *usage;
-  int64                          log_index;
-  bool                           log_wraps;
-  hyp_dynamic_stack_usage_log_t  *entry;
-  uint32                         next_index;
+  uint32  stack_id;
 
-  hyp_mutex_lock ((uint32 *)&hyp_tzComm_data_mx.lock);
+  hyp_tzComm_acquire_DataLock ();
+
   stack_id = g_hyp_tzCommData.dynamic_sp_id[cpu_id];
-  if (stack_id != HYP_NO_DYNAMIC_STACK) {
-    if ((uint32)stack_id < 0xA) {
-      usage = g_hyp_tzCommData.dynamic_stack_usage + stack_id;
-      if (*usage == HYP_DYNAMIC_STACK_IN_USE) {
-        *usage = 0;
-      } else {
-        hyp_log (4u, "Attempted to recycle a free dynamic stack with id %d", stack_id);
-      }
-    } else {
-      hyp_log (4u, "Recycle stack failed for CPU %d", cpu_id);
-    }
-
-    log_index                              = hyp_dynamic_stack_usage_log_idx;
-    log_wraps                              = hyp_dynamic_stack_usage_log_idx > HYP_STACK_LOG_LAST_INDEX;
-    g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
-    entry                                  = &hyp_dynamic_stack_usage_log[log_index];
-    if (log_wraps) {
-      next_index = 0;
-    } else {
-      next_index = log_index + 1;
-    }
-
-    entry->cpuid                    = cpu_id;
-    entry->stackid                  = stack_id;
-    entry->operation                = FREE;
-    entry->sp                       = 0;
-    hyp_dynamic_stack_usage_log_idx = next_index;
+  if (stack_id == HYP_NO_DYNAMIC_STACK) {
+    hyp_tzComm_release_DataLock ();
+    return;
   }
 
-  hyp_mutex_unlock ((uint32 *)&hyp_tzComm_data_mx.lock);
+  /* As in stock, this bound is one past the last stack. */
+  if (stack_id >= HYP_DYNAMIC_STACK_COUNT + 1) {
+    hyp_log (HYP_LOG_ERROR, "Recycle stack failed for CPU %d", cpu_id);
+  } else if (g_hyp_tzCommData.dynamic_stack_usage[stack_id] == HYP_DYNAMIC_STACK_IN_USE) {
+    g_hyp_tzCommData.dynamic_stack_usage[stack_id] = 0;
+  } else {
+    hyp_log (HYP_LOG_ERROR, "Attempted to recycle a free dynamic stack with id %d", stack_id);
+  }
+
+  g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
+  hyp_track_dynamic_stack_usage (cpu_id, stack_id, FREE, 0);
+
+  hyp_tzComm_release_DataLock ();
 }
 
 /**
-  Return 1 if an SMC is the resume of a known interrupted session.
+  Returns 1 if an SMC is the resume of a known interrupted session.
 
   @param[in]  smc_id      Function ID; 1 is the TZ "resume" call.
   @param[in]  session_id  Session to look up.
@@ -484,50 +447,47 @@ hyp_tzComm_is_resume (
   uint64  session_id
   )
 {
-  int                 index;
-  hyp_smc_int_data_t  *session;
+  int  i;
 
-  if (smc_id != 1) {
+  if (smc_id != TZ_SMC_RESUME_ID) {
     return 0;
   }
 
-  ++tz_smc_interrupted_count;
-  if (!g_hyp_tzCommData.cur_int_session_ind) {
-    return 0;
-  }
+  tz_smc_interrupted_count++;
 
-  index = 0;
-  for (session = g_hyp_tzCommData.session_list; session->sid != session_id; ++session) {
-    if (g_hyp_tzCommData.cur_int_session_ind <= ++index) {
-      return 0;
+  for (i = 0; i < g_hyp_tzCommData.cur_int_session_ind; i++) {
+    if (g_hyp_tzCommData.session_list[i].sid == session_id) {
+      return 1;
     }
   }
 
-  return 1;
+  return 0;
 }
 
 /**
-  Record the EL1 stack pointer of a CPU.
+  Records the EL1 stack pointer of a CPU. As in stock, an out-of-range
+  cpu_id is only logged.
 
-  Original: 0x85717ac4
+  Original: 0x85717ac4. Also inlined into hyp_smc_set_ctx_sp in stock.
 **/
+__attribute__ ((always_inline))
 void
 hyp_smc_set_el1_spinfo (
   uint64  cpu_id,
   uint64  sp_percore
   )
 {
-  if (cpu_id >= 8) {
-    hyp_log (4u, "Parameter cpu_id out of boundary.");
+  if (cpu_id >= HYP_MAX_CPUS) {
+    hyp_log (HYP_LOG_ERROR, "Parameter cpu_id out of boundary.");
   }
 
   g_hyp_el1_spInfo.percore_sp_stg[cpu_id] = sp_percore;
 }
 
 /**
-  Record a CPU's SMC context, percore stack and interrupt return handler.
-
-  The out-of-range case logs twice, as stock does.
+  Records a CPU's SMC context, percore stack and interrupt return handler.
+  As in stock, an out-of-range cpu_id is only logged (twice, the second
+  time by hyp_smc_set_el1_spinfo).
 
   Original: 0x85717b08
 **/
@@ -539,28 +499,19 @@ hyp_smc_set_ctx_sp (
   uint64     int_handler
   )
 {
-  hyp_smc_percore_t  *bad_percore;
-  hyp_smc_percore_t  *percore;
-
-  if (cpu_id <= 7) {
-    percore              = &g_hyp_tzCommData.percore_stg[cpu_id];
-    percore->ctx_p       = ctx_p;
-    percore->sp_percore  = sp_percore;
-    percore->int_handler = int_handler;
-  } else {
-    hyp_log (4u, "Parameter cpu_id out of boundary.");
-    bad_percore              = &g_hyp_tzCommData.percore_stg[cpu_id];
-    bad_percore->ctx_p       = ctx_p;
-    bad_percore->sp_percore  = sp_percore;
-    bad_percore->int_handler = int_handler;
-    hyp_log (4u, "Parameter cpu_id out of boundary.");
+  if (cpu_id >= HYP_MAX_CPUS) {
+    hyp_log (HYP_LOG_ERROR, "Parameter cpu_id out of boundary.");
   }
 
-  g_hyp_el1_spInfo.percore_sp_stg[cpu_id] = sp_percore;
+  g_hyp_tzCommData.percore_stg[cpu_id].ctx_p       = ctx_p;
+  g_hyp_tzCommData.percore_stg[cpu_id].sp_percore  = sp_percore;
+  g_hyp_tzCommData.percore_stg[cpu_id].int_handler = int_handler;
+
+  hyp_smc_set_el1_spinfo (cpu_id, sp_percore);
 }
 
 /**
-  Return 1 if an SMC takes TZ locks and must use the interruptible path.
+  Returns 1 if an SMC takes TZ locks and must use the interruptible path.
 
   Fast calls (function number 0xFFxx) and the IDs listed in
   hyp_nonlocking_smcid[] are non-locking.
@@ -572,36 +523,28 @@ hyp_isLockSyscall (
   uint64  smc_id
   )
 {
-  int           nonlocking_id;
-  uint64        masked_id;
-  const uint32  *next;
-  uint64        result;
-  int           entry;
+  int  i;
 
-  if ((~(_WORD)smc_id & 0xFF00) != 0) {
-    nonlocking_id = 0x2000601;
-    masked_id     = smc_id & 0x3FFFFFFF;
-    next          = &hyp_nonlocking_smcid[1];
-    result        = 1;
-    while (masked_id != nonlocking_id) {
-      entry         = *next++;
-      nonlocking_id = entry;
-      if (!entry) {
-        return result;
-      }
+  if ((smc_id & TZ_SMC_FAST_CALL_MASK) == TZ_SMC_FAST_CALL_MASK) {
+    return 0;
+  }
+
+  for (i = 0; hyp_nonlocking_smcid[i] != 0; i++) {
+    if ((smc_id & TZ_SMC_ID_MASK) == hyp_nonlocking_smcid[i]) {
+      return 0;
     }
   }
 
-  return 0;
+  return 1;
 }
 
 /**
-  Issue an SMC to TZ on behalf of HLOS or the hypervisor.
+  Issues an SMC to TZ on behalf of HLOS or the hypervisor.
 
-  Lock syscalls go through the interruptible path: the argument block below
-  is laid out for hyp_tzComm_interruptible_call (Asm/QhypEntry.S), which
-  keeps its stack frame alive when TZ returns "interrupted" (x0 == 1) so the
-  call can be resumed by hyp_tzComm_resume.
+  Lock syscalls go through the interruptible path: param[] is laid out for
+  hyp_tzComm_interruptible_call (Asm/QhypEntry.S), which keeps its stack
+  frame alive when TZ returns "interrupted" so the call can be resumed by
+  hyp_tzComm_resume.
 
   Original: 0x85717c00
 **/
@@ -618,90 +561,100 @@ hyp_tzComm_wrapper (
   hyp_smc_rsp_t      *rsp
   )
 {
-  uint64             block[8];
-  uint64             ret;
-  int64              cpu;
-  hyp_smc_percore_t  *percore;
+  el2_reg_t  param[10];
+  uint64     lock_flag;
+  uint64     cpu_id;
+  uint64     retval;
+  uint64     session_ind;
+  uint64     hyp_session_id;
 
-  if (!tracker) {
-    hyp_log (4u, "Bad input arg: msg tracker cannot be NULL\n");
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "Bad input arg: msg tracker cannot be NULL\n");
   }
 
-  cpu = (int)hyp_current_cpu ();
-  if (!hyp_isLockSyscall (smc_id)) {
-    ret = hyp_tzComm_non_interruptible_call (tracker, x1, x2, x3, x4, x5, x6, rsp);
-  } else {
-    hyp_mutex_lock ((uint32 *)&hyp_tzComm_call_mx.lock);
-    block[0]                                      = (uint64)tracker;
-    block[1]                                      = x1;
-    block[2]                                      = x2;
-    block[3]                                      = x3;
-    block[4]                                      = x4;
-    block[5]                                      = x5;
-    block[6]                                      = x6;
-    block[7]                                      = (uint64)rsp;
-    global_param_resume_data                      = (el2_reg_t *)block;
-    g_hyp_tzCommData.percore_stg[cpu].resume_data = (el2_reg_t *)block;
-    hyp_msg_tracker_set_interrupted_context (tracker);
-    ret     = hyp_tzComm_interruptible_call (block, &dynamic_sp);
-    cpu     = (int)hyp_current_cpu ();
-    percore = &g_hyp_tzCommData.percore_stg[cpu];
-    if (ret == 1) {
-      uint32              *executing;
-      uint32              session;
-      uint64              sid;
-      hyp_smc_int_data_t  *entry;
+  lock_flag = hyp_isLockSyscall (smc_id);
+  cpu_id    = (int)hyp_current_cpu ();
 
+  if (lock_flag) {
+    hyp_mutex_lock ((uint32 *)&hyp_tzComm_call_mx.lock);
+
+    param[0] = (el2_reg_t)tracker;
+    param[1] = x1;
+    param[2] = x2;
+    param[3] = x3;
+    param[4] = x4;
+    param[5] = x5;
+    param[6] = x6;
+    param[7] = (el2_reg_t)rsp;
+
+    global_param_resume_data                         = param;
+    g_hyp_tzCommData.percore_stg[cpu_id].resume_data = param;
+
+    hyp_msg_tracker_set_interrupted_context (tracker);
+
+    retval = hyp_tzComm_interruptible_call (param, &dynamic_sp);
+    cpu_id = (int)hyp_current_cpu ();
+
+    if (retval == TZ_SMC_INTERRUPTED) {
       //
       // TZ was interrupted: record the session so that it can be resumed.
       //
-      executing = &g_hyp_tzCommData.executing_id[cpu];
-      if (!*executing) {
-        *executing = smc_id;
+      if (g_hyp_tzCommData.executing_id[cpu_id] == 0) {
+        g_hyp_tzCommData.executing_id[cpu_id] = smc_id;
       }
 
-      hyp_mutex_lock ((uint32 *)&hyp_tzComm_data_mx.lock);
-      g_hyp_tzCommData.int_smc_id = *executing;
-      *executing                  = 0;
-      session                     = g_hyp_tzCommData.cur_int_session_ind;
-      sid                         = hyp_smc_uni_sid++;
-      if (session) {
-        hyp_log (4u, "Interrupt session exceeds maximum support.\n");
+      hyp_tzComm_acquire_DataLock ();
+
+      hyp_session_id                        = hyp_smc_uni_sid++;
+      g_hyp_tzCommData.int_smc_id           = g_hyp_tzCommData.executing_id[cpu_id];
+      g_hyp_tzCommData.executing_id[cpu_id] = 0;
+
+      session_ind = g_hyp_tzCommData.cur_int_session_ind;
+      if (session_ind != 0) {
+        hyp_log (HYP_LOG_ERROR, "Interrupt session exceeds maximum support.\n");
       }
 
-      *global_param_resume_data            = (el2_reg_t)hyp_msg_tracker_get_interrupted_context ();
-      entry                                = &g_hyp_tzCommData.session_list[session];
-      entry->sid                           = sid;
-      entry->resume_data                   = global_param_resume_data;
-      entry->sp                            = dynamic_sp;
-      percore->sid                         = sid;
-      percore->dynamic_sp                  = dynamic_sp;
-      g_hyp_tzCommData.cur_int_session_ind = g_hyp_tzCommData.cur_int_session_ind + 1;
-      entry->sp_id                         = g_hyp_tzCommData.dynamic_sp_id[cpu];
-      percore->ctx_p->in.func_id           = 1;
-      g_hyp_tzCommData.dynamic_sp_id[cpu]  = HYP_NO_DYNAMIC_STACK;
-      hyp_mutex_unlock ((uint32 *)&hyp_tzComm_data_mx.lock);
+      *global_param_resume_data = (el2_reg_t)hyp_msg_tracker_get_interrupted_context ();
+
+      g_hyp_tzCommData.percore_stg[cpu_id].sid               = hyp_session_id;
+      g_hyp_tzCommData.session_list[session_ind].sid         = hyp_session_id;
+      g_hyp_tzCommData.session_list[session_ind].sp          = dynamic_sp;
+      g_hyp_tzCommData.percore_stg[cpu_id].dynamic_sp        = dynamic_sp;
+      g_hyp_tzCommData.session_list[session_ind].resume_data = global_param_resume_data;
+      g_hyp_tzCommData.session_list[session_ind].sp_id       = g_hyp_tzCommData.dynamic_sp_id[cpu_id];
+      g_hyp_tzCommData.cur_int_session_ind++;
+
+      g_hyp_tzCommData.percore_stg[cpu_id].ctx_p->in.func_id = TZ_SMC_RESUME_ID;
+      g_hyp_tzCommData.dynamic_sp_id[cpu_id]                 = HYP_NO_DYNAMIC_STACK;
+
+      hyp_tzComm_release_DataLock ();
 
       //
       // Does not return: continues in hyp_smc64_interrupt_func.
       //
-      smc_interrupted_return_to_assembly (percore->int_handler, (uint64)percore->ctx_p, (uint64)&percore->ctx_p->in);
+      smc_interrupted_return_to_assembly (
+        g_hyp_tzCommData.percore_stg[cpu_id].int_handler,
+        (uint64)g_hyp_tzCommData.percore_stg[cpu_id].ctx_p,
+        (uint64)&g_hyp_tzCommData.percore_stg[cpu_id].ctx_p->in
+        );
     } else {
-      percore->sid = 0;
+      g_hyp_tzCommData.percore_stg[cpu_id].sid = 0;
     }
 
     hyp_mutex_unlock ((uint32 *)&hyp_tzComm_call_mx.lock);
+  } else {
+    retval = hyp_tzComm_non_interruptible_call (tracker, x1, x2, x3, x4, x5, x6, rsp);
   }
 
-  if (g_hyp_tzCommData.executing_id[cpu] == smc_id) {
-    g_hyp_tzCommData.executing_id[cpu] = 0;
+  if (g_hyp_tzCommData.executing_id[cpu_id] == smc_id) {
+    g_hyp_tzCommData.executing_id[cpu_id] = 0;
   }
 
-  return ret;
+  return retval;
 }
 
 /**
-  Build and issue an SMC to TZ from variadic arguments.
+  Builds and issues an SMC to TZ from variadic arguments.
 
   (param_type & 0xF) parameters follow smc_type. Parameters past the third
   are packed in a cache-cleaned buffer passed as the fourth when there are
@@ -728,43 +681,56 @@ hyp_make_smc (
   ...
   )
 {
-  va_list            va;
-  uint64             param[4];
-  uint64             ext[10];
-  uint64             count;
-  uint64             i;
-  hyp_msg_id_t       msg_id;
+  uint64             param[4]         = { 0 };
+  uint64             extra_params[10] = { 0 };
+  int                ret_val;
+  uint32             num_args;
+  uint32             i;
   hyp_smc_rsp_t      *rsp;
   hyp_msg_tracker_t  *tracker;
+  uint64             id;
+  boolean            rsp_req;
+  va_list            list_ptr;
 
-  va_start (va, smc_type);
-  memset (param, 0, sizeof (param));
-  memset (ext, 0, sizeof (ext));
-  count = param_type & 0xF;
-  for (i = 0; i < count; i++) {
-    if ((count != 4) && (i > 2)) {
-      ext[i - 3] = va_arg (va, uint64);
+  num_args = param_type & HYP_SMC_PARAM_COUNT_MASK;
+
+  id = smc_id | ((uint32)(smc_aarch == 1) << 30) | ((uint32)(smc_type == 1) << 31);
+
+  rsp_req     = (param_type & HYP_SMC_PARAM_RSP) ? TRUE : FALSE;
+  param_type &= ~HYP_SMC_PARAM_RSP;
+
+  va_start (list_ptr, smc_type);
+  for (i = 0; i < num_args; i++) {
+    if ((num_args == 4) || (i < 3)) {
+      param[i] = va_arg (list_ptr, uint64);
     } else {
-      param[i] = va_arg (va, uint64);
+      extra_params[i - 3] = va_arg (list_ptr, uint64);
     }
   }
 
-  msg_id = smc_id | ((smc_aarch == 1) << 30) | ((uint32)(smc_type == 1) << 31);
-  rsp    = ((param_type & 0x80000000) != 0) ? va_arg (va, hyp_smc_rsp_t *) : 0;
-  va_end (va);
-  if (count >= 5) {
-    cache_d_clean_and_inval_region ((v_addr_t)ext, sizeof (ext));
-    param[3] = (uint64)ext;
+  if (rsp_req) {
+    rsp = va_arg (list_ptr, hyp_smc_rsp_t *);
+  } else {
+    rsp = NULL;
   }
 
-  tracker = hyp_msg_tracker_get_from_current_cpu_context (msg_id);
-  if (!tracker) {
-    hyp_log (4u, "Can't create hyp originated msg tracker.\n");
+  va_end (list_ptr);
+
+  if (num_args >= 5) {
+    cache_d_clean_and_inval_region ((v_addr_t)extra_params, sizeof (extra_params));
+    param[3] = (uint64)extra_params;
   }
 
-  if (avmid != 0x7FFFFFFF) {
+  tracker = hyp_msg_tracker_get_from_current_cpu_context ((hyp_msg_id_t)id);
+  if (tracker == NULL) {
+    hyp_log (HYP_LOG_ERROR, "Can't create hyp originated msg tracker.\n");
+  }
+
+  if (avmid != HYP_SMC_DEFAULT_AVMID) {
     hyp_msg_tracker_set_avmid (tracker, avmid);
   }
 
-  return hyp_tzComm_wrapper (msg_id, param_type & 0x7FFFFFFF, param[0], param[1], param[2], param[3], 0, tracker, rsp);
+  ret_val = hyp_tzComm_wrapper ((uint32)id, param_type, param[0], param[1], param[2], param[3], 0, tracker, rsp);
+
+  return ret_val;
 }
