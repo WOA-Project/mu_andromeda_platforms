@@ -875,6 +875,18 @@ hypGetRamPartitionTable (
   return E_SUCCESS;
 }
 
+/**
+  Maps the ADSP secure table; nothing to do on this target.
+
+  Original: 0x85712f4c
+**/
+void
+map_ADSP_Secure_Table (
+  void
+  )
+{
+}
+
 // Original: 0x85712e38
 IxErrnoType
 isHypMemory (
@@ -1614,6 +1626,20 @@ hyp_mm_cold_init (
   format = QHEE;
   hyp_config_el1_sp_table_addr (format);
   bHypColdBootComplete = 1;
+}
+
+/**
+  Test hook around hyp_mm_cold_init.
+
+  Original: 0x85714414
+**/
+void
+hyp_mm_cold_init_test_wrapper (
+  uint64_t  image_data_start_addr,
+  uint64_t  image_data_end_addr
+  )
+{
+  hyp_mm_cold_init (image_data_start_addr, image_data_end_addr);
 }
 
 // Original: 0x857141b8

@@ -27,6 +27,19 @@ SpmiOs_Init (
   return ret;
 }
 
+/**
+  Busy-waits us microseconds.
+
+  Original: 0x85731050
+**/
+void
+SpmiOs_Wait (
+  uint32  us
+  )
+{
+  busywait (us);
+}
+
 // Original: 0x85731048
 boolean
 SpmiOs_HandleTransactionError (

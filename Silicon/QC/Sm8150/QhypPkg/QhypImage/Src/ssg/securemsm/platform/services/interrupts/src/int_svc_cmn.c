@@ -22,6 +22,19 @@ int_mask_at_cpu (
   return cpu_exp_mask (ic_int_type_to_cpu_exp_mask2);
 }
 
+/**
+  Restores the CPU exception mask state saved by the matching disable.
+
+  Original: 0x85725f3c
+**/
+void
+int_restore_at_cpu (
+  uint32_t  prev_state
+  )
+{
+  cpu_exp_state_restore (prev_state);
+}
+
 // Original: 0x85725f28
 uint32_t
 int_unmask_at_cpu (

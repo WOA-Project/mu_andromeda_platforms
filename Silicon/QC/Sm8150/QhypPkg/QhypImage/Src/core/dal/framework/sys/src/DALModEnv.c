@@ -24,6 +24,19 @@ char  modHasInit;
 // Code
 //
 
+/**
+  De-initializes the DAL module environment.
+
+  Original: 0x8573c560
+**/
+void
+DALSYS_DeInitMod (
+  void
+  )
+{
+  DALDeviceFwk_DeInit ();
+}
+
 // Original: 0x8573c530
 void
 DALSYS_InitMod (
@@ -194,6 +207,43 @@ DALSYS_SetupCallbackEvent (
   return 0;
 }
 
+/**
+  Enters a DAL sync object; DAL runs single-threaded here.
+
+  Original: 0x8573c65c
+**/
+void
+DALSYS_SyncEnter (
+  DALSYSSyncHandle  hSync
+  )
+{
+}
+
+/**
+  Leaves a DAL sync object; DAL runs single-threaded here.
+
+  Original: 0x8573c660
+**/
+void
+DALSYS_SyncLeave (
+  DALSYSSyncHandle  hSync
+  )
+{
+}
+
+/**
+  Busy-waits pause_time_us microseconds.
+
+  Original: 0x8573c664
+**/
+void
+DALSYS_BusyWait (
+  uint32  pause_time_us
+  )
+{
+  busywait (pause_time_us);
+}
+
 // Original: 0x8573c640
 DALResult
 DALSYS_SyncCreate (
@@ -220,6 +270,18 @@ DALSYS_LogEvent (
   uint32       dwLogEventType,
   const char   *pszFmt,
   ...
+  )
+{
+}
+
+/**
+  Attaches the system handle to a DAL device; unused here.
+
+  Original: 0x8573c680
+**/
+void
+DALSYS_InitSystemHandle (
+  DalDeviceHandle  *hDalDevice
   )
 {
 }

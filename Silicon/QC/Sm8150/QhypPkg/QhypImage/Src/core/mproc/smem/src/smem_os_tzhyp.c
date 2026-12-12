@@ -73,6 +73,21 @@ smem_os_intfree (
 }
 
 /**
+  Returns the virtual address of an SMEM region; the hypervisor maps it
+  1:1, so phys_addr is returned unchanged.
+
+  Original: 0x8572e3d4
+**/
+void *
+smem_os_map_memory_va (
+  void    *phys_addr,
+  uint32  size
+  )
+{
+  return phys_addr;
+}
+
+/**
   Whether SMEM is still in early boot: SBL and this host published their
   versions and no other version slot (besides slot 14) is set yet. New
   allocations are only allowed then.
