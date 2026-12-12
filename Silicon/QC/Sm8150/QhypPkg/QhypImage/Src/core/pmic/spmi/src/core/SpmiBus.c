@@ -1,29 +1,34 @@
 /** @file
   QHYP port of core/pmic/spmi/src/core/SpmiBus.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SPMI bus driver: register access by virtual slave ID (bus << 4 | slave),
+  with retries and a debug record of every transaction, and peripheral
+  interrupt dispatch through the PMIC arbiter interrupt controller (PIC).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
-//
-// Local functions
-//
-static void *
-SpmiBus_Isr (
-  void  *ctx
-  );
+#define SPMI_BUS_DBG_SIZE    10
+#define SPMI_ERROR_DBG_SIZE  5
+#define SPMI_ISR_DBG_SIZE    10
 
-static Spmi_Result
-debugExecute (
-  PmicArbCmd           cmd,
-  Spmi_AccessPriority  priority,
-  uint8                vSlaveId,
-  uint16               address,
-  uint8                *data,
-  uint32               len,
-  uint32               *bytesTransacted
-  );
+#define SPMI_BITS_PER_ACC_STATUS_REG  32
+
+//
+// PIC registers, as offsets from the SPMI base address.
+//
+#define SPMI_HWIO_IN(Addr)        (*(volatile uint32 *)(Addr))
+#define SPMI_HWIO_OUT(Addr, Val)  (*(volatile uint32 *)(Addr) = (Val))
+
+#define HWIO_SPMI_PIC_OWNERm_ACC_STATUSn_ADDR(b, m, n)  ((b) + 0x03700000 + (0x10000u * (m)) + (4u * (n)))
+#define HWIO_SPMI_PIC_ACC_ENABLEn_ADDR(b, n)            ((b) + 0x01600100 + (0x10000u * (n)))
+#define HWIO_SPMI_PIC_IRQ_STATUSn_ADDR(b, n)            ((b) + 0x01600104 + (0x10000u * (n)))
+#define HWIO_SPMI_PIC_IRQ_CLEARn_ADDR(b, n)             ((b) + 0x01600108 + (0x10000u * (n)))
+
+#define SPMI_PIC_ACC_ENABLE_BMSK  0x1
+#define SPMI_PIC_IRQ_BMSK         0xFF
 
 //
 // Data
@@ -39,7 +44,260 @@ boolean  freeIsrNodes;
 // Code
 //
 
-// Original: 0x8572ea70
+/**
+  Split a virtual slave ID into bus and slave IDs.
+  Inlined into its callers in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+spmiDecodeVSid (
+  uint8  vSlaveId,
+  uint8  *busId,
+  uint8  *slaveId
+  )
+{
+  if (busId != NULL) {
+    *busId = (vSlaveId >> 4) & 0xF;
+  }
+
+  if (slaveId != NULL) {
+    *slaveId = vSlaveId & 0xF;
+  }
+}
+
+/**
+  Start a record in the bus transaction ring.
+  Inlined into debugExecute in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+debugTransStart (
+  PmicArbCmd  cmd,
+  uint8       vSlaveId,
+  uint16      address,
+  uint32      len
+  )
+{
+  spmiDrv.debug.busIdx = (spmiDrv.debug.busIdx + 1) % SPMI_BUS_DBG_SIZE;
+
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].state     = STARTED;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].cmd       = cmd;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].vsid      = vSlaveId;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].pid       = address;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].dataLen   = len;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].tries     = 0;
+  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].startTime = SpmiOs_GetTimeTick ();
+}
+
+/**
+  Complete the current record if it is still this transaction (else flag
+  the ring as out of sync), count the result, and copy a failed
+  transaction with the arbiter status into the error ring. As in stock,
+  dataLen (8 bits) is compared with the full len.
+  Inlined into debugExecute in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+debugTransEnd (
+  PmicArbCmd   cmd,
+  uint8        vSlaveId,
+  uint16       address,
+  uint32       len,
+  uint8        *data,
+  uint8        tries,
+  Spmi_Result  rslt
+  )
+{
+  if ((spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].cmd == cmd) &&
+      (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].vsid == vSlaveId) &&
+      (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].pid == address) &&
+      (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].dataLen == len))
+  {
+    spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].state    = FINISHED;
+    spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].result   = rslt;
+    spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].tries    = tries;
+    spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].duration =
+      SpmiOs_GetTimeTick () - spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].startTime;
+
+    if (data != NULL) {
+      spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].data0 = *data;
+    }
+
+    if (rslt < SPMI_RESULT_MAX) {
+      spmiDrv.debug.rsltCnt[rslt]++;
+    }
+  } else {
+    spmiDrv.debug.syncFlag = TRUE;
+  }
+
+  if (rslt != SPMI_SUCCESS) {
+    uint8  bid;
+
+    bid = (vSlaveId >> 4) & 0xF;
+
+    spmiDrv.debug.errorIdx = (spmiDrv.debug.errorIdx + 1) % SPMI_ERROR_DBG_SIZE;
+    memcpy (
+      &spmiDrv.debug.errorTrans[spmiDrv.debug.errorIdx].info,
+      &spmiDrv.debug.busTrans[spmiDrv.debug.busIdx],
+      sizeof (BusDbgInfo)
+      );
+    PmicArb_GetHwStatus (
+      &spmiDrv.pSpmiInfo->devices[bid],
+      &spmiDrv.debug.errorTrans[spmiDrv.debug.errorIdx].hwStatus
+      );
+  }
+}
+
+/**
+  Run an arbiter command on a virtual slave, retrying for as long as
+  SpmiOs_HandleTransactionError asks to. A failure with a clock off is
+  reported as that clock being off.
+
+  Original: 0x8572eee8
+**/
+static Spmi_Result
+debugExecute (
+  PmicArbCmd           cmd,
+  Spmi_AccessPriority  priority,
+  uint8                vSlaveId,
+  uint16               address,
+  uint8                *data,
+  uint32               len,
+  uint32               *bytesTransacted
+  )
+{
+  uint8        tries;
+  SpmiDevInfo  *pDev;
+  Spmi_Result  rslt;
+  uint16       channel;
+  boolean      retry;
+  uint8        slaveId;
+  uint8        busId;
+
+  if (!spmiDrv.initialized) {
+    return SPMI_FAILURE_NOT_INITIALIZED;
+  }
+
+  spmiDecodeVSid (vSlaveId, &busId, &slaveId);
+
+  if (busId >= spmiDrv.pSpmiInfo->uNumDevices) {
+    return SPMI_FAILURE_INVALID_BUS_ID;
+  }
+
+  debugTransStart (cmd, vSlaveId, address, len);
+
+  pDev  = &spmiDrv.pSpmiInfo->devices[busId];
+  tries = 0;
+
+  do {
+    tries++;
+    retry = FALSE;
+
+    rslt = PmicArb_FindChannel (pDev, slaveId, (uint8)(address >> 8), spmiDrv.pSpmiInfo->owner, &channel);
+    if (rslt == SPMI_SUCCESS) {
+      rslt = PmicArb_ExecuteCommand (
+               pDev,
+               cmd,
+               priority,
+               spmiDrv.pSpmiInfo->owner,
+               channel,
+               address & 0xFF,
+               data,
+               len,
+               bytesTransacted
+               );
+    }
+
+    if (rslt != SPMI_SUCCESS) {
+      if (SpmiOs_GetAhbClkState (pDev) == SPMI_CLK_OFF) {
+        rslt = SPMI_FAILURE_AHB_CLK_IS_OFF;
+      } else if (SpmiOs_GetSerialClkState (pDev) == SPMI_CLK_OFF) {
+        rslt = SPMI_FAILURE_SERIAL_CLK_IS_OFF;
+      }
+
+      retry = SpmiOs_HandleTransactionError (pDev, &rslt, cmd, slaveId, address, tries);
+    }
+  } while (retry);
+
+  debugTransEnd (cmd, vSlaveId, address, len, data, tries, rslt);
+
+  return rslt;
+}
+
+/**
+  Record a channel interrupt in the ISR ring and call the handlers whose
+  mask overlaps it. As in stock, isrTable[busId] is not checked for NULL.
+  Inlined into SpmiPic_HandleIrq in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+channelIstDispatch (
+  SpmiDevInfo  *pDev,
+  uint16       channel,
+  uint8        mask
+  )
+{
+  uint64            tick;
+  SpmiBusIsrConfig  *userIsr;
+  uint8             busId;
+
+  busId = pDev->uDevIdx;
+  tick  = SpmiOs_GetTimeTick ();
+
+  spmiDrv.debug.isrIdx = (spmiDrv.debug.isrIdx + 1) % SPMI_ISR_DBG_SIZE;
+
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].busId     = busId;
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].channel   = channel;
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].mask      = mask;
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].startTime = tick;
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].duration  = 0;
+
+  if (channel >= pDev->pGenerics->mNumChannels) {
+    return;
+  }
+
+  userIsr = spmiDrv.isrTable[busId][channel];
+
+  while (userIsr != NULL) {
+    if (userIsr->isr != NULL) {
+      uint8  userMask;
+
+      userMask = userIsr->mask & mask;
+      if (userMask != 0) {
+        uint64  usertick;
+
+        usertick = SpmiOs_GetTimeTick ();
+        (void)usertick;
+
+        userIsr->isr ((void *)userIsr->ctx, userMask);
+      }
+    }
+
+    userIsr = userIsr->next;
+  }
+
+  spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].duration = SpmiOs_GetTimeTick () - tick;
+}
+
+/**
+  TRUE if owner owns the interrupt of channel.
+  Inlined into SpmiPic_SetInterruptEnabled in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) boolean
+isInterruptOwner (
+  SpmiDevInfo  *pDev,
+  uint8        owner,
+  uint16       channel
+  )
+{
+  ChannelMapEntry  *entry;
+
+  entry = &pDev->channelMap[channel];
+
+  return entry->irqOwnerFlag && (entry->owner == owner);
+}
+
+/**
+  Enable or disable the accumulated interrupt of a channel owned by owner.
+
+  Original: 0x8572ea70
+**/
 Spmi_Result
 SpmiPic_SetInterruptEnabled (
   SpmiDevInfo  *pDev,
@@ -48,45 +306,31 @@ SpmiPic_SetInterruptEnabled (
   boolean      enabled
   )
 {
-  ChannelMapEntry  *channelMap;
-  Spmi_Result      result;
-  char             byteValue;
+  uint8  *base_addr;
 
-  channelMap = pDev->channelMap;
-  result     = SPMI_FAILURE_COMMAND_NOT_ALLOWED;
-  byteValue  = *((_BYTE *)&channelMap[channel] + 1);
-  if (((byteValue & 0x20) != 0) && ((byteValue & 0x1F) == owner)) {
-    if (pDev->pGenerics->mNumChannels <= (uint32)channel) {
-      return SPMI_FAILURE_INVALID_CHAN_NUM;
-    } else {
-      result                                                            = SPMI_SUCCESS;
-      *(_DWORD *)&pDev->baseAddrs[0x10000 * (uint64)channel + 23068928] = *(_DWORD *)&pDev->baseAddrs[0x10000 * (uint64)channel + 23068928]
-                                                                          & 0xFFFFFFFE
-                                                                          | enabled & 1;
-    }
+  base_addr = pDev->baseAddrs;
+
+  if (!isInterruptOwner (pDev, owner, channel)) {
+    return SPMI_FAILURE_COMMAND_NOT_ALLOWED;
   }
 
-  return result;
+  if (channel >= pDev->pGenerics->mNumChannels) {
+    return SPMI_FAILURE_INVALID_CHAN_NUM;
+  }
+
+  SPMI_HWIO_OUT (
+    HWIO_SPMI_PIC_ACC_ENABLEn_ADDR (base_addr, channel),
+    (SPMI_HWIO_IN (HWIO_SPMI_PIC_ACC_ENABLEn_ADDR (base_addr, channel)) & ~SPMI_PIC_ACC_ENABLE_BMSK) |
+    (enabled & SPMI_PIC_ACC_ENABLE_BMSK)
+    );
+
+  return SPMI_SUCCESS;
 }
 
-//
-// PMIC arbiter interrupt controller (PIC) registers, relative to baseAddrs.
-//
-#define SPMI_PIC_OWNER_ACC_STATUS(owner, reg)  (0x3700000u + 0x10000u * (owner) + 4u * (reg))
-#define SPMI_PIC_CHNL_ACC_ENABLE(chan)         (0x1600100u + 0x10000u * (chan))
-#define SPMI_PIC_CHNL_IRQ_STATUS(chan)         (0x1600104u + 0x10000u * (chan))
-#define SPMI_PIC_CHNL_IRQ_CLEAR(chan)          (0x1600108u + 0x10000u * (chan))
-
-#define SPMI_PIC_REG32(pDev, offset)  (*(volatile uint32 *)((pDev)->baseAddrs + (offset)))
-
 /**
-  Dispatch every pending peripheral interrupt owned by this execution
-  environment.
-
-  Each accumulated status register covers 32 channels. For each enabled
-  channel with a pending bit, the pending mask is cleared, the hardware is
-  polled until it drops, the event is recorded in the ISR debug ring and
-  every registered handler whose mask overlaps the event is called.
+  Dispatch the pending interrupts of owner: for each enabled channel with
+  a pending bit in the accumulated status, clear its interrupts, wait for
+  them to drop and call its handlers.
 
   Original: 0x8572eadc
 **/
@@ -96,218 +340,179 @@ SpmiPic_HandleIrq (
   uint8        owner
   )
 {
-  uint32            reg;
-  uint32            bit;
-  uint32            acc_status;
-  uint32            chan;
-  uint8             irq_mask;
-  uint8             busId;
-  uint64            start_time;
-  IsrDbgInfo        *isr_dbg;
-  SpmiBusIsrConfig  *isr_cfg;
-  uint8             handler_mask;
+  uint32  i;
+  uint8   *base_addr;
+  uint32  k;
 
-  for (reg = 0; reg < pDev->pGenerics->mNumPicAccStatusRegs; reg++) {
-    acc_status = SPMI_PIC_REG32 (pDev, SPMI_PIC_OWNER_ACC_STATUS ((uint64)owner, reg));
-    if (acc_status == 0) {
+  base_addr = pDev->baseAddrs;
+
+  for (i = 0; i < pDev->pGenerics->mNumPicAccStatusRegs; i++) {
+    uint32  accStatus;
+
+    accStatus = SPMI_HWIO_IN (HWIO_SPMI_PIC_OWNERm_ACC_STATUSn_ADDR (base_addr, owner, i));
+    if (accStatus == 0) {
       continue;
     }
 
-    for (bit = 0; bit < 32; bit++) {
-      chan = reg * 32 + bit;
-      if ((acc_status & (1u << bit)) == 0) {
-        continue;
-      }
+    for (k = 0; k < SPMI_BITS_PER_ACC_STATUS_REG; k++) {
+      if (accStatus & (1u << k)) {
+        uint16  channel;
+        uint32  accEnableStatus;
 
-      if ((SPMI_PIC_REG32 (pDev, SPMI_PIC_CHNL_ACC_ENABLE (chan)) & 1) == 0) {
-        continue;
-      }
+        channel         = (uint16)((i * SPMI_BITS_PER_ACC_STATUS_REG) + k);
+        accEnableStatus = SPMI_HWIO_IN (HWIO_SPMI_PIC_ACC_ENABLEn_ADDR (base_addr, channel));
 
-      //
-      // Acknowledge the pending bits and wait for the arbiter to drop them.
-      //
-      irq_mask                                              = (uint8)SPMI_PIC_REG32 (pDev, SPMI_PIC_CHNL_IRQ_STATUS (chan));
-      SPMI_PIC_REG32 (pDev, SPMI_PIC_CHNL_IRQ_CLEAR (chan)) =
-        (SPMI_PIC_REG32 (pDev, SPMI_PIC_CHNL_IRQ_CLEAR (chan)) & 0xFFFFFF00u) | irq_mask;
-      while ((irq_mask & SPMI_PIC_REG32 (pDev, SPMI_PIC_CHNL_IRQ_STATUS (chan))) != 0) {
-      }
+        if (accEnableStatus & SPMI_PIC_ACC_ENABLE_BMSK) {
+          uint8  mask;
 
-      //
-      // Record the interrupt in the ISR debug ring (10 entries).
-      //
-      busId                = pDev->uDevIdx;
-      start_time           = SpmiOs_GetTimeTick ();
-      spmiDrv.debug.isrIdx = ((uint32)spmiDrv.debug.isrIdx + 1) % 10;
-      isr_dbg              = &spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx];
-      isr_dbg->busId       = busId;
-      isr_dbg->channel     = (uint16)chan;
-      isr_dbg->mask        = irq_mask;
-      isr_dbg->startTime   = start_time;
-      isr_dbg->duration    = 0;
+          mask = (uint8)SPMI_HWIO_IN (HWIO_SPMI_PIC_IRQ_STATUSn_ADDR (base_addr, channel));
 
-      if ((uint16)chan >= pDev->pGenerics->mNumChannels) {
-        continue;
-      }
+          SPMI_HWIO_OUT (
+            HWIO_SPMI_PIC_IRQ_CLEARn_ADDR (base_addr, channel),
+            (SPMI_HWIO_IN (HWIO_SPMI_PIC_IRQ_CLEARn_ADDR (base_addr, channel)) & ~SPMI_PIC_IRQ_BMSK) | mask
+            );
 
-      for (isr_cfg = spmiDrv.isrTable[busId][(uint16)chan]; isr_cfg != NULL; isr_cfg = isr_cfg->next) {
-        if (isr_cfg->isr == NULL) {
-          continue;
-        }
+          while (SPMI_HWIO_IN (HWIO_SPMI_PIC_IRQ_STATUSn_ADDR (base_addr, channel)) & mask) {
+          }
 
-        handler_mask = isr_cfg->mask & irq_mask;
-        if (handler_mask != 0) {
-          SpmiOs_GetTimeTick ();
-          isr_cfg->isr (isr_cfg->ctx, handler_mask);
+          channelIstDispatch (pDev, channel, mask);
         }
       }
-
-      spmiDrv.debug.isrTrans[spmiDrv.debug.isrIdx].duration = (uint32)(SpmiOs_GetTimeTick () - start_time);
     }
   }
 
   return SPMI_SUCCESS;
 }
 
-// Original: 0x8572ecdc
+/**
+  Interrupt handler registered for each bus; ctx is its SpmiDevInfo.
+
+  Original: 0x8572edac
+**/
+static void *
+SpmiBus_Isr (
+  void  *ctx
+  )
+{
+  SpmiDevInfo  *pDev;
+
+  pDev = (SpmiDevInfo *)ctx;
+
+  if (pDev != NULL) {
+    SpmiPic_HandleIrq (pDev, spmiDrv.pSpmiInfo->owner);
+  }
+
+  return NULL;
+}
+
+/**
+  Initialise the bus driver: OS layer, arbiter, and the interrupt handler
+  of each bus. Interrupts are supported if one bus could register it.
+
+  Original: 0x8572ecdc
+**/
 Spmi_Result
 SpmiBus_Init (
   void
   )
 {
-  Spmi_Result  result;
-  SpmiInfo     *pSpmiInfo;
-  int          uNumDevices;
-  uint32       i;
   Spmi_Result  rslt;
   uint32       bid;
+  SpmiDevInfo  *pDev;
 
   if (spmiDrv.initialized) {
     return SPMI_SUCCESS;
   }
 
-  result = SpmiOs_Init (&spmiDrv.pSpmiInfo);
-  if (result == SPMI_SUCCESS) {
-    result = PmicArb_Init (spmiDrv.pSpmiInfo);
-    if (result == SPMI_SUCCESS) {
-      pSpmiInfo                              = spmiDrv.pSpmiInfo;
-      uNumDevices                            = spmiDrv.pSpmiInfo->uNumDevices;
-      spmiDrv.pSpmiInfo->hasInterruptSupport = 0;
-      if (!uNumDevices) {
-        goto LABEL_12;
-      }
+  rslt = SpmiOs_Init (&spmiDrv.pSpmiInfo);
+  if (rslt != SPMI_SUCCESS) {
+    return rslt;
+  }
 
-      bid = uNumDevices;
-      for (i = 0; i < bid; ++i) {
-        rslt      = SpmiOs_RegisterISR (&pSpmiInfo->devices[i], SpmiBus_Isr);
-        pSpmiInfo = spmiDrv.pSpmiInfo;
-        if (rslt == SPMI_SUCCESS) {
-          spmiDrv.pSpmiInfo->hasInterruptSupport = 1;
-        }
+  rslt = PmicArb_Init (spmiDrv.pSpmiInfo);
+  if (rslt != SPMI_SUCCESS) {
+    return rslt;
+  }
 
-        bid = pSpmiInfo->uNumDevices;
-      }
+  spmiDrv.pSpmiInfo->hasInterruptSupport = FALSE;
 
-      if (  !pSpmiInfo->hasInterruptSupport
-         || ((result = SpmiOs_Malloc (8 * bid, (void **)&spmiDrv.isrTable)) == SPMI_SUCCESS))
-      {
-LABEL_12:
-        spmiDrv.initialized = 1;
-        return SPMI_SUCCESS;
-      }
+  for (bid = 0; bid < spmiDrv.pSpmiInfo->uNumDevices; bid++) {
+    pDev = &spmiDrv.pSpmiInfo->devices[bid];
+    if (SpmiOs_RegisterISR (pDev, SpmiBus_Isr) == SPMI_SUCCESS) {
+      spmiDrv.pSpmiInfo->hasInterruptSupport = TRUE;
     }
   }
 
-  return result;
-}
-
-// Original: 0x8572edac
-void *
-SpmiBus_Isr (
-  void  *ctx
-  )
-{
-  if (ctx) {
-    SpmiPic_HandleIrq ((SpmiDevInfo *)ctx, spmiDrv.pSpmiInfo->owner);
+  if (spmiDrv.pSpmiInfo->hasInterruptSupport) {
+    rslt = SpmiOs_Malloc (
+             sizeof (SpmiBusIsrConfig **) * spmiDrv.pSpmiInfo->uNumDevices,
+             (void **)&spmiDrv.isrTable
+             );
+    if (rslt != SPMI_SUCCESS) {
+      return rslt;
+    }
   }
 
-  return 0;
+  spmiDrv.initialized = TRUE;
+
+  return SPMI_SUCCESS;
 }
 
-// Original: 0x8572edd8
+/**
+  Free the interrupt handler tables.
+
+  Original: 0x8572edd8
+**/
 Spmi_Result
 SpmiBus_DeInit (
   void
   )
 {
-  SpmiBusIsrConfig  ***isrTable;
-  SpmiInfo          *pSpmiInfo;
-  int               value;
-  SpmiBusIsrConfig  **busISRs;
-  int               value2;
-  int64             value3;
-  uint16            *ptr;
-  uint16            **ptr2;
-  uint16            *ptr3;
-  uint32            value4;
-  SpmiBusIsrConfig  *buf;
-  SpmiBusIsrConfig  *next;
+  SpmiDevInfo  *pDev;
 
-  isrTable = spmiDrv.isrTable;
-  if (spmiDrv.isrTable) {
-    pSpmiInfo = spmiDrv.pSpmiInfo;
-    if (spmiDrv.pSpmiInfo->uNumDevices) {
-      value = 0;
-      while (1) {
-        busISRs = isrTable[value];
-        value2  = value;
-        if (busISRs) {
-          value3 = (int64)&pSpmiInfo->devices[value];
-          ptr3   = *(uint16 **)(value3 + 40);
-          ptr2   = (uint16 **)(value3 + 40);
-          ptr    = ptr3;
-          if (*ptr3) {
-            value4 = 0;
-            do {
-              buf = busISRs[value4];
-              if (buf) {
-                do {
-                  next = buf->next;
-                  SpmiOs_Free (buf);
-                  buf = next;
-                } while (next);
+  if (spmiDrv.isrTable != NULL) {
+    uint32  i;
+    uint32  k;
 
-                ptr = *ptr2;
-              }
+    for (i = 0; i < spmiDrv.pSpmiInfo->uNumDevices; i++) {
+      SpmiBusIsrConfig  **busISRs;
 
-              ++value4;
-            } while (value4 < *ptr);
+      busISRs = spmiDrv.isrTable[i];
+      if (busISRs != NULL) {
+        pDev = &spmiDrv.pSpmiInfo->devices[i];
+
+        for (k = 0; k < pDev->pGenerics->mNumChannels; k++) {
+          SpmiBusIsrConfig  *curr;
+
+          curr = busISRs[k];
+          while (curr != NULL) {
+            SpmiBusIsrConfig  *t;
+
+            t = curr->next;
+            SpmiOs_Free (curr);
+            curr = t;
           }
-
-          SpmiOs_Free (busISRs);
-          pSpmiInfo = spmiDrv.pSpmiInfo;
         }
 
-        value = value2 + 1;
-        if (value2 + 1 >= (uint32)pSpmiInfo->uNumDevices) {
-          break;
-        }
-
-        isrTable = spmiDrv.isrTable;
+        SpmiOs_Free (busISRs);
       }
-
-      isrTable = spmiDrv.isrTable;
     }
 
-    SpmiOs_Free (isrTable);
-    spmiDrv.isrTable = 0;
+    SpmiOs_Free (spmiDrv.isrTable);
+    spmiDrv.isrTable = NULL;
   }
 
-  spmiDrv.initialized = 0;
+  spmiDrv.initialized = FALSE;
+
   return SPMI_SUCCESS;
 }
 
-// Original: 0x8572eeb8
-Spmi_Result
+/**
+  Also inlined into SpmiBus_ReadModifyWriteLongByte in stock.
+
+  Original: 0x8572eeb8
+**/
+__attribute__ ((always_inline)) Spmi_Result
 SpmiBus_ReadLong (
   uint32               vSlaveId,
   Spmi_AccessPriority  priority,
@@ -320,144 +525,12 @@ SpmiBus_ReadLong (
   return debugExecute (PMIC_ARB_CMD_EXTENDED_REG_READ_LONG, priority, vSlaveId, address, data, len, bytesRead);
 }
 
-// Original: 0x8572eee8
-Spmi_Result
-debugExecute (
-  PmicArbCmd           cmd,
-  Spmi_AccessPriority  priority,
-  uint8                vSlaveId,
-  uint16               address,
-  uint8                *data,
-  uint32               len,
-  uint32               *bytesTransacted
-  )
-{
-  uint32         value;
-  uint8          slaveId;
-  BusDbgInfo     *busDbgInfo;
-  uint64         TimeTick;
-  SpmiInfo       *pSpmiInfo;
-  uint8          tries2;
-  SpmiDevInfo    *pDev;
-  Spmi_Result    value2;
-  Spmi_Result    result2;
-  int64          busIdx;
-  BusDbgInfo     *busDbgInfo2;
-  int            spmiOsGetTimeTick;
-  BusErrDbgInfo  *errDbgInfo;
-  int64          value3;
-  uint16         channel[2];
-  Spmi_Result    rslt;
+/**
+  Also inlined into SpmiBus_ReadModifyWriteLongByte in stock.
 
-  if (!spmiDrv.initialized) {
-    return SPMI_FAILURE_NOT_INITIALIZED;
-  }
-
-  value = vSlaveId >> 4;
-  if (value >= spmiDrv.pSpmiInfo->uNumDevices) {
-    return SPMI_FAILURE_INVALID_BUS_ID;
-  }
-
-  slaveId                                                = vSlaveId & 0xF;
-  busDbgInfo                                             = &spmiDrv.debug.busTrans[((uint32)spmiDrv.debug.busIdx + 1) % 0xA];
-  spmiDrv.debug.busIdx                                   = ((uint32)spmiDrv.debug.busIdx + 1) % 0xA;
-  busDbgInfo->state                                      = STARTED;
-  busDbgInfo->cmd                                        = cmd;
-  busDbgInfo->vsid                                       = vSlaveId;
-  busDbgInfo->pid                                        = address;
-  busDbgInfo->dataLen                                    = len;
-  busDbgInfo->tries                                      = 0;
-  TimeTick                                               = SpmiOs_GetTimeTick ();
-  pSpmiInfo                                              = spmiDrv.pSpmiInfo;
-  tries2                                                 = 0;
-  value3                                                 = (uint8)value;
-  pDev                                                   = &spmiDrv.pSpmiInfo->devices[(uint8)value];
-  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].startTime = TimeTick;
-  while (1) {
-    ++tries2;
-    rslt = PmicArb_FindChannel (pDev, slaveId, HIBYTE (address), pSpmiInfo->owner, channel);
-    if (rslt == SPMI_SUCCESS) {
-      rslt = (uint32)PmicArb_ExecuteCommand (
-                       pDev,
-                       cmd,
-                       priority,
-                       spmiDrv.pSpmiInfo->owner,
-                       channel[0],
-                       (uint8)address,
-                       data,
-                       len,
-                       bytesTransacted
-                       );
-      if (rslt == SPMI_SUCCESS) {
-        break;
-      }
-    }
-
-    if (SpmiOs_GetAhbClkState (pDev)) {
-      if (SpmiOs_GetSerialClkState (pDev)) {
-        goto LABEL_12;
-      }
-
-      value2 = SPMI_FAILURE_SERIAL_CLK_IS_OFF;
-    } else {
-      value2 = SPMI_FAILURE_AHB_CLK_IS_OFF;
-    }
-
-    rslt = value2;
-LABEL_12:
-    if (!SpmiOs_HandleTransactionError (pDev, &rslt, cmd, slaveId, address, tries2)) {
-      result2 = rslt;
-      goto LABEL_17;
-    }
-
-    pSpmiInfo = spmiDrv.pSpmiInfo;
-  }
-
-  result2 = SPMI_SUCCESS;
-LABEL_17:
-  LODWORD (busIdx) = spmiDrv.debug.busIdx;
-  if (  (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].cmd != cmd)
-     || (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].vsid != vSlaveId)
-     || (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].pid != address)
-     || (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].dataLen != len))
-  {
-    spmiDrv.debug.syncFlag = 1;
-    if (result2 == SPMI_SUCCESS) {
-      return rslt;
-    }
-
-    goto LABEL_27;
-  }
-
-  busDbgInfo2                                           = &spmiDrv.debug.busTrans[spmiDrv.debug.busIdx];
-  busDbgInfo2->state                                    = FINISHED;
-  busDbgInfo2->result                                   = result2;
-  busDbgInfo2->tries                                    = tries2;
-  spmiOsGetTimeTick                                     = SpmiOs_GetTimeTick ();
-  busIdx                                                = spmiDrv.debug.busIdx;
-  spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].duration = spmiOsGetTimeTick
-                                                          - LODWORD (spmiDrv.debug.busTrans[spmiDrv.debug.busIdx].startTime);
-  if (data) {
-    spmiDrv.debug.busTrans[busIdx].data0 = *data;
-  }
-
-  if (((uint32)result2 > SPMI_FAILURE_INVALID_TOKEN) || (++spmiDrv.debug.rsltCnt[result2], result2)) {
-LABEL_27:
-    //
-    // Failed transaction: keep a copy of it, plus the arbiter status, in the
-    // error debug ring (5 entries).
-    //
-    errDbgInfo             = &spmiDrv.debug.errorTrans[((uint32)spmiDrv.debug.errorIdx + 1) % 5];
-    spmiDrv.debug.errorIdx = ((uint32)spmiDrv.debug.errorIdx + 1) % 5;
-    memcpy (&errDbgInfo->info, &spmiDrv.debug.busTrans[(uint32)busIdx], sizeof (errDbgInfo->info));
-    PmicArb_GetHwStatus (&spmiDrv.pSpmiInfo->devices[value3], &errDbgInfo->hwStatus);
-  }
-
-  return rslt;
-}
-
-// Original: 0x8572f21c
-Spmi_Result
+  Original: 0x8572f21c
+**/
+__attribute__ ((always_inline)) Spmi_Result
 SpmiBus_WriteLong (
   uint32               vSlaveId,
   Spmi_AccessPriority  priority,
@@ -466,10 +539,14 @@ SpmiBus_WriteLong (
   uint32               len
   )
 {
-  return debugExecute (PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG, priority, vSlaveId, address, data, len, 0);
+  return debugExecute (PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG, priority, vSlaveId, address, data, len, NULL);
 }
 
-// Original: 0x8572f248
+/**
+  Send a reset, sleep, shutdown or wakeup command to a slave.
+
+  Original: 0x8572f248
+**/
 Spmi_Result
 SpmiBus_Command (
   uint32               vSlaveId,
@@ -477,14 +554,39 @@ SpmiBus_Command (
   Spmi_Command         cmd
   )
 {
-  if ((uint32)cmd > SPMI_COMMAND_WAKEUP) {
-    return SPMI_FAILURE_COMMAND_NOT_SUPPORTED;
-  } else {
-    return debugExecute ((PmicArbCmd)(cmd + 3), priority, vSlaveId, 0, 0, 0, 0);
+  PmicArbCmd  pmicArbCmd;
+
+  switch (cmd) {
+    case SPMI_COMMAND_RESET:
+      pmicArbCmd = PMIC_ARB_CMD_RESET;
+      break;
+
+    case SPMI_COMMAND_SLEEP:
+      pmicArbCmd = PMIC_ARB_CMD_SLEEP;
+      break;
+
+    case SPMI_COMMAND_SHUTDOWN:
+      pmicArbCmd = PMIC_ARB_CMD_SHUTDOWN;
+      break;
+
+    case SPMI_COMMAND_WAKEUP:
+      pmicArbCmd = PMIC_ARB_CMD_WAKEUP;
+      break;
+
+    default:
+      return SPMI_FAILURE_COMMAND_NOT_SUPPORTED;
   }
+
+  return debugExecute (pmicArbCmd, priority, vSlaveId, 0, NULL, 0, NULL);
 }
 
-// Original: 0x8572f278
+/**
+  Register isr for the mask interrupts of peripheral periph on a virtual
+  slave, and enable the channel interrupt. A node left by an unregistered
+  handler (isr NULL) is reused. token receives the handle.
+
+  Original: 0x8572f278
+**/
 Spmi_Result
 SpmiBus_RegisterIsr (
   uint8          vSlaveId,
@@ -495,24 +597,13 @@ SpmiBus_RegisterIsr (
   SpmiToken      *token
   )
 {
-  Spmi_Result  result;
-  uint32       bid2;
-  SpmiDevInfo  *devices;
-  int64        value;
-  SpmiDevInfo  *pDev;
-  int          channel2;
-  uint32       mNumChannels;
-  void         **buf;
-  char         *str;
-  void         **ptr;
-  _QWORD       *ptr2;
-  void         **buf2;
-  uint16       uid;
-  uint16       id2;
-  _BYTE        *ptr3;
-  SpmiInfo     *pSpmiInfo;
-  uint8        owner;
-  uint16       channel;
+  uint16            channel;
+  SpmiDevInfo       *pDev;
+  Spmi_Result       rslt;
+  SpmiBusIsrConfig  ***busISRs;
+  SpmiBusIsrConfig  **curr;
+  uint8             slaveId;
+  uint8             busId;
 
   if (!spmiDrv.initialized) {
     return SPMI_FAILURE_NOT_INITIALIZED;
@@ -522,107 +613,81 @@ SpmiBus_RegisterIsr (
     return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
   }
 
-  result = SPMI_FAILURE_INVALID_PARAMETER;
-  if (mask && isr && token) {
-    bid2 = vSlaveId >> 4;
-    if (bid2 >= spmiDrv.pSpmiInfo->uNumDevices) {
-      return SPMI_FAILURE_INVALID_BUS_ID;
-    }
+  if ((mask == 0) || (isr == NULL) || (token == NULL)) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
+  }
 
-    devices = spmiDrv.pSpmiInfo->devices;
-    value   = vSlaveId >> 4;
-    pDev    = &devices[value];
-    result  = PmicArb_FindChannel (pDev, vSlaveId & 0xF, periph, spmiDrv.pSpmiInfo->owner, &channel);
-    if (result) {
-      return result;
-    }
+  spmiDecodeVSid (vSlaveId, &busId, &slaveId);
 
-    channel2     = channel;
-    mNumChannels = devices[value].pGenerics->mNumChannels;
-    if (channel >= mNumChannels) {
-      return SPMI_FAILURE_CHANNEL_NOT_FOUND;
-    }
+  if (busId >= spmiDrv.pSpmiInfo->uNumDevices) {
+    return SPMI_FAILURE_INVALID_BUS_ID;
+  }
 
-    buf = (void **)&spmiDrv.isrTable[value];
-    str = (char *)*buf;
-    if (!*buf) {
-      result = SpmiOs_Malloc (8 * mNumChannels, buf);
-      if (result) {
-        return result;
-      }
+  pDev = &spmiDrv.pSpmiInfo->devices[busId];
 
-      str      = (char *)*buf;
-      channel2 = channel;
-    }
+  rslt = PmicArb_FindChannel (pDev, slaveId, periph, spmiDrv.pSpmiInfo->owner, &channel);
+  if (rslt != SPMI_SUCCESS) {
+    return rslt;
+  }
 
-    ptr  = (void **)&str[8 * channel2];
-    ptr2 = *ptr;
-    if (*ptr) {
-      while (1) {
-        buf2 = (void **)(ptr2 + 3);
-        if (!*ptr2) {
-          break;
-        }
+  if (channel >= pDev->pGenerics->mNumChannels) {
+    return SPMI_FAILURE_CHANNEL_NOT_FOUND;
+  }
 
-        ptr2 = *buf2;
-        ptr  = buf2;
-        if (!*buf2) {
-          goto LABEL_22;
-        }
-      }
+  busISRs = &spmiDrv.isrTable[busId];
 
-      buf2 = ptr;
-      goto LABEL_25;
-    }
-
-    buf2 = ptr;
-LABEL_22:
-    result = SpmiOs_Malloc (0x20u, buf2);
-    if (result == SPMI_SUCCESS) {
-      ptr2              = *buf2;
-      LOWORD (channel2) = channel;
-LABEL_25:
-      *ptr2                  = isr;
-      uid                    = spmiDrv.uid;
-      *((_QWORD *)*buf2 + 1) = ctx;
-      id2                    = uid + 1;
-      ptr3                   = *buf2;
-      pSpmiInfo              = spmiDrv.pSpmiInfo;
-      spmiDrv.uid            = id2;
-      ptr3[16]               = bid2;
-      *((_WORD *)ptr3 + 9)   = channel2;
-      ptr3[20]               = mask;
-      *((_WORD *)ptr3 + 11)  = id2;
-      owner                  = pSpmiInfo->owner;
-      token->id              = id2;
-      token->bid             = bid2;
-      token->chan            = channel2;
-      return SpmiPic_SetInterruptEnabled (pDev, owner, channel2, 1u);
+  if (*busISRs == NULL) {
+    rslt = SpmiOs_Malloc (sizeof (SpmiBusIsrConfig *) * pDev->pGenerics->mNumChannels, (void **)busISRs);
+    if (rslt != SPMI_SUCCESS) {
+      return rslt;
     }
   }
 
-  return result;
+  curr = &(*busISRs)[channel];
+
+  while ((*curr != NULL) && ((*curr)->isr != NULL)) {
+    curr = &(*curr)->next;
+  }
+
+  if (*curr == NULL) {
+    rslt = SpmiOs_Malloc (sizeof (SpmiBusIsrConfig), (void **)curr);
+    if (rslt != SPMI_SUCCESS) {
+      return rslt;
+    }
+  }
+
+  (*curr)->isr  = isr;
+  (*curr)->ctx  = ctx;
+  (*curr)->bid  = busId;
+  (*curr)->chan = channel;
+  (*curr)->mask = mask;
+  (*curr)->id   = ++spmiDrv.uid;
+
+  token->id   = (*curr)->id;
+  token->bid  = busId;
+  token->chan = channel;
+
+  return SpmiPic_SetInterruptEnabled (pDev, spmiDrv.pSpmiInfo->owner, channel, TRUE);
 }
 
-// Original: 0x8572f468
+/**
+  Remove mask from the handler of token. A handler left without interrupts
+  is cleared, and freed if freeIsrNodes is set. The channel interrupt is
+  disabled when no handler of the channel remains.
+
+  Original: 0x8572f468
+**/
 Spmi_Result
 SpmiBus_UnregisterIsr (
   SpmiToken  *token,
   uint8      mask
   )
 {
-  int64             bid;
+  Spmi_Result       rslt;
+  boolean           keepEnabled;
+  SpmiBusIsrConfig  *curr;
+  SpmiBusIsrConfig  *prev;
   SpmiDevInfo       *pDev;
-  int64             chan;
-  SpmiBusIsrConfig  *next2;
-  SpmiBusIsrConfig  *buf;
-  char              byteValue;
-  char              byteValue2;
-  Spmi_Result       result;
-  SpmiBusIsrConfig  *spmiBusIsrConfig;
-  int               value;
-  int               value2;
-  SpmiBusIsrConfig  *next;
 
   if (!spmiDrv.initialized) {
     return SPMI_FAILURE_NOT_INITIALIZED;
@@ -632,79 +697,77 @@ SpmiBus_UnregisterIsr (
     return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
   }
 
-  if (!token) {
+  if (token == NULL) {
     return SPMI_FAILURE_INVALID_PARAMETER;
   }
 
-  bid = token->bid;
-  if ((uint32)bid >= spmiDrv.pSpmiInfo->uNumDevices) {
+  if (token->bid >= spmiDrv.pSpmiInfo->uNumDevices) {
     return SPMI_FAILURE_INVALID_BUS_ID;
   }
 
-  pDev = &spmiDrv.pSpmiInfo->devices[bid];
-  chan = token->chan;
-  if ((uint32)chan >= pDev->pGenerics->mNumChannels) {
+  pDev = &spmiDrv.pSpmiInfo->devices[token->bid];
+
+  if (token->chan >= pDev->pGenerics->mNumChannels) {
     return SPMI_FAILURE_CHANNEL_NOT_FOUND;
   }
 
-  next2 = spmiDrv.isrTable[bid][chan];
-  if (!next2) {
-    return SpmiPic_SetInterruptEnabled (pDev, spmiDrv.pSpmiInfo->owner, token->chan, 0);
-  }
+  rslt        = SPMI_FAILURE_INVALID_TOKEN;
+  keepEnabled = FALSE;
+  prev        = NULL;
+  curr        = spmiDrv.isrTable[token->bid][token->chan];
 
-  buf        = 0;
-  byteValue  = 0;
-  byteValue2 = ~mask;
-  result     = SPMI_FAILURE_INVALID_TOKEN;
-  do {
-    spmiBusIsrConfig = buf;
-    buf              = next2;
-    while (token->id == buf->id) {
-      value      = (uint8)(buf->mask & byteValue2);
-      buf->mask &= byteValue2;
-      if (value || (value2 = freeIsrNodes, buf->id = 0, buf->isr = 0, buf->ctx = 0, !value2)) {
-        result = SPMI_SUCCESS;
-        break;
-      }
+  while (curr != NULL) {
+    if (curr->id == token->id) {
+      curr->mask &= ~mask;
 
-      next = buf->next;
-      if (spmiBusIsrConfig) {
-        spmiBusIsrConfig->next = next;
-        SpmiOs_Free (buf);
-        buf    = spmiBusIsrConfig->next;
-        result = SPMI_SUCCESS;
-        if (!buf) {
-          goto LABEL_23;
-        }
-      } else {
-        spmiDrv.isrTable[token->bid][token->chan] = next;
-        SpmiOs_Free (buf);
-        result = SPMI_SUCCESS;
-        buf    = spmiDrv.isrTable[token->bid][token->chan];
-        if (!buf) {
-          goto LABEL_23;
+      if (curr->mask == 0) {
+        curr->isr = NULL;
+        curr->ctx = NULL;
+        curr->id  = 0;
+
+        if (freeIsrNodes) {
+          if (prev != NULL) {
+            prev->next = curr->next;
+            SpmiOs_Free (curr);
+            curr = prev->next;
+          } else {
+            spmiDrv.isrTable[token->bid][token->chan] = curr->next;
+            SpmiOs_Free (curr);
+            curr = spmiDrv.isrTable[token->bid][token->chan];
+          }
+
+          rslt = SPMI_SUCCESS;
+          continue;
         }
       }
+
+      rslt = SPMI_SUCCESS;
     }
 
-    if ((buf->bid == token->bid) && (buf->chan == token->chan)) {
-      if (buf->isr) {
-        byteValue = 1;
-      }
+    if ((curr->bid == token->bid) &&
+        (curr->chan == token->chan) &&
+        (curr->isr != NULL))
+    {
+      keepEnabled = TRUE;
     }
 
-    next2 = buf->next;
-  } while (next2);
-
-LABEL_23:
-  if (!byteValue) {
-    return SpmiPic_SetInterruptEnabled (pDev, spmiDrv.pSpmiInfo->owner, token->chan, 0);
+    prev = curr;
+    curr = curr->next;
   }
 
-  return result;
+  if (!keepEnabled) {
+    return SpmiPic_SetInterruptEnabled (pDev, spmiDrv.pSpmiInfo->owner, token->chan, FALSE);
+  }
+
+  return rslt;
 }
 
-// Original: 0x8572f640
+/**
+  Read a register, replace the mask bits with data, write it back.
+  byteWritten receives the value written.
+
+  Original: 0x8572f640
+**/
 Spmi_Result
 SpmiBus_ReadModifyWriteLongByte (
   uint32               vSlaveId,
@@ -715,51 +778,66 @@ SpmiBus_ReadModifyWriteLongByte (
   uint8                *byteWritten
   )
 {
-  uint16       address2;
+  Spmi_Result  rslt;
   uint8        readData;
-  char         byteValue;
-  char         byteValue2;
-  Spmi_Result  result;
-  uint8        data2[4];
 
-  address2   = address;
-  readData   = vSlaveId;
-  byteValue  = mask;
-  byteValue2 = data;
-  result     = debugExecute (PMIC_ARB_CMD_EXTENDED_REG_READ_LONG, priority, vSlaveId, address, data2, 1u, 0);
-  if (result == SPMI_SUCCESS) {
-    data2[0] = data2[0] & ~byteValue | byteValue & byteValue2;
-    result   = debugExecute (PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG, priority, readData, address2, data2, 1u, 0);
-    if (result == SPMI_SUCCESS) {
-      *byteWritten = data2[0];
+  rslt = SpmiBus_ReadLong (vSlaveId, priority, address, &readData, 1, NULL);
+  if (rslt == SPMI_SUCCESS) {
+    readData &= ~mask;
+    readData |= (data & mask);
+
+    rslt = SpmiBus_WriteLong (vSlaveId, priority, address, &readData, 1);
+    if (rslt == SPMI_SUCCESS) {
+      *byteWritten = readData;
     }
   }
 
-  return result;
+  return rslt;
 }
 
-// Original: 0x8572f708
+/**
+  Decode an access fault in the arbiter of bus 0.
+
+  Original: 0x8572f708
+**/
 Spmi_Result
 SpmiBus_LogAccessViolation (
   uint64  faultAddress
   )
 {
+  uint8        busId;
+  Spmi_Result  rslt;
+  SpmiDevInfo  *pDev;
+
+  busId = 0;
+
   if (spmiDrv.initialized) {
-    return PmicArb_LogAccessViolation (spmiDrv.pSpmiInfo->devices, faultAddress);
-  } else {
-    return SPMI_FAILURE_NOT_INITIALIZED;
+    pDev = &spmiDrv.pSpmiInfo->devices[busId];
+    rslt = PmicArb_LogAccessViolation (pDev, faultAddress);
+    return rslt;
   }
+
+  return SPMI_FAILURE_NOT_INITIALIZED;
 }
 
-// Original: 0x8572f738
+/**
+  Device of the bus of a virtual slave ID, or NULL.
+
+  Original: 0x8572f738
+**/
 SpmiDevInfo *
-SpmiBus_GetDevInfo (
+_SpmiBus_GetDevInfo (
   uint8  vSlaveId
   )
 {
-  if (spmiDrv.initialized && (vSlaveId >> 4 < (uint32)spmiDrv.pSpmiInfo->uNumDevices)) {
-    return &spmiDrv.pSpmiInfo->devices[vSlaveId >> 4];
-  } else {
-    return 0;
+  uint8  busId;
+
+  if (spmiDrv.initialized) {
+    spmiDecodeVSid (vSlaveId, &busId, NULL);
+    if (busId < spmiDrv.pSpmiInfo->uNumDevices) {
+      return &spmiDrv.pSpmiInfo->devices[busId];
+    }
   }
+
+  return NULL;
 }
