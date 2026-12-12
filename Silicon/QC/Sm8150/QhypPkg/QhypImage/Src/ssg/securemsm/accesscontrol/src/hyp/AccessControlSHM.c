@@ -1,18 +1,47 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/hyp/AccessControlSHM.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SHM bridge: registers memory shared between HLOS/HYP and TZ with TZ, after
+  validating the requested VM permissions against the SHM rules.
+
+  The bridge parameters follow the TZ SCM encoding:
+    uPFNAndNSPermFlags       PFN | NS permissions, 3 bits per NS VM
+    uIPFNAndSecurePermFlags  IPFN | secure (TZ) permissions
+    uSizeAndFlags            size | NS VM count << 9 | caller perm << 2 | 2 (caller included)
+    uNSVmids                 NS VM ids, 16 bits each
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define HYP_LOG_INFO  3u
+
+#define SHM_PAGE_MASK              0xFFFull
+#define SHM_PERM_MASK              0x7u
+#define SHM_PERM_BITS              3
+#define SHM_VMID_MASK              0xFFFFu
+#define SHM_VMID_BITS              16
+#define SHM_NUM_NS_VMS_SHIFT       9
+#define SHM_CALLER_PERM_SHIFT      2
+#define SHM_FLAG_CALLER_INCLUDED   0x2u
+#define SHM_SECURE_PERM_X          0x1u
+#define SHM_MAX_NS_VMS             4
+#define SHM_MAX_DESTINATIONS       4
+
+#define TZ_SHM_BRIDGE_ENABLE_SMC_ID    0x02000C1Cu
+#define TZ_SHM_BRIDGE_DELETE_SMC_ID    0x02000C1Du
+#define TZ_SHM_BRIDGE_CREATE_SMC_ID    0x02000C1Eu
+#define TZ_SHM_BRIDGE_ENABLE_PARAM_ID  0x80000000u
+#define TZ_SHM_BRIDGE_DELETE_PARAM_ID  0x80000001u
+#define TZ_SHM_BRIDGE_CREATE_PARAM_ID  0x80000004u
+
+//
 // Data
 //
-extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_create_shm_bridge;
-extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_enable_shm_bridge;
-extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_delete_shm_bridge;
-
 /* 0x85759550 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_create_shm_bridge = { .smc_id = 0x2000c1e, .param_id = 4, .flags = 0x80000000, .func = hyp_create_shm_bridge };
 
@@ -29,7 +58,9 @@ bool32  bSHMBridgeHypEnabled;
 // Code
 //
 
-// Original: 0x85723984
+/**
+  Original: 0x85723984
+**/
 bool32
 ACIsSHMBridgeEnabled (
   void
@@ -38,7 +69,12 @@ ACIsSHMBridgeEnabled (
   return bSHMBridgeHypEnabled;
 }
 
-// Original: 0x85723990
+/**
+  Validates an SHM bridge request, registers it with TZ and marks the memory
+  as bridged.
+
+  Original: 0x85723990
+**/
 uint64
 ACHypCreateSHMBridge (
   uint64              uPFNAndNSPermFlags,
@@ -50,124 +86,141 @@ ACHypCreateSHMBridge (
   bool32              bExternalFlag
   )
 {
-  uint32                         value;
-  uint32                         status;
-  uint32                         uNumSharedVms;
-  uint32                         *p_dstVMperm;
-  uint64                         value2;
-  uint64                         value3;
-  uint32                         dstVMperm2;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo;
-  hyp_memprot_dstVM_perm_info_t  *pRuleInfo;
-  uint64                         uHandle;
-  hyp_memprot_ipa_info_t         pIPAinfo;
+  hyp_memprot_dstVM_perm_info_t  sharedVMList[5];
+  uint64                         uPFNAndNSPermFlags_Local = uPFNAndNSPermFlags;
+  uint64                         uNSVmids_Local           = uNSVmids;
+  AC_ERROR_CODE                  eRetVal                  = AC_SUCCESS;
+  uint64                         uIPAddress;
+  uint64                         uSize;
+  uint32                         uIdx;
+  uint32                         uPerm;
+  uint32                         uNumSharedVms = 0;
+  uint32                         i;
+  uint64                         uVM;
+  hyp_memprot_ipa_info_t         IpaInfo;
+  ACRulesInfo                    *pRuleInfo;
   ACMapAddrType                  attr;
-  hyp_smc_rsp_t                  rsp; // stock: data[0] = status, data[1] = handle
-  hyp_memprot_dstVM_perm_info_t  pDestVMlist[5];
+  hyp_smc_rsp_t                  rsp;
 
-  value            = ((uint32)uSizeAndFlags >> 9) & 7;
-  attr.uInputAddr  = uIPFNAndSecurePermFlags & 0xFFFFFFFFFFFFF000LL;
-  attr.uOutputAddr = uIPFNAndSecurePermFlags & 0xFFFFFFFFFFFFF000LL;
-  pIPAinfo.IPAsize = uSizeAndFlags & 0xFFFFFFFFFFFFF000LL;
-  attr.uSize       = uSizeAndFlags & 0xFFFFFFFFFFFFF000LL;
-  pIPAinfo.IPAaddr = uIPFNAndSecurePermFlags & 0xFFFFFFFFFFFFF000LL;
-  if (value > 4) {
-    status = 88;
-    goto LABEL_20;
+  uIPAddress = uIPFNAndSecurePermFlags & ~SHM_PAGE_MASK;
+  uSize      = uSizeAndFlags & ~SHM_PAGE_MASK;
+  uIdx       = ((uint32)uSizeAndFlags >> SHM_NUM_NS_VMS_SHIFT) & 0x7;
+
+  attr.uInputAddr  = uIPAddress;
+  attr.uOutputAddr = uIPAddress;
+  attr.uSize       = uSize;
+  IpaInfo.IPAsize  = uSize;
+  IpaInfo.IPAaddr  = uIPAddress;
+
+  if (uIdx > SHM_MAX_NS_VMS) {
+    eRetVal = AC_ERR_VM_SIZE_OVERFLOW;
+    goto exit;
   }
 
-  uNumSharedVms = 0;
-  if (value) {
-    status      = 13;
-    p_dstVMperm = &pDestVMlist[0].dstVMperm;
-    value2      = uNSVmids;
-    value3      = uPFNAndNSPermFlags;
-    while ((uint64)(uint16)value2 - 1 <= 0x2E) {
-      if ((value3 & 7) == 0) {
-        hyp_log (3u, "NS perm incorrect  failed 0x%x", 0);
-        goto LABEL_19;
-      }
+  //
+  // NS VMs: one 16-bit id and one 3-bit permission each.
+  //
+  for (i = 0; i < uIdx; i++) {
+    uVM   = uNSVmids_Local & SHM_VMID_MASK;
+    uPerm = uPFNAndNSPermFlags_Local & SHM_PERM_MASK;
 
-      ++uNumSharedVms;
-      *(p_dstVMperm - 1) = (uint16)value2;
-      *p_dstVMperm       = value3 & 7;
-      p_dstVMperm       += 6;
-      value2           >>= 16;
-      value3           >>= 3;
-      if (uNumSharedVms >= value) {
-        goto LABEL_8;
-      }
+    if ((uVM <= AC_VM_NONE) || (uVM >= AC_VM_LAST)) {
+      eRetVal = AC_ERR_INCORRECT_VM;
+      goto exit;
     }
 
-    goto LABEL_20;
-  }
-
-LABEL_8:
-  if ((uSizeAndFlags & 2) != 0) {
-    dstVMperm2 = ((uint32)uSizeAndFlags >> 2) & 7;
-    if (!dstVMperm2) {
-      hyp_log (3u, "Caller perm incorrect  failed 0x%x", 0);
-      goto LABEL_19;
+    if (uPerm == 0) {
+      hyp_log (HYP_LOG_INFO, "NS perm incorrect  failed 0x%x", eRetVal);
+      eRetVal = AC_ERR_INCORRECT_PERM;
+      goto exit;
     }
 
-    hypMemprotDstVMPermInfo            = &pDestVMlist[uNumSharedVms++];
-    hypMemprotDstVMPermInfo->dstVM     = eCallerVmId;
-    hypMemprotDstVMPermInfo->dstVMperm = dstVMperm2;
+    sharedVMList[uNumSharedVms].dstVM     = (ACVirtualMachineId)uVM;
+    sharedVMList[uNumSharedVms].dstVMperm = uPerm;
+    uNumSharedVms++;
+
+    uNSVmids_Local           >>= SHM_VMID_BITS;
+    uPFNAndNSPermFlags_Local >>= SHM_PERM_BITS;
   }
 
-  if (!ACSHMFindAndValidateRule (pDestVMlist, uNumSharedVms, bExternalFlag, &pIPAinfo, 1u)) {
-    status = 92;
-    goto LABEL_20;
+  //
+  // The caller itself, when included.
+  //
+  if (uSizeAndFlags & SHM_FLAG_CALLER_INCLUDED) {
+    uPerm = ((uint32)uSizeAndFlags >> SHM_CALLER_PERM_SHIFT) & SHM_PERM_MASK;
+    if (uPerm == 0) {
+      hyp_log (HYP_LOG_INFO, "Caller perm incorrect  failed 0x%x", eRetVal);
+      eRetVal = AC_ERR_INCORRECT_PERM;
+      goto exit;
+    }
+
+    sharedVMList[uNumSharedVms].dstVM     = eCallerVmId;
+    sharedVMList[uNumSharedVms].dstVMperm = uPerm;
+    uNumSharedVms++;
   }
 
-  status = ACSmmuCheckIfVMsOwnTheRegion (pDestVMlist, uNumSharedVms, &attr, bExternalFlag);
-  if (status) {
-LABEL_20:
-    hyp_log (3u, "ACCreateSHMBridge  failed 0x%x", status);
-    return status;
+  pRuleInfo = ACSHMFindAndValidateRule (sharedVMList, uNumSharedVms, bExternalFlag, &IpaInfo, 1);
+  if (pRuleInfo == NULL) {
+    eRetVal = AC_ERR_SHM_RULE_NOT_FOUND;
+    goto exit;
   }
 
-  if ((uIPFNAndSecurePermFlags & 1) != 0) {
-LABEL_19:
-    status = 68;
-    goto LABEL_20;
+  eRetVal = ACSmmuCheckIfVMsOwnTheRegion (sharedVMList, uNumSharedVms, &attr, bExternalFlag);
+  if (eRetVal != AC_SUCCESS) {
+    goto exit;
   }
 
-  pRuleInfo            = &pDestVMlist[uNumSharedVms];
-  pRuleInfo->dstVM     = 1;
-  pRuleInfo->dstVMperm = uIPFNAndSecurePermFlags & 7;
+  //
+  // TZ may not get execute permission.
+  //
+  if (uIPFNAndSecurePermFlags & SHM_SECURE_PERM_X) {
+    eRetVal = AC_ERR_INCORRECT_PERM;
+    goto exit;
+  }
+
+  sharedVMList[uNumSharedVms].dstVM     = AC_VM_TZ;
+  sharedVMList[uNumSharedVms].dstVMperm = uIPFNAndSecurePermFlags & SHM_PERM_MASK;
+  uNumSharedVms++;
+
   if (hyp_make_smc (
-        0x2000C1Eu,
-        0x80000004,
+        TZ_SHM_BRIDGE_CREATE_SMC_ID,
+        TZ_SHM_BRIDGE_CREATE_PARAM_ID,
         eCallerVmId,
-        1u,
-        1u,
+        1,
+        1,
         uPFNAndNSPermFlags,
         uIPFNAndSecurePermFlags,
         uSizeAndFlags,
         uNSVmids,
         &rsp
-        ))
+        ) != 0)
   {
-    status = 87;
-    goto LABEL_20;
+    eRetVal = AC_ERR_TZ_SHM_CREATE_SMC_FAILED;
+    goto exit;
   }
 
-  status = rsp.data[0];
-  if (!rsp.data[0]) {
-    uHandle  = rsp.data[1];
+  if (rsp.data[0] == 0) {
     *pHandle = rsp.data[1];
-    status   = ACMarkMemoryAsSHMBridge (pDestVMlist, uNumSharedVms + 1, &attr, uHandle, eCallerVmId);
+    eRetVal  = ACMarkMemoryAsSHMBridge (sharedVMList, uNumSharedVms, &attr, rsp.data[1], eCallerVmId);
+  } else {
+    eRetVal = (AC_ERROR_CODE)rsp.data[0];
   }
 
-  if (status) {
-    goto LABEL_20;
+exit:
+  if (eRetVal != AC_SUCCESS) {
+    hyp_log (HYP_LOG_INFO, "ACCreateSHMBridge  failed 0x%x", eRetVal);
   }
 
-  return status;
+  return eRetVal;
 }
 
-// Original: 0x85723bb8
+/**
+  Creates an SHM bridge on behalf of HYP itself.
+
+  As in stock, bExternalFlag is not forwarded (FALSE is passed).
+
+  Original: 0x85723bb8
+**/
 AC_ERROR_CODE
 ACCreateSHMBridge (
   ACMapAddrType                        *pMappings,
@@ -178,96 +231,82 @@ ACCreateSHMBridge (
   uintnt                               *pHandle
   )
 {
-  AC_ERROR_CODE  result;
-  uint32         value;
-  uint64         uOutputAddr;
-  uint64         uInputAddr;
-  uint64         uSize;
-  uint64         uNSVmids;
-  int64          value2;
-  int            value3;
-  uint64         value4;
-  uint32         *p_dstVMperm;
-  int64          value5;
+  bool32         isSelfOwnerPresent = FALSE;
+  uint64         uTempPerm          = 0;
+  uint64         uNSVmids           = 0;
+  uint64         uSizeAndFlags;
+  uint64         uIPFNAndSecurePermFlags;
+  uint64         uPFNAndNSPermFlags;
+  uint32         i;
+  AC_ERROR_CODE  eRetVal = AC_ERR_NULL_POINTER;
 
-  result = AC_ERR_NULL_POINTER;
-  if (pMappings && destVMlist_hyp && pHandle) {
-    value = uNumDestinations - 1;
-    if (uNumDestinations - 1 <= 3) {
-      uOutputAddr = pMappings->uOutputAddr;
-      if ((uOutputAddr & 0xFFF) != 0) {
-        return AC_ERR_NOT_4K_ALIGNED;
-      }
+  if ((pMappings == NULL) || (destVMlist_hyp == NULL) || (pHandle == NULL)) {
+    return eRetVal;
+  }
 
-      uInputAddr = pMappings->uInputAddr;
-      if ((uInputAddr & 0xFFF) != 0) {
-        return AC_ERR_NOT_4K_ALIGNED;
-      }
+  if ((uNumDestinations == 0) || (uNumDestinations > SHM_MAX_DESTINATIONS)) {
+    return AC_ERR_DST_NUM_INVALID;
+  }
 
-      uSize    = pMappings->uSize;
-      uNSVmids = pMappings->uSize & 0xFFF;
-      if (uNSVmids) {
-        return AC_ERR_NOT_4K_ALIGNED;
-      } else {
-        value2      = 0;
-        value3      = 0;
-        value4      = 0;
-        p_dstVMperm = &destVMlist_hyp->dstVMperm;
-        do {
-          value5 = *(p_dstVMperm - 1);
-          if ((_DWORD)value5 == 4) {
-            uSize |= (4 * *p_dstVMperm) | 2LL;
-            value3 = 1;
-          } else {
-            uNSVmids = value5 | (uNSVmids << 16);
-            value4   = *p_dstVMperm | (8 * value4);
-          }
+  if ((pMappings->uOutputAddr & SHM_PAGE_MASK) || (pMappings->uInputAddr & SHM_PAGE_MASK) || (pMappings->uSize & SHM_PAGE_MASK)) {
+    return AC_ERR_NOT_4K_ALIGNED;
+  }
 
-          ++value2;
-          p_dstVMperm += 6;
-        } while (value2 != uNumDestinations);
+  uSizeAndFlags = pMappings->uSize;
 
-        if (!value3) {
-          value = uNumDestinations;
-        }
-
-        return (uint32)ACHypCreateSHMBridge (
-                         value4 | uOutputAddr,
-                         uInputAddr | uSecurePermissions,
-                         uSize | (value << 9),
-                         uNSVmids,
-                         AC_VM_HYP,
-                         pHandle,
-                         0
-                         );
-      }
+  for (i = 0; i < uNumDestinations; i++) {
+    if (destVMlist_hyp[i].dstVM != AC_VM_HYP) {
+      uNSVmids  = (uNSVmids << SHM_VMID_BITS) | destVMlist_hyp[i].dstVM;
+      uTempPerm = (uTempPerm << SHM_PERM_BITS) | destVMlist_hyp[i].dstVMperm;
     } else {
-      return AC_ERR_DST_NUM_INVALID;
+      isSelfOwnerPresent = TRUE;
+      uSizeAndFlags     |= (destVMlist_hyp[i].dstVMperm << SHM_CALLER_PERM_SHIFT) | SHM_FLAG_CALLER_INCLUDED;
     }
   }
 
-  return result;
+  if (isSelfOwnerPresent) {
+    uNumDestinations--;
+  }
+
+  uSizeAndFlags          |= (uNumDestinations << SHM_NUM_NS_VMS_SHIFT);
+  uPFNAndNSPermFlags      = pMappings->uOutputAddr | uTempPerm;
+  uIPFNAndSecurePermFlags = pMappings->uInputAddr | uSecurePermissions;
+
+  eRetVal = ACHypCreateSHMBridge (uPFNAndNSPermFlags, uIPFNAndSecurePermFlags, uSizeAndFlags, uNSVmids, AC_VM_HYP, pHandle, FALSE);
+
+  return eRetVal;
 }
 
-// Original: 0x85723c9c
+/**
+  Deletes an SHM bridge in TZ, then locally.
+
+  As in stock, an SMC failure returns the first response word.
+
+  Original: 0x85723c9c
+**/
 uint32
 ACDeleteSHMBridge (
   uintnt              uHandle,
   ACVirtualMachineId  eCallerVmId
   )
 {
-  uint64  uHandle2;
-  uint32  value[6];
+  uintnt         uWHandle;
+  hyp_smc_rsp_t  rsp_hyp;
 
-  uHandle2 = (uint32)uHandle;
-  if (hyp_make_smc (0x2000C1Du, 0x80000001, eCallerVmId, 1u, 1u, (uint32)uHandle, value)) {
-    return value[0];
-  } else {
-    return ACHypDeleteSHMBridge (uHandle2, eCallerVmId);
+  uWHandle = uHandle & 0xFFFFFFFF;
+
+  if (hyp_make_smc (TZ_SHM_BRIDGE_DELETE_SMC_ID, TZ_SHM_BRIDGE_DELETE_PARAM_ID, eCallerVmId, 1, 1, uWHandle, &rsp_hyp) != 0) {
+    return (uint32)rsp_hyp.data[0];
   }
+
+  return ACHypDeleteSHMBridge (uWHandle, eCallerVmId);
 }
 
-// Original: 0x85723d24
+/**
+  HLOS syscall: create an SHM bridge.
+
+  Original: 0x85723d24
+**/
 uint64
 hyp_create_shm_bridge (
   uint64           uPFNAndNSPermFlags,
@@ -277,66 +316,73 @@ hyp_create_shm_bridge (
   tzbsp_smc_rsp_t  *rsp
   )
 {
-  uint32  acHypCreateSHMBridge;
-  uintnt  value;
-  uintnt  uHandle;
+  uintnt              uHandle     = 0;
+  AC_ERROR_CODE       eRetVal;
+  ACVirtualMachineId  eCallerVmId = AC_VM_HLOS;
 
-  uHandle              = 0;
-  acHypCreateSHMBridge = ACHypCreateSHMBridge (uPFNAndNSPermFlags, uIPFNAndSecurePermFlags, uSizeAndFlags, uNSVmids, AC_VM_HLOS, &uHandle, 1u);
-  if (rsp) {
-    value       = uHandle;
+  eRetVal = ACHypCreateSHMBridge (uPFNAndNSPermFlags, uIPFNAndSecurePermFlags, uSizeAndFlags, uNSVmids, eCallerVmId, &uHandle, TRUE);
+
+  if (rsp != NULL) {
+    rsp->rsp[0] = (uint32)eRetVal;
+    rsp->rsp[1] = uHandle;
     rsp->rsp[2] = 0;
-    rsp->rsp[0] = acHypCreateSHMBridge;
-    rsp->rsp[1] = value;
   }
 
   return 0;
 }
 
-// Original: 0x85723d98
+/**
+  HLOS syscall: delete an SHM bridge.
+
+  Original: 0x85723d98
+**/
 uint64
 hyp_delete_shm_bridge (
   uintnt           uHandle,
   tzbsp_smc_rsp_t  *rsp
   )
 {
-  uint32  acDeleteSHMBridge;
+  ACVirtualMachineId  eCallerVmId = AC_VM_HLOS;
+  AC_ERROR_CODE       eRetVal;
 
-  acDeleteSHMBridge = ACDeleteSHMBridge (uHandle, AC_VM_HLOS);
-  if (rsp) {
+  eRetVal = ACDeleteSHMBridge (uHandle, eCallerVmId);
+
+  if (rsp != NULL) {
+    rsp->rsp[0] = (uint32)eRetVal;
     rsp->rsp[1] = 0;
     rsp->rsp[2] = 0;
-    rsp->rsp[0] = acDeleteSHMBridge;
   }
 
   return 0;
 }
 
-// Original: 0x85723dd0
+/**
+  HLOS syscall: enable SHM bridging in TZ (once).
+
+  Original: 0x85723dd0
+**/
 uint64
 hyp_enable_shm_bridge (
   tzbsp_smc_rsp_t  *rsp
   )
 {
-  uintnt  value;
-  uintnt  uintnt2[3];
+  hyp_smc_rsp_t  rsp_hyp;
 
-  if (!bSHMBridgeHypEnabled) {
-    if (hyp_make_smc (0x2000C1Cu, 0x80000000, 0x7FFFFFFFu, 1u, 1u, uintnt2)) {
-      if (rsp) {
-        value       = uintnt2[0];
+  if (bSHMBridgeHypEnabled == FALSE) {
+    if (hyp_make_smc (TZ_SHM_BRIDGE_ENABLE_SMC_ID, TZ_SHM_BRIDGE_ENABLE_PARAM_ID, 0x7FFFFFFF, 1, 1, &rsp_hyp) != 0) {
+      if (rsp != NULL) {
+        rsp->rsp[0] = rsp_hyp.data[0];
         rsp->rsp[1] = 0;
         rsp->rsp[2] = 0;
-        rsp->rsp[0] = value;
       }
     } else {
-      if (rsp) {
+      if (rsp != NULL) {
+        rsp->rsp[0] = 0;
         rsp->rsp[1] = 0;
         rsp->rsp[2] = 0;
-        rsp->rsp[0] = 0;
       }
 
-      bSHMBridgeHypEnabled = 1;
+      bSHMBridgeHypEnabled = TRUE;
     }
   }
 

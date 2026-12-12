@@ -1,72 +1,81 @@
 /** @file
   QHYP port of core/buses/qup_accesscontrol/qupv3/src/hyp_blsp.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  QUPv3 access control: assigns the serial engines (SE), GPII channels and
+  wrapper register blocks described in devcfg to their owning VMs, and lets
+  TZ query the current owner of a QUP.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
-// Local functions
+// Local definitions
 //
-static int
-QUPV3_ACIOCommonAssign (
-  QUPv3_common_resource_type          *pCommonHw,
-  uint32                              *pCommonHwSize,
-  QUPv3_se_security_permissions_type  *pQupPerm,
-  uint32                              *pQupPermSize
-  );
+#define HYP_LOG_INFO  3u
 
-static int
-MapAC_to_VMAC (
-  int  x
-  );
+#define DAL_SUCCESS  0
 
-static int
-QUPV3_ACIODeviceAssign (
-  QUPV3_PERIPHID          periph,
-  QUPv3_ACIO_device_type  acio,
-  ACVirtualMachineId      *uDestinationVm,
-  uint32                  uNumDestinations
-  );
+#define DALPROP_ATTR_TYPE_UINT32  0x02
+
+/* Return codes of the QUPv3 access-control entry points */
+#define QUPV3_AC_SUCCESS       0
+#define QUPV3_AC_ERR_DEVCFG    19
+#define QUPV3_AC_ERR_ASSIGN    119
+#define QUPV3_AC_ERR_NOT_OWNER 4
+
+#define QUPV3_AC_VM_SHARED  19 /* AC id owned jointly by AC 3 and AC 6 */
+#define QUPV3_AC_HLOS       3
+#define QUPV3_AC_SHARED_2ND 6
+#define QUPV3_AC_MAP_SIZE   20
+
+/* Peripheral id ranges (QUPV3_PERIPHID) */
+#define QUPV3_SE_LAST         0x1Fu /* SEs 0..31, 24..31 are the SSC QUP */
+#define QUPV3_GPII_FIRST      0x20u
+#define QUPV3_GPII_COUNT      64u
+#define QUPV3_SSC_SE_FIRST    0x18u
+#define QUPV3_SSC_GPII_FIRST  0x50u
+
+#define QUPV3_ACIO_PERM_RW  6
+
+#define TZ_QUP_SSR_SMC_ID  0x02000405u
 
 //
 // Data
 //
-static int                                  AC_to_VMAC_map[20][2];
-extern hyp_syscall_entry_t                  hyp_syscall_entry_hyp_blsp_modify_ownership;
-static uint32                               bUseGpioMsmVer;
-static uint32                               uTcsrSocHwVerAddr;
-static QUPV3_PERIPHID                       qup_periphid_map[32];
-static QUPv3_gpii_current_assignments_type  qup_gpii_current_assign[64];
-static QUPv3_se_current_assignments_type    qup_se_current_assign[32];
-static QUPv3_gpii_current_assignments_type  ssc_qup_gpii_current_assign[16];
-
-/* 0x85756e50 HYP_CODE1 */
-static int  AC_to_VMAC_map[20][2] = {
-  { 0    },
-  { 1, 1 },
-  { 2, 3 },
-  { 3, 3 },
-  { 4, 4 },
-  { 5, 5 },
-  { 6, 6 },
-  { 7, 7 },
-  { 8, 8 },
-  { 9, 9 },
-  { 0xa, 0xa},
-  { 0xb, 0xb},
-  { 0xc, 0xc},
-  { 0xd, 0xd},
-  { 0xe, 0xe},
-  { 0xf, 0xf},
-  { 0x10, 0x10},
-  { 0x11, 0x13},
-  { 0x12, 0x16}
+/* 0x85756e50 HYP_CODE1: AC id -> VM id */
+static int  AC_to_VMAC_map[QUPV3_AC_MAP_SIZE][2] = {
+  { 0,    0    },
+  { 1,    1    },
+  { 2,    3    },
+  { 3,    3    },
+  { 4,    4    },
+  { 5,    5    },
+  { 6,    6    },
+  { 7,    7    },
+  { 8,    8    },
+  { 9,    9    },
+  { 0xa,  0xa  },
+  { 0xb,  0xb  },
+  { 0xc,  0xc  },
+  { 0xd,  0xd  },
+  { 0xe,  0xe  },
+  { 0xf,  0xf  },
+  { 0x10, 0x10 },
+  { 0x11, 0x13 },
+  { 0x12, 0x16 }
 };
 
 /* 0x85759658 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_blsp_modify_ownership = { .smc_id = 0x2000403, .param_id = 2, .func = hyp_blsp_modify_ownership };
+
+/*
+  0x858bede0 HYP_ZI. As in stock, set to 1 when QUPv3 access control is
+  active (the "is_qupv3_ac_stubbed" property is absent), despite its name.
+  Shares its address with the zero-length debugWhiteList[] (ACStaticConfig.c).
+*/
+static boolean  qup_ac_is_stubbed;
 
 /* 0x858bede4 HYP_ZI */
 static uint32  bUseGpioMsmVer;
@@ -74,7 +83,7 @@ static uint32  bUseGpioMsmVer;
 /* 0x858bede8 HYP_ZI */
 static uint32  uTcsrSocHwVerAddr;
 
-/* 0x858bedec HYP_ZI */
+/* 0x858bedec HYP_ZI: QUP index -> peripheral id */
 static QUPV3_PERIPHID  qup_periphid_map[32];
 
 /* 0x858bee6c HYP_ZI */
@@ -87,288 +96,49 @@ static QUPv3_se_current_assignments_type  qup_se_current_assign[32];
 static QUPv3_gpii_current_assignments_type  ssc_qup_gpii_current_assign[16];
 
 //
-// Data without debug information (types and values recovered from the image)
-//
-/* 0x858bede0 */
-static uint8  qup_ac_is_stubbed; // shares its address with the zero-length debugWhiteList[] (ACStaticConfig.c)
-
-//
 // Code
 //
 
-// Original: 0x8573af14
-int
-hyp_blsp_initaccess (
+/**
+  Maps an AC id to its VM id.
+
+  As in stock, the fallback search returns the entry indexed by x, not the
+  matching entry.
+
+  Original: 0x8573b798
+**/
+static int
+MapAC_to_VMAC (
+  int  x
+  )
+{
+  int  i;
+
+  if ((x < QUPV3_AC_MAP_SIZE) && (AC_to_VMAC_map[x][0] == x)) {
+    return AC_to_VMAC_map[x][1];
+  }
+
+  for (i = 0; i < QUPV3_AC_MAP_SIZE; i++) {
+    if (AC_to_VMAC_map[i][0] == x) {
+      return AC_to_VMAC_map[x][1];
+    }
+  }
+
+  return -1;
+}
+
+/**
+  Returns the SoC major version from TCSR_SOC_HW_VERSION.
+
+  Inlined into QUPV3_ACIODeviceAssign in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+uint8
+hyp_blsp_get_chip_ver (
   void
   )
 {
-  int                                result;
-  byte                               *pbVal;
-  uint32                             *pdwVal;
-  byte                               *ptr;
-  byte                               *ptr2;
-  byte                               *ptr3;
-  byte                               *ptr4;
-  byte                               *pCommonHw;
-  uint32                             *pCommonHwSize;
-  DALResult                          PropertyValue;
-  uint32                             value;
-  uint32                             value2;
-  int64                              value3;
-  uint32                             value4;
-  int                                value5;
-  int                                value6;
-  uint32                             periph;
-  uint32                             value7;
-  uint32                             x;
-  uint32                             value8;
-  uint32                             value9;
-  uint32                             value10;
-  uint32                             *ptr5;
-  int64                              value11;
-  int64                              periph2;
-  int                                x2;
-  uint32                             uNumDestinations;
-  uint32                             value12;
-  QUPv3_se_current_assignments_type  *pQupAssign;
-  uint32                             value13;
-  DALResult                          status;
-  byte                               *ptr6;
-  byte                               *ptr7;
-  int                                value14;
-  const char                         **str;
-  const char                         *sDeviceName;
-  ACVirtualMachineId                 mapACToVMAC;
-  uint32                             *ptr8;
-  DalPlatformInfoPlatformInfoType    pInfo;
-  DALSYSPropertyVar                  pDALPropVar;
-  DALSYSPropertyVar                  prop_var;
-  DALSYSMemAddr                      hDALProps[2];
-  char                               pszDevName[24];
-  DALSYSMemAddr                      hDALProps2[2];
-
-  memcpy (pszDevName, "/dev/buses/qupac/xx/yy", sizeof ("/dev/buses/qupac/xx/yy"));
-  *(_QWORD *) &pInfo.platform = 0;
-  *(_QWORD *) &pInfo.subtype  = 0;
-  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hDALProps)) {
-    qup_ac_is_stubbed = 1;
-    return 19;
-  }
-
-  result = DALSYS_GetPropertyValue (hDALProps, "is_qupv3_ac_stubbed", 0, &pDALPropVar);
-  if (result) {
-    qup_ac_is_stubbed = 1;
-    PlatformInfo_Init ();
-    PlatformInfo_GetPlatformInfo (&pInfo);
-    pszDevName[18] = (pInfo.platform % 0xAu) | 0x30;
-    pszDevName[21] = (pInfo.subtype % 0xA) | 0x30;
-    pszDevName[17] = (pInfo.platform / 0xAu % 0xA) | 0x30;
-    pszDevName[20] = (pInfo.subtype / 0xA % 0xA) | 0x30;
-    if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-      pszDevName[19] = 0;
-      if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-        pszDevName[16] = 0;
-        if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-          return 19;
-        }
-      }
-    }
-
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_perms", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    pbVal = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_perms_size", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    pdwVal = pDALPropVar.Val.pdwVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "gpii_perms", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    ptr = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "gpii_perms_size", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    ptr2 = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hDALProps)) {
-      return 19;
-    }
-
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_se_hw", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    ptr3 = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_se_hw_size", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    ptr4 = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_common_hw", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    ptr8      = (uint32 *)ptr2;
-    pCommonHw = pDALPropVar.Val.pbVal;
-    if (DALSYS_GetPropertyValue (hDALProps, "qupv3_common_hw_size", 0, &pDALPropVar)) {
-      return 19;
-    }
-
-    pCommonHwSize = pDALPropVar.Val.pdwVal;
-    if (!DALSYS_GetPropertyValue (hDALProps, "qupv3_gpio_use_msm_ver", 0, &pDALPropVar) && (pDALPropVar.dwType == 2)) {
-      bUseGpioMsmVer = pDALPropVar.Val.dwVal;
-      PropertyValue  = DALSYS_GetPropertyValue (hDALProps, "qupv3_tcsr_soc_hw_ver_addr", 0, &pDALPropVar);
-      result         = 19;
-      if (PropertyValue || (pDALPropVar.dwType != 2)) {
-        return result;
-      }
-
-      uTcsrSocHwVerAddr = pDALPropVar.Val.dwVal;
-    }
-
-    result = 19;
-    if (ptr3 && ptr4 && pCommonHw) {
-      if (QUPV3_ACIOCommonAssign (
-            (QUPv3_common_resource_type *)pCommonHw,
-            pCommonHwSize,
-            (QUPv3_se_security_permissions_type *)pbVal,
-            pdwVal
-            ))
-      {
-        return 119;
-      }
-
-      value = *(_DWORD *)ptr4;
-      if (*(_DWORD *)ptr4) {
-        value2 = 0;
-        do {
-          value3 = *(uint32 *)&ptr3[32 * value2 + 16];
-          if ((uint32)value3 <= 0x1F) {
-            qup_periphid_map[value3] = *(QUPV3_PERIPHID *)&ptr3[32 * value2];
-            value                    = *(_DWORD *)ptr4;
-          }
-
-          ++value2;
-        } while (value2 < value);
-      }
-
-      value4 = *ptr8;
-      if (*ptr8) {
-        value5 = 0;
-        do {
-          value6 = value5;
-          periph = *(_DWORD *)&ptr[12 * value5];
-          value7 = periph - 32;
-          if ((periph >= 0x20) && (value7 <= 0x3F)) {
-            x                                   = *(_DWORD *)&ptr[12 * value5 + 4];
-            qup_gpii_current_assign[value7].uAC = x;
-            prop_var.dwType                     = MapAC_to_VMAC (x);
-            if ((uint32)QUPV3_ACIODeviceAssign (periph, QUPV3_ACIO_GPII, (ACVirtualMachineId *)&prop_var, 1)) {
-              return 119;
-            }
-
-            value4                                    = *ptr8;
-            qup_gpii_current_assign[value7].bAssigned = 1;
-          }
-
-          value5 = value6 + 1;
-        } while (value6 + 1 < value4);
-      }
-
-      value9 = *pdwVal;
-      if (*pdwVal) {
-        value10 = 0;
-        do {
-          ptr5    = (uint32 *)&pbVal[20 * value10];
-          value11 = value10;
-          periph2 = *ptr5;
-          if ((uint32)periph2 <= 0x1F) {
-            x2                           = *(_DWORD *)&pbVal[20 * value10 + 12];
-            *(_QWORD *) &prop_var.dwType = 0;
-            if (x2 == 19) {
-              prop_var.dwType  = MapAC_to_VMAC (3);
-              uNumDestinations = 2;
-              prop_var.dwLen   = MapAC_to_VMAC (6);
-            } else {
-              uNumDestinations = 1;
-              prop_var.dwType  = MapAC_to_VMAC (x2);
-            }
-
-            pQupAssign            = &qup_se_current_assign[periph2];
-            pQupAssign->uAC       = x2;
-            pQupAssign->bAssigned = 1;
-            if (  (uint32)QUPV3_ACIODeviceAssign (periph2, QUPV3_ACIO_SE, (ACVirtualMachineId *)&prop_var, uNumDestinations)
-               || (!pbVal[20 * value11 + 17] || (*(_DWORD *)&pbVal[20 * value11 + 8] != 2))
-               && (uint32)QUPV3_ACIODeviceAssign (*ptr5, QUPV3_ACIO_SE_SEC, (ACVirtualMachineId *)&prop_var, uNumDestinations))
-            {
-              return 119;
-            }
-
-            value9 = *pdwVal;
-          }
-
-          value10 = value11 + 1;
-        } while ((int)value11 + 1 < value9);
-      }
-
-      result = hyp_ssc_blsp_initaccess ();
-      if (!result) {
-        if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hDALProps2)) {
-          return 19;
-        }
-
-        status = DALSYS_GetPropertyValue (hDALProps2, "qupv3_private_arr", 0, &prop_var);
-        result = 0;
-        if (!status) {
-          ptr6 = prop_var.Val.pbVal;
-          if (DALSYS_GetPropertyValue (hDALProps2, "qupv3_private_arr_size", 0, &prop_var)) {
-            hyp_log (3u, "qupv3_private_arr found but qupv3_private_arr_size not found.");
-          } else {
-            ptr7 = prop_var.Val.pbVal;
-            if (ptr6 && prop_var.Val.pbVal) {
-              if (!*prop_var.Val.pdwVal) {
-LABEL_63:
-                hyp_log (3u, "QUP Private Resource assignment success !!!");
-                return 0;
-              }
-
-              value14 = 0;
-              while (1) {
-                str         = (const char **)&ptr6[16 * value14];
-                sDeviceName = *str;
-                mapACToVMAC = MapAC_to_VMAC (*((_DWORD *)str + 2));
-                if (ACIODeviceAssign (sDeviceName, AC_VM_UNMAPPED, mapACToVMAC)) {
-                  break;
-                }
-
-                if ((uint32)++ value14 >= *(_DWORD *)ptr7) {
-                  goto LABEL_63;
-                }
-              }
-
-              hyp_log (3u, "IOAssign failed for QUP Private Resource: %s", *str);
-              return 119;
-            }
-
-            hyp_log (
-              3u,
-              "NULL pointer access: pPrivateResource = %d, pPrivateResourceSize = %d",
-              (_DWORD)ptr6,
-              prop_var.Val.dwVal
-              );
-          }
-
-          return 19;
-        }
-      }
-    }
-  }
-
-  return result;
+  return (uint8)(*(volatile uint32 *)(uintptr_t)uTcsrSocHwVerAddr >> 8);
 }
 
 /**
@@ -398,7 +168,7 @@ LABEL_63:
 
   Original: 0x8573b50c
 **/
-int
+static int
 QUPV3_ACIOCommonAssign (
   QUPv3_common_resource_type          *pCommonHw,
   uint32                              *pCommonHwSize,
@@ -624,430 +394,607 @@ Exit:
   #undef QUPV3_FRAME_WORDS
 }
 
-// Original: 0x8573b798
-int
-MapAC_to_VMAC (
-  int  x
-  )
-{
-  int64  value;
-  int    ret;
-  int    *i;
+/**
+  Builds the AC device name of a QUP resource ("QUP_<w><S|I><n>[S|I][G<0|2>[v<ver>]]")
+  and assigns it to the destination VMs.
 
-  if ((x > 19) || (AC_to_VMAC_map[x][0] != x)) {
-    value = -1;
-    ret   = -1;
-    for (i = AC_to_VMAC_map[0]; *i != x; i += 2) {
-      if (++value > 18) {
-        return ret;
-      }
-    }
-  }
-
-  return AC_to_VMAC_map[x][1];
-}
-
-// Original: 0x8573b804
-// Signature as compiled in hyp.elf: the unused uSourceVm parameter was eliminated by the stock compiler.
-int
+  Original: 0x8573b804
+**/
+static int
 QUPV3_ACIODeviceAssign (
   QUPV3_PERIPHID          periph,
   QUPv3_ACIO_device_type  acio,
+  ACVirtualMachineId      uSourceVm,
   ACVirtualMachineId      *uDestinationVm,
   uint32                  uNumDestinations
   )
 {
+  char                           sName[12]          = "QUP_";
+  hyp_memprot_dstVM_perm_info_t  destinationInfo[2] = { 0 };
+  uint32                         idx;
+  uint32                         uDestIdx;
   char                           *sPtr;
-  int                            value;
-  char                           byteValue;
-  uint32                         value2;
-  uint32                         value3;
-  char                           byteValue2;
-  _BYTE                          *ptr;
-  char                           byteValue3;
-  _BYTE                          *ptr2;
-  char                           byteValue4;
-  _DWORD                         *ptr3;
-  int                            value4;
-  int64                          value5;
-  uint64                         *p_ctx;
-  int                            value6;
-  ACVirtualMachineId             pSourceVmList;
-  hyp_memprot_dstVM_perm_info_t  pDestVMlist[2]; // stock: 0x30-byte stack array (IDA split it into pDestVMlist + v23..v25)
-  char                           sName[12];
 
-  *(_DWORD *)&sName[8] = 0;
-  *(_QWORD *)sName     = 1599100241;
-  pSourceVmList        = AC_VM_UNMAPPED;
-  sPtr                 = &sName[3];
-  __builtin_memset (pDestVMlist, 0, sizeof (pDestVMlist));
-  do {
-    value = (uint8)*(sPtr - 2);
-    ++sPtr;
-  } while (value);
+  sPtr = sName;
+  while (*sPtr != '\0') {
+    sPtr++;
+  }
 
-  byteValue = 48;
-  value2    = periph - 8;
-  if (periph >= 8) {
-    value3 = periph & 0xFFFFFFF0;
-    if ((periph & 0xFFFFFFF0) != 0x20) {
-      byteValue = 49;
-      if (((periph & 0xFFFFFFF8) != 8) && (value3 != 48)) {
-        byteValue = 50;
-        if (((periph & 0xFFFFFFF8) != 0x10) && (value3 != 64)) {
-          byteValue = 83;
+  //
+  // QUP wrapper: 0, 1, 2 or S (SSC).
+  //
+  if ((periph < 8u) || ((periph & ~0xFu) == 0x20)) {
+    *sPtr = '0';
+  } else if (((periph & ~0x7u) == 8) || ((periph & ~0xFu) == 0x30)) {
+    *sPtr = '1';
+  } else if (((periph & ~0x7u) == 0x10) || ((periph & ~0xFu) == 0x40)) {
+    *sPtr = '2';
+  } else {
+    *sPtr = 'S';
+  }
+
+  sPtr++;
+
+  //
+  // Serial engine or GPII, and its index within the wrapper.
+  //
+  *sPtr++ = (periph > QUPV3_SE_LAST) ? 'I' : 'S';
+
+  if (periph > 0x4Fu) {
+    idx = periph - 0x50u;
+  } else if (periph > 0x3Fu) {
+    idx = periph - 0x40;
+  } else if (periph > 0x2Fu) {
+    idx = periph - 0x30;
+  } else if (periph > 0x1Fu) {
+    idx = periph - 0x20;
+  } else if (periph > 0x17u) {
+    idx = periph - 0x18;
+  } else if (periph > 0xFu) {
+    idx = periph - 0x10;
+  } else if (periph > 7u) {
+    idx = periph - 8;
+  } else {
+    idx = periph;
+  }
+
+  if (idx >= 10) {
+    *sPtr++ = '1';
+    idx    -= 10;
+  }
+
+  *sPtr++ = (char)('0' + idx);
+
+  if (acio == QUPV3_ACIO_SE_SEC) {
+    *sPtr++ = 'S';
+  } else if (acio == QUPV3_ACIO_GPII_GSI_SID) {
+    *sPtr++ = 'I';
+  }
+
+  if ((acio == QUPV3_ACIO_SE_GPIO_L0) || (acio == QUPV3_ACIO_SE_GPIO_L2)) {
+    *sPtr++ = 'G';
+    if (acio == QUPV3_ACIO_SE_GPIO_L2) {
+      *sPtr++ = '2';
+    } else if (acio == QUPV3_ACIO_SE_GPIO_L0) {
+      *sPtr++ = '0';
+    }
+
+    if (bUseGpioMsmVer) {
+      *sPtr++ = 'v';
+      *sPtr++ = (char)('0' + hyp_blsp_get_chip_ver ());
+    }
+  }
+
+  *sPtr = '\0';
+
+  for (uDestIdx = 0; uDestIdx < uNumDestinations; uDestIdx++) {
+    destinationInfo[uDestIdx].dstVM     = uDestinationVm[uDestIdx];
+    destinationInfo[uDestIdx].dstVMperm = QUPV3_ACIO_PERM_RW;
+    destinationInfo[uDestIdx].ctx       = 0;
+    destinationInfo[uDestIdx].ctxsize   = 0;
+  }
+
+  return ACIODeviceAssignMultipleDest (sName, &uSourceVm, 1, destinationInfo, uNumDestinations);
+}
+
+/**
+  Assigns the private QUP resources listed in devcfg ("qupv3_private_arr").
+
+  Inlined into hyp_blsp_initaccess in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline))
+int
+hyp_blsp_private_resource_config (
+  void
+  )
+{
+  DevCfgMemAddr            hProp[2];
+  DALSYSPropertyVar        prop_var;
+  QUPv3_private_resources  *pPrivateResource;
+  uint32                   *pPrivateResourceSize;
+  uint32                   i;
+
+  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  //
+  // No private resources is not an error.
+  //
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_private_arr", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  pPrivateResource = (QUPv3_private_resources *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_private_arr_size", 0, &prop_var) != DAL_SUCCESS) {
+    hyp_log (HYP_LOG_INFO, "qupv3_private_arr found but qupv3_private_arr_size not found.");
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pPrivateResourceSize = prop_var.Val.pdwVal;
+
+  if ((pPrivateResource == NULL) || (pPrivateResourceSize == NULL)) {
+    hyp_log (
+      HYP_LOG_INFO,
+      "NULL pointer access: pPrivateResource = %d, pPrivateResourceSize = %d",
+      (uint32)(uintptr_t)pPrivateResource,
+      (uint32)(uintptr_t)pPrivateResourceSize
+      );
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  for (i = 0; i < *pPrivateResourceSize; i++) {
+    if (ACIODeviceAssign (pPrivateResource[i].sResourceName, AC_VM_UNMAPPED, MapAC_to_VMAC (pPrivateResource[i].ResourceOwner))) {
+      hyp_log (HYP_LOG_INFO, "IOAssign failed for QUP Private Resource: %s", pPrivateResource[i].sResourceName);
+      return QUPV3_AC_ERR_ASSIGN;
+    }
+  }
+
+  hyp_log (HYP_LOG_INFO, "QUP Private Resource assignment success !!!");
+  return QUPV3_AC_SUCCESS;
+}
+
+/**
+  Assigns every QUPv3 resource described in devcfg.
+
+  Original: 0x8573af14
+**/
+int
+hyp_blsp_initaccess (
+  void
+  )
+{
+  char                                  qup_dev_name_str[23];
+  DevCfgMemAddr                         hProp[2];
+  int                                   result;
+  DALSYSPropertyVar                     prop_var;
+  DalPlatformInfoPlatformInfoType       plat = { 0 };
+  QUPv3_se_security_permissions_type    *pQupPerm;
+  uint32                                *pQupPermSize;
+  QUPv3_gpii_security_permissions_type  *pGpiiPerm;
+  uint32                                *pGpiiPermSize;
+  QUPv3_se_resource_type                *pSeHw;
+  uint32                                *pSeHwSize;
+  QUPv3_common_resource_type            *pCommonHw;
+  uint32                                *pCommonHwSize;
+  uint32                                i;
+
+  memcpy (qup_dev_name_str, "/dev/buses/qupac/xx/yy", sizeof (qup_dev_name_str));
+
+  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
+    qup_ac_is_stubbed = TRUE;
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "is_qupv3_ac_stubbed", 0, &prop_var) == DAL_SUCCESS) {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  qup_ac_is_stubbed = TRUE;
+
+  PlatformInfo_Init ();
+  PlatformInfo_GetPlatformInfo (&plat);
+  qup_dev_name_str[17] = (char)('0' + (plat.platform / 10) % 10);
+  qup_dev_name_str[18] = (char)('0' + plat.platform % 10);
+  qup_dev_name_str[20] = (char)('0' + (plat.subtype / 10) % 10);
+  qup_dev_name_str[21] = (char)('0' + plat.subtype % 10);
+
+  //
+  // Most specific OEM node first: platform/subtype, then platform, then base.
+  //
+  if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+    qup_dev_name_str[19] = '\0';
+    if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+      qup_dev_name_str[16] = '\0';
+      if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+        return QUPV3_AC_ERR_DEVCFG;
+      }
+    }
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_perms", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pQupPerm = (QUPv3_se_security_permissions_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_perms_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pQupPermSize = prop_var.Val.pdwVal;
+
+  if (DALSYS_GetPropertyValue (hProp, "gpii_perms", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pGpiiPerm = (QUPv3_gpii_security_permissions_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "gpii_perms_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pGpiiPermSize = prop_var.Val.pdwVal;
+
+  //
+  // The hardware description lives in the base node.
+  //
+  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_se_hw", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSeHw = (QUPv3_se_resource_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_se_hw_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSeHwSize = prop_var.Val.pdwVal;
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_common_hw", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pCommonHw = (QUPv3_common_resource_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "qupv3_common_hw_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pCommonHwSize = prop_var.Val.pdwVal;
+
+  //
+  // Optional: GPIO names carry the SoC version.
+  //
+  if ((DALSYS_GetPropertyValue (hProp, "qupv3_gpio_use_msm_ver", 0, &prop_var) == DAL_SUCCESS) &&
+      (prop_var.dwType == DALPROP_ATTR_TYPE_UINT32))
+  {
+    bUseGpioMsmVer = prop_var.Val.dwVal;
+    if ((DALSYS_GetPropertyValue (hProp, "qupv3_tcsr_soc_hw_ver_addr", 0, &prop_var) != DAL_SUCCESS) ||
+        (prop_var.dwType != DALPROP_ATTR_TYPE_UINT32))
+    {
+      return QUPV3_AC_ERR_DEVCFG;
+    }
+
+    uTcsrSocHwVerAddr = prop_var.Val.dwVal;
+  }
+
+  if ((pSeHw == NULL) || (pSeHwSize == NULL) || (pCommonHw == NULL)) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  if (QUPV3_ACIOCommonAssign (pCommonHw, pCommonHwSize, pQupPerm, pQupPermSize)) {
+    return QUPV3_AC_ERR_ASSIGN;
+  }
+
+  for (i = 0; i < *pSeHwSize; i++) {
+    if (pSeHw[i].uQupIdx <= QUPV3_SE_LAST) {
+      qup_periphid_map[pSeHw[i].uQupIdx] = pSeHw[i].periph;
+    }
+  }
+
+  for (i = 0; i < *pGpiiPermSize; i++) {
+    if ((pGpiiPerm[i].periph >= QUPV3_GPII_FIRST) && (pGpiiPerm[i].periph - QUPV3_GPII_FIRST < QUPV3_GPII_COUNT)) {
+      ACVirtualMachineId                   uAC;
+      QUPv3_gpii_current_assignments_type  *pCurAssign;
+
+      pCurAssign      = &qup_gpii_current_assign[pGpiiPerm[i].periph - QUPV3_GPII_FIRST];
+      pCurAssign->uAC = pGpiiPerm[i].uAC;
+      uAC             = MapAC_to_VMAC (pGpiiPerm[i].uAC);
+      if (QUPV3_ACIODeviceAssign (pGpiiPerm[i].periph, QUPV3_ACIO_GPII, AC_VM_UNMAPPED, &uAC, 1)) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+      pCurAssign->bAssigned = TRUE;
+    }
+  }
+
+  for (i = 0; i < *pQupPermSize; i++) {
+    if (pQupPerm[i].periph <= QUPV3_SE_LAST) {
+      uint32                             uNumDestinations;
+      QUPv3_se_current_assignments_type  *pQupAssign;
+      ACVirtualMachineId                 uAC[2] = { 0 };
+
+      if (pQupPerm[i].uAC == QUPV3_AC_VM_SHARED) {
+        uAC[0]           = MapAC_to_VMAC (QUPV3_AC_HLOS);
+        uAC[1]           = MapAC_to_VMAC (QUPV3_AC_SHARED_2ND);
+        uNumDestinations = 2;
+      } else {
+        uAC[0]           = MapAC_to_VMAC (pQupPerm[i].uAC);
+        uNumDestinations = 1;
+      }
+
+      pQupAssign            = &qup_se_current_assign[pQupPerm[i].periph];
+      pQupAssign->uAC       = pQupPerm[i].uAC;
+      pQupAssign->bAssigned = TRUE;
+
+      if (QUPV3_ACIODeviceAssign (pQupPerm[i].periph, QUPV3_ACIO_SE, AC_VM_UNMAPPED, uAC, uNumDestinations)) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+      //
+      // The secure part of the SE goes along unless HLOS loads it in GSI mode.
+      //
+      if (!pQupPerm[i].bLoad || (pQupPerm[i].mode != QUPV3_MODE_GSI)) {
+        if (QUPV3_ACIODeviceAssign (pQupPerm[i].periph, QUPV3_ACIO_SE_SEC, AC_VM_UNMAPPED, uAC, uNumDestinations)) {
+          return QUPV3_AC_ERR_ASSIGN;
         }
       }
     }
   }
 
-  *(sPtr - 3) = byteValue;
-  if (periph <= 7) {
-    value2 = periph;
+  result = hyp_ssc_blsp_initaccess ();
+  if (result != QUPV3_AC_SUCCESS) {
+    return result;
   }
 
-  if (periph > 0xF) {
-    value2 = periph - 16;
-  }
-
-  if (periph > 0x17) {
-    value2 = periph - 24;
-  }
-
-  if (periph <= 0x1F) {
-    byteValue2 = 83;
-  } else {
-    value2     = periph - 32;
-    byteValue2 = 73;
-  }
-
-  if (periph > 0x2F) {
-    value2 = periph - 48;
-  }
-
-  *(sPtr - 2) = byteValue2;
-  if (periph > 0x3F) {
-    value2 = periph - 64;
-  }
-
-  if (periph > 0x4F) {
-    value2 = periph - 80;
-  }
-
-  if (value2 < 0xA) {
-    --sPtr;
-  } else {
-    LOBYTE (value2) = value2 - 10;
-    *(sPtr - 1)     = 49;
-  }
-
-  *sPtr = value2 + 48;
-  ptr   = sPtr + 1;
-  if (acio == QUPV3_ACIO_SE_SEC) {
-    byteValue3 = 83;
-  } else {
-    if (acio != QUPV3_ACIO_GPII_GSI_SID) {
-      goto LABEL_33;
-    }
-
-    byteValue3 = 73;
-  }
-
-  ptr     = sPtr + 2;
-  sPtr[1] = byteValue3;
-LABEL_33:
-  if ((acio | 1) != 3) {
-    goto LABEL_42;
-  }
-
-  *ptr = 71;
-  ptr2 = ptr + 1;
-  if (acio == QUPV3_ACIO_SE_GPIO_L2) {
-    byteValue4 = 50;
-  } else {
-    if (acio != QUPV3_ACIO_SE_GPIO_L0) {
-      goto LABEL_39;
-    }
-
-    byteValue4 = 48;
-  }
-
-  ptr2   = ptr + 2;
-  ptr[1] = byteValue4;
-LABEL_39:
-  if (bUseGpioMsmVer) {
-    ptr3    = (_DWORD *)uTcsrSocHwVerAddr;
-    *ptr2   = 118;
-    value4  = (*ptr3 >> 8) + 48;
-    ptr     = ptr2 + 2;
-    ptr2[1] = value4;
-  } else {
-    ptr = ptr2;
-  }
-
-LABEL_42:
-  *ptr = 0;
-  if ((_DWORD)uNumDestinations) {
-    value5 = 0;
-    p_ctx  = &pDestVMlist[0].ctx;
-    do {
-      value6 = *uDestinationVm++;
-      *p_ctx = 0;
-      ++value5;
-      *((_DWORD *)p_ctx + 2) = 0;
-      *((_DWORD *)p_ctx - 2) = value6;
-      *((_DWORD *)p_ctx - 1) = 6;
-      p_ctx                 += 3;
-    } while (value5 != (uint32)uNumDestinations);
-  }
-
-  return ACIODeviceAssignMultipleDest (sName, &pSourceVmList, 1u, pDestVMlist, (uint32)uNumDestinations);
+  return hyp_blsp_private_resource_config ();
 }
 
-// Original: 0x8573ba3c
+/**
+  Assigns the SSC QUP resources described in devcfg.
+
+  Original: 0x8573ba3c
+**/
 int
 hyp_ssc_blsp_initaccess (
   void
   )
 {
-  int                                 result;
-  DALResult                           PropertyValue;
-  byte                                *pbVal;
-  byte                                *ptr;
-  byte                                *pSscCommonHwSize;
-  uint32                              *pdwVal;
-  QUPv3_se_security_permissions_type  *pSscQupPerm;
-  uint32                              *status;
-  byte                                *status2;
-  bool                                status3;
-  byte                                *ptr2;
-  uint32                              value;
-  int                                 value2;
-  int                                 value3;
-  uint32                              periph;
-  int64                               value4;
-  uint32                              x;
-  uint32                              value5;
-  uint32                              value6;
-  uint32                              value7;
-  uint32                              *ptr3;
-  int64                               value8;
-  int64                               periph2;
-  int                                 uAC;
-  int                                 mapACToVMAC;
-  QUPv3_se_current_assignments_type   *pQupAssign;
-  uint32                              value9;
-  uint32                              value10;
-  int64                               uDestinationVm;
-  DalPlatformInfoPlatformInfoType     pInfo;
-  DALSYSPropertyVar                   pDALPropVar;
-  DALSYSMemAddr                       hDALProps[2];
-  char                                pszDevName[24];
+  char                                  qup_dev_name_str[23];
+  DevCfgMemAddr                         hProp[2];
+  boolean                               is_ssc_qup_ac_config_supported = FALSE;
+  DALSYSPropertyVar                     prop_var;
+  QUPv3_se_resource_type                *pSscSeHw;
+  uint32                                *pSscSeHwSize;
+  QUPv3_common_resource_type            *pSscCommonHw;
+  uint32                                *pSscCommonHwSize;
+  DalPlatformInfoPlatformInfoType       plat                 = { 0 };
+  QUPv3_gpii_security_permissions_type  *pSscGpiiPerm        = NULL;
+  QUPv3_se_security_permissions_type    *pSscQupPerm         = NULL;
+  uint32                                *pSscQupPermSize     = NULL;
+  uint32                                *pSscGpiiPermSize    = NULL;
+  uint32                                i;
 
-  memcpy (pszDevName, "/dev/buses/qupac/xx/yy", sizeof ("/dev/buses/qupac/xx/yy"));
-  *(_QWORD *) &pInfo.platform = 0;
-  *(_QWORD *) &pInfo.subtype  = 0;
-  if (qup_ac_is_stubbed != 1) {
-    return 0;
+  memcpy (qup_dev_name_str, "/dev/buses/qupac/xx/yy", sizeof (qup_dev_name_str));
+
+  if (qup_ac_is_stubbed != TRUE) {
+    return QUPV3_AC_SUCCESS;
   }
 
-  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hDALProps)) {
-    return 19;
+  if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
   }
 
-  PropertyValue = DALSYS_GetPropertyValue (hDALProps, "is_ssc_qup_ac_config_supported", 0, &pDALPropVar);
-  result        = 0;
-  if (!PropertyValue) {
-    result = 0;
-    if (pDALPropVar.dwType == 2) {
-      if (LOBYTE (pDALPropVar.Val.pbVal)) {
-        if (DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_se_hw", 0, &pDALPropVar)) {
-          return 19;
+  if (DALSYS_GetPropertyValue (hProp, "is_ssc_qup_ac_config_supported", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  if (prop_var.dwType == DALPROP_ATTR_TYPE_UINT32) {
+    is_ssc_qup_ac_config_supported = (boolean)prop_var.Val.dwVal;
+  }
+
+  if (!is_ssc_qup_ac_config_supported) {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_se_hw", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSscSeHw = (QUPv3_se_resource_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_se_hw_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSscSeHwSize = prop_var.Val.pdwVal;
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_common_hw", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSscCommonHw = (QUPv3_common_resource_type *)prop_var.Val.pStruct;
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_common_hw_size", 0, &prop_var) != DAL_SUCCESS) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  pSscCommonHwSize = prop_var.Val.pdwVal;
+
+  if ((DALSYS_GetPropertyValue (hProp, "qupv3_gpio_use_msm_ver", 0, &prop_var) == DAL_SUCCESS) &&
+      (prop_var.dwType == DALPROP_ATTR_TYPE_UINT32))
+  {
+    bUseGpioMsmVer = prop_var.Val.dwVal;
+  }
+
+  if ((pSscSeHw == NULL) || (pSscSeHwSize == NULL) || (pSscCommonHw == NULL) || (pSscCommonHwSize == NULL)) {
+    return QUPV3_AC_ERR_DEVCFG;
+  }
+
+  PlatformInfo_Init ();
+  PlatformInfo_GetPlatformInfo (&plat);
+  qup_dev_name_str[17] = (char)('0' + (plat.platform / 10) % 10);
+  qup_dev_name_str[18] = (char)('0' + plat.platform % 10);
+  qup_dev_name_str[20] = (char)('0' + (plat.subtype / 10) % 10);
+  qup_dev_name_str[21] = (char)('0' + plat.subtype % 10);
+
+  //
+  // Most specific OEM node first: platform/subtype, then platform, then base.
+  //
+  if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+    qup_dev_name_str[19] = '\0';
+    if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+      qup_dev_name_str[16] = '\0';
+      if (DALSYS_GetDALPropertyHandleStrEx (qup_dev_name_str, hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+        return QUPV3_AC_ERR_DEVCFG;
+      }
+    }
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_perms", 0, &prop_var) == DAL_SUCCESS) {
+    pSscQupPerm = (QUPv3_se_security_permissions_type *)prop_var.Val.pStruct;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_qupv3_perms_size", 0, &prop_var) == DAL_SUCCESS) {
+    pSscQupPermSize = prop_var.Val.pdwVal;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_gpii_perms", 0, &prop_var) == DAL_SUCCESS) {
+    pSscGpiiPerm = (QUPv3_gpii_security_permissions_type *)prop_var.Val.pStruct;
+  }
+
+  if (DALSYS_GetPropertyValue (hProp, "ssc_gpii_perms_size", 0, &prop_var) == DAL_SUCCESS) {
+    pSscGpiiPermSize = prop_var.Val.pdwVal;
+  }
+
+  //
+  // As in stock, missing SSC permission tables are not an error.
+  //
+  if ((pSscQupPerm == NULL) || (pSscQupPermSize == NULL) || (pSscGpiiPerm == NULL) || (pSscGpiiPermSize == NULL)) {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  if (QUPV3_ACIOCommonAssign (pSscCommonHw, pSscCommonHwSize, pSscQupPerm, pSscQupPermSize)) {
+    return QUPV3_AC_ERR_ASSIGN;
+  }
+
+  for (i = 0; i < *pSscGpiiPermSize; i++) {
+    if ((pSscGpiiPerm[i].periph & ~0xFu) == QUPV3_SSC_GPII_FIRST) {
+      ACVirtualMachineId                   uAC;
+      QUPv3_gpii_current_assignments_type  *pCurAssign;
+
+      pCurAssign      = &ssc_qup_gpii_current_assign[pSscGpiiPerm[i].periph - QUPV3_SSC_GPII_FIRST];
+      pCurAssign->uAC = pSscGpiiPerm[i].uAC;
+      uAC             = MapAC_to_VMAC (pSscGpiiPerm[i].uAC);
+      if (QUPV3_ACIODeviceAssign (pSscGpiiPerm[i].periph, QUPV3_ACIO_GPII, AC_VM_UNMAPPED, &uAC, 1)) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+      pCurAssign->bAssigned = TRUE;
+    }
+  }
+
+  for (i = 0; i < *pSscQupPermSize; i++) {
+    if ((pSscQupPerm[i].periph & ~0x7u) == QUPV3_SSC_SE_FIRST) {
+      uint32                             uNumDestinations;
+      QUPv3_se_current_assignments_type  *pQupAssign;
+      ACVirtualMachineId                 uAC[2] = { 0 };
+
+      //
+      // As in stock, a shared (AC 19) SSC SE is left unassigned.
+      //
+      if (pSscQupPerm[i].uAC != QUPV3_AC_VM_SHARED) {
+        uAC[0]           = MapAC_to_VMAC (pSscQupPerm[i].uAC);
+        uNumDestinations = 1;
+
+        pQupAssign            = &qup_se_current_assign[pSscQupPerm[i].periph];
+        pQupAssign->uAC       = pSscQupPerm[i].uAC;
+        pQupAssign->bAssigned = TRUE;
+
+        if (QUPV3_ACIODeviceAssign (pSscQupPerm[i].periph, QUPV3_ACIO_SE, AC_VM_UNMAPPED, uAC, uNumDestinations)) {
+          return QUPV3_AC_ERR_ASSIGN;
         }
 
-        pbVal = pDALPropVar.Val.pbVal;
-        if (DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_se_hw_size", 0, &pDALPropVar)) {
-          return 19;
-        }
-
-        ptr = pDALPropVar.Val.pbVal;
-        if (DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_common_hw", 0, &pDALPropVar)) {
-          return 19;
-        }
-
-        pSscCommonHwSize = pDALPropVar.Val.pbVal;
-        if (DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_common_hw_size", 0, &pDALPropVar)) {
-          return 19;
-        }
-
-        pdwVal = pDALPropVar.Val.pdwVal;
-        if (!DALSYS_GetPropertyValue (hDALProps, "qupv3_gpio_use_msm_ver", 0, &pDALPropVar) && (pDALPropVar.dwType == 2)) {
-          bUseGpioMsmVer = pDALPropVar.Val.dwVal;
-        }
-
-        result = 19;
-        if (pbVal) {
-          if (ptr && pSscCommonHwSize && pdwVal) {
-            PlatformInfo_Init ();
-            PlatformInfo_GetPlatformInfo (&pInfo);
-            pszDevName[18] = (pInfo.platform % 0xAu) | 0x30;
-            pszDevName[21] = (pInfo.subtype % 0xA) | 0x30;
-            pszDevName[17] = (pInfo.platform / 0xAu % 0xA) | 0x30;
-            pszDevName[20] = (pInfo.subtype / 0xA % 0xA) | 0x30;
-            if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-              pszDevName[19] = 0;
-              if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-                pszDevName[16] = 0;
-                if (DALSYS_GetDALPropertyHandleStrEx (pszDevName, hDALProps, DEVCFG_PROP_INFO_OEM)) {
-                  return 19;
-                }
-              }
-            }
-
-            pSscQupPerm = DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_perms", 0, &pDALPropVar)
-               ? 0LL
-               : (QUPv3_se_security_permissions_type *)pDALPropVar.Val.pbVal;
-            status = DALSYS_GetPropertyValue (hDALProps, "ssc_qupv3_perms_size", 0, &pDALPropVar)
-               ? 0LL
-               : (uint32 *)pDALPropVar.Val.pbVal;
-            status2 = DALSYS_GetPropertyValue (hDALProps, "ssc_gpii_perms", 0, &pDALPropVar) ? 0LL : pDALPropVar.Val.pbVal;
-            status3 = DALSYS_GetPropertyValue (hDALProps, "ssc_gpii_perms_size", 0, &pDALPropVar) == 0;
-            result  = 0;
-            ptr2    = status3 ? pDALPropVar.Val.pbVal : 0LL;
-            if (pSscQupPerm && status && status2 && ptr2) {
-              if (QUPV3_ACIOCommonAssign ((QUPv3_common_resource_type *)pSscCommonHwSize, pdwVal, pSscQupPerm, status)) {
-                return 119;
-              }
-
-              value = *(_DWORD *)ptr2;
-              if (*(_DWORD *)ptr2) {
-                value2 = 0;
-                do {
-                  value3 = value2;
-                  periph = *(_DWORD *)&status2[12 * value2];
-                  if ((periph & 0xFFFFFFF0) == 0x50) {
-                    value4                                          = periph - 80;
-                    x                                               = *(_DWORD *)&status2[12 * value2 + 4];
-                    ssc_qup_gpii_current_assign[(uint32)value4].uAC = x;
-                    LODWORD (uDestinationVm)                        = MapAC_to_VMAC (x);
-                    if ((uint32)QUPV3_ACIODeviceAssign (periph, QUPV3_ACIO_GPII, (ACVirtualMachineId *)&uDestinationVm, 1)) {
-                      return 119;
-                    }
-
-                    value                                         = *(_DWORD *)ptr2;
-                    ssc_qup_gpii_current_assign[value4].bAssigned = 1;
-                  }
-
-                  value2 = value3 + 1;
-                } while (value3 + 1 < value);
-              }
-
-              value6 = *status;
-              if (*status) {
-                value7 = 0;
-                while (1) {
-                  ptr3    = (uint32 *)&pSscQupPerm[value7];
-                  value8  = value7;
-                  periph2 = *ptr3;
-                  if ((periph2 & 0xFFFFFFF8) == 0x18) {
-                    uAC            = pSscQupPerm[value7].uAC;
-                    uDestinationVm = 0;
-                    if (uAC != 19) {
-                      mapACToVMAC              = MapAC_to_VMAC (uAC);
-                      pQupAssign               = &qup_se_current_assign[periph2];
-                      LODWORD (uDestinationVm) = mapACToVMAC;
-                      pQupAssign->uAC          = uAC;
-                      pQupAssign->bAssigned    = 1;
-                      if (  (uint32)QUPV3_ACIODeviceAssign (periph2, QUPV3_ACIO_SE, (ACVirtualMachineId *)&uDestinationVm, 1)
-                         || (!pSscQupPerm[value8].bLoad || (pSscQupPerm[value8].mode != QUPV3_MODE_GSI))
-                         && (uint32)QUPV3_ACIODeviceAssign (*ptr3, QUPV3_ACIO_SE_SEC, (ACVirtualMachineId *)&uDestinationVm, 1))
-                      {
-                        return 119;
-                      }
-                    }
-
-                    value6 = *status;
-                  }
-
-                  result = 0;
-                  value7 = value8 + 1;
-                  if ((int)value8 + 1 >= value6) {
-                    return result;
-                  }
-                }
-              }
-
-              return 0;
-            }
+        if (!pSscQupPerm[i].bLoad || (pSscQupPerm[i].mode != QUPV3_MODE_GSI)) {
+          if (QUPV3_ACIODeviceAssign (pSscQupPerm[i].periph, QUPV3_ACIO_SE_SEC, AC_VM_UNMAPPED, uAC, uNumDestinations)) {
+            return QUPV3_AC_ERR_ASSIGN;
           }
         }
       }
     }
   }
 
-  return result;
+  return QUPV3_AC_SUCCESS;
 }
 
-// Original: 0x8573beac
+/**
+  TZ query: returns 0 when subsystem_id currently owns the QUP.
+
+  Original: 0x8573beac
+**/
 uint64
 hyp_blsp_modify_ownership (
   uint32  qup_id,
   uint32  subsystem_id
   )
 {
-  int64                                value;
-  QUPv3_gpii_current_assignments_type  *qup_gpii_current_assign2;
-  int64                                value2;
+  QUPV3_PERIPHID  blsp_periph_num;
 
-  if (qup_ac_is_stubbed != 1) {
-    return 0;
+  if (qup_ac_is_stubbed != TRUE) {
+    return QUPV3_AC_SUCCESS;
   }
 
-  if (qup_id > 0x1F) {
-    LODWORD (value) = 0;
-LABEL_7:
-    value                    = (uint32)value;
-    value2                   = (uint32)value;
-    qup_gpii_current_assign2 = qup_gpii_current_assign;
-    goto LABEL_8;
+  //
+  // As in stock, an out-of-range qup_id checks GPII 0 (stock reads an
+  // uninitialised peripheral id there, which its compiler folded to this).
+  //
+  blsp_periph_num = (QUPV3_PERIPHID)QUPV3_GPII_FIRST;
+  if (qup_id <= QUPV3_SE_LAST) {
+    blsp_periph_num = qup_periphid_map[qup_id];
   }
 
-  value = (uint32)qup_periphid_map[qup_id];
-  if ((uint32)value > 0x1F) {
-    LODWORD (value) = value - 32;
-    if ((uint32)value > 0x3F) {
-      return 4;
+  if (blsp_periph_num <= QUPV3_SE_LAST) {
+    if (qup_se_current_assign[blsp_periph_num].bAssigned && (qup_se_current_assign[blsp_periph_num].uAC == subsystem_id)) {
+      return QUPV3_AC_SUCCESS;
     }
 
-    goto LABEL_7;
+    return QUPV3_AC_ERR_NOT_OWNER;
   }
 
-  qup_gpii_current_assign2 = (QUPv3_gpii_current_assignments_type *)qup_se_current_assign;
-  value2                   = value;
-LABEL_8:
-  if (qup_gpii_current_assign2[value2].bAssigned && (qup_gpii_current_assign2[value].uAC == subsystem_id)) {
-    return 0;
+  if (blsp_periph_num - QUPV3_GPII_FIRST >= QUPV3_GPII_COUNT) {
+    return QUPV3_AC_ERR_NOT_OWNER;
   }
 
-  return 4;
+  if (  qup_gpii_current_assign[blsp_periph_num - QUPV3_GPII_FIRST].bAssigned
+     && (qup_gpii_current_assign[blsp_periph_num - QUPV3_GPII_FIRST].uAC == subsystem_id))
+  {
+    return QUPV3_AC_SUCCESS;
+  }
+
+  return QUPV3_AC_ERR_NOT_OWNER;
 }
 
-// Original: 0x8573bf34
+/**
+  Tells TZ that a subsystem restarted so it can reclaim its QUPs.
+
+  Original: 0x8573bf34
+**/
 void
 hyp_blsp_handle_ssr (
   ClockProcessorType  eProcessorType
   )
 {
-  uint32      smc_param_id;
-  const char  *fmt;
+  hyp_log (HYP_LOG_INFO, "hyp_blsp_handle_ssr() Entry. SSR Processor id: %d", eProcessorType);
 
-  hyp_log (3u, "hyp_blsp_handle_ssr() Entry. SSR Processor id: %d", eProcessorType);
-  smc_param_id = hyp_create_smc_param_id (1u, 0);
-  if (hyp_make_smc (0x2000405u, smc_param_id, 0x7FFFFFFFu, 1u, 1u, (uint32)eProcessorType)) {
-    fmt = "hyp_blsp_handle_ssr() HYP SCM call to TZ FAILED";
+  if (hyp_make_smc (TZ_QUP_SSR_SMC_ID, hyp_create_smc_param_id (1, 0), 0x7FFFFFFF, 1, 1, (uint32)eProcessorType)) {
+    hyp_log (HYP_LOG_INFO, "hyp_blsp_handle_ssr() HYP SCM call to TZ FAILED");
   } else {
-    fmt = "hyp_blsp_handle_ssr() HYP SCM call to TZ SUCCESS";
+    hyp_log (HYP_LOG_INFO, "hyp_blsp_handle_ssr() HYP SCM call to TZ SUCCESS");
   }
-
-  hyp_log (3u, fmt);
 }

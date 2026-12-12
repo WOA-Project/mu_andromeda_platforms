@@ -10,7 +10,12 @@
 // Code
 //
 
-// Original: 0x85726ec0
+/**
+  Fills len bytes at ptr with value, using 64-bit stores where the
+  destination is aligned.
+
+  Original: 0x85726ec0
+**/
 void *
 secure_memset_dword (
   void    *ptr,
@@ -18,31 +23,25 @@ secure_memset_dword (
   size_t  len
   )
 {
-  _BYTE   *iptr;
-  uint32  value2;
-  uint64  ivalue_dword;
-  int64   value3;
-  int64   value4;
+  uint8_t   *iptr = (uint8_t *)ptr;
+  uint64_t  ivalue_dword;
+  uint8_t   ivalue_byte;
 
-  if (len) {
-    iptr   = ptr;
-    value2 = (uint16)((uint8)value | ((uint8)value << 8))
-             | ((uint16)((uint8)value | ((uint8)value << 8)) << 16);
-    ivalue_dword = value2 | ((uint64)value2 << 32);
-    do {
-      if ((len < 8) || (((uint8)iptr & 7) != 0)) {
-        value3 = -1;
-        *iptr  = value;
-        value4 = 1;
-      } else {
-        value3          = -8;
-        *(_QWORD *)iptr = ivalue_dword;
-        value4          = 8;
-      }
+  ivalue_byte   = (uint8_t)value;
+  ivalue_dword  = ivalue_byte | ((uint64_t)ivalue_byte << 8);
+  ivalue_dword |= ivalue_dword << 16;
+  ivalue_dword |= ivalue_dword << 32;
 
-      len  += value3;
-      iptr += value4;
-    } while (len);
+  while (len) {
+    if ((len >= sizeof (uint64_t)) && (((uintptr_t)iptr & (sizeof (uint64_t) - 1)) == 0)) {
+      *(uint64_t *)iptr = ivalue_dword;
+      iptr             += sizeof (uint64_t);
+      len              -= sizeof (uint64_t);
+    } else {
+      *iptr = ivalue_byte;
+      iptr++;
+      len--;
+    }
   }
 
   return ptr;

@@ -7,6 +7,13 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define AOP_CMD_DB_ADDR_REG      0x0C3F000Cu /* AOP message RAM: published command DB address */
+#define AOP_CMD_DB_DEFAULT_ADDR  0x861DF000u
+#define AOP_CMD_DB_SIZE          0x20000u
+
+//
 // Data
 //
 
@@ -38,21 +45,26 @@ uint32  uNumMappings_aop = 1;
 // Code
 //
 
-// Original: 0x857396e4
+/**
+  Points the AOP region at the command DB that AOP publishes, falling back to
+  the default location when it moved.
+
+  As in stock, the default address is used whenever the published one
+  differs from the current entry.
+
+  Original: 0x857396e4
+**/
 void
 aop_accesscontrol_tgt_init (
   void
   )
 {
-  if ((LOBYTE (aop_ipa_info_list[0].IPAaddr)
-       | (uint16)(BYTE1 (aop_ipa_info_list[0].IPAaddr) << 8)
-       | ((uint16)(BYTE2 (aop_ipa_info_list[0].IPAaddr) | (BYTE3 (aop_ipa_info_list[0].IPAaddr) << 8)) << 16)
-       | ((uint64)((uint16)(BYTE4 (aop_ipa_info_list[0].IPAaddr)
-                            | (BYTE5 (aop_ipa_info_list[0].IPAaddr) << 8))
-                   | ((uint16)(BYTE6 (aop_ipa_info_list[0].IPAaddr)
-                               | (HIBYTE (aop_ipa_info_list[0].IPAaddr) << 8)) << 16)) << 32)) != (*(volatile uint32 *)0xC3F000CULL))
-  {
-    aop_ipa_info_list[0].IPAaddr = 2250108928LL;
-    aop_ipa_info_list[0].IPAsize = 0x20000;
+  uint64  cmd_db_addr;
+
+  cmd_db_addr = *(volatile uint32 *)(uintptr_t)AOP_CMD_DB_ADDR_REG;
+
+  if (aop_ipa_info_list[0].IPAaddr != cmd_db_addr) {
+    aop_ipa_info_list[0].IPAaddr = AOP_CMD_DB_DEFAULT_ADDR;
+    aop_ipa_info_list[0].IPAsize = AOP_CMD_DB_SIZE;
   }
 }
