@@ -1,0 +1,26 @@
+/** @file
+  QHYP port of core/kernel/libstd/src/secure_memset.c (SC8180X hyp.elf, TZ.XF.5.7).
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+//
+// Code
+//
+
+// Original: 0x85726e94
+void *
+secure_memset (
+  void    *ptr,
+  int     value,
+  size_t  len
+  )
+{
+  if (len) {
+    memset (ptr, value, len);
+  }
+
+  return ptr;
+}

@@ -1,0 +1,137 @@
+## @file
+#  Qhyp EL2 image: portable C reimplementation of the SC8180X hyp.elf
+#  (TZ.XF.5.7). Built as a standalone PE/COFF image that PrePi loads at
+#  QHYP_IMAGE_BASE (Include/Qhyp/QhypLayout.h) and enters through hyp_main.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QhypImage
+  FILE_GUID                      = 0b8255db-82e8-48c8-b1e6-aedaf1b5c0fa
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Packages]
+  MdePkg/MdePkg.dec
+  QhypPkg/QhypPkg.dec
+
+[LibraryClasses]
+  # Chipset-specific half of the hypervisor (SoC tables, clocks, SMMU,
+  # access-control rules, devcfg). The platform DSC picks the backing
+  # implementation with its QHYP_TARGET define.
+  QhypTargetLib
+
+[Sources.AARCH64]
+  Asm/QhypEntry.S
+  Asm/QhypLibc.S
+  Port/QhypLayout.c
+  Port/QhypSyscallTable.c
+  Port/QhypTinyFuncs.c
+  Src/core/buses/qup_accesscontrol/qupv3/src/hyp_blsp.c
+  Src/core/dal/framework/build/hyp/A53_64/ZASAANAA/DalModDir.c
+  Src/core/dal/framework/src/DALGlbCtxt.c
+  Src/core/dal/framework/sys/src/DALDevice.c
+  Src/core/dal/framework/sys/src/DALModEnv.c
+  Src/core/hwengines/bam/bam_ac.c
+  Src/core/kernel/devcfg/src/DALProps.c
+  Src/core/kernel/devcfg/src/DALSysInt.c
+  Src/core/kernel/hypervisor/build/build/hyp/A53_64/ZASAANAA/oem_version.c
+  Src/core/kernel/hypervisor/build/build/hyp/A53_64/ZASAANAA/qc_version.c
+  Src/core/kernel/hypervisor/src/arch/ARMv8/hyp_mm.c
+  Src/core/kernel/hypervisor/src/components/image_manager/hyp_dynamic_acdata.c
+  Src/core/kernel/hypervisor/src/components/image_manager/hyp_image_manager.c
+  Src/core/kernel/hypervisor/src/components/image_manager/hyp_img_mgr_impl.c
+  Src/core/kernel/hypervisor/src/components/policy_manager/hyp_mdm_policy.c
+  Src/core/kernel/hypervisor/src/hyp_buff_alloc.c
+  Src/core/kernel/hypervisor/src/hyp_buff_manager.c
+  Src/core/kernel/hypervisor/src/hyp_log.c
+  Src/core/kernel/hypervisor/src/hyp_memheap.c
+  Src/core/kernel/hypervisor/src/hyp_minidump.c
+  Src/core/kernel/hypervisor/src/hyp_smc.c
+  Src/core/kernel/hypervisor/src/hyp_smc_ac.c
+  Src/core/kernel/hypervisor/src/hyp_smc_bc.c
+  Src/core/kernel/hypervisor/src/hyp_smc_em.c
+  Src/core/kernel/hypervisor/src/hyp_smc_nonlocktable.c
+  Src/core/kernel/hypervisor/src/hyp_smc_util.c
+  Src/core/kernel/hypervisor/src/hyp_stack_protect.c
+  Src/core/kernel/hypervisor/src/hyp_tee_client_api.c
+  Src/core/kernel/hypervisor/src/hyp_tz_communicator.c
+  Src/core/kernel/hypervisor/src/hyp_virtualization.c
+  Src/core/kernel/libstd/src/memscpy.c
+  Src/core/kernel/libstd/src/secure_memset.c
+  Src/core/kernel/libstd/src/secure_memset_dword.c
+  Src/core/kernel/mmu/src/cmmu.c
+  Src/core/kernel/mmu/src/mmu_lpae.c
+  Src/core/kernel/mmu/src/vm.c
+  Src/core/kernel/smmu/ACv3.0/common/src/HALSMMU.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMUHypervisor.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMUTranslation.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMUVirtBuffer.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMUVirtualization.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_Dynamic_SID2VMID.c
+  Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_vm.c
+  Src/core/mproc/smem/src/smem.c
+  Src/core/mproc/smem/src/smem_ac.c
+  Src/core/mproc/smem/src/smem_legacy.c
+  Src/core/mproc/smem/src/smem_os_tzhyp.c
+  Src/core/mproc/smem/src/smem_partition.c
+  Src/core/mproc/smem/src/smem_target.c
+  Src/core/peripherals/src/acpi/acpi.c
+  Src/core/peripherals/src/gpu/gpu.c
+  Src/core/peripherals/src/lpass/lpass.c
+  Src/core/peripherals/src/peripherals.c
+  Src/core/peripherals/src/slpi/slpi.c
+  Src/core/peripherals/src/video/video.c
+  Src/core/peripherals/src/video/video_syscall.c
+  Src/core/pmic/pm/app/misc/src/pm_app_mor_hyp.c
+  Src/core/pmic/pm/framework/src/pm_device.c
+  Src/core/pmic/pm/framework/src/pm_hyp_image.c
+  Src/core/pmic/spmi/src/core/SpmiBus.c
+  Src/core/pmic/spmi/src/core/hal/SpmiHal.c
+  Src/core/pmic/spmi/src/core/hal/hoya/PmicArb.c
+  Src/core/pmic/spmi/src/core/hal/hoya/SpmiBusCfg.c
+  Src/core/pmic/spmi/src/core/hal/hoya/SpmiMaster.c
+  Src/core/pmic/spmi/src/core/hal/hoya/hw/v5/GeniImage.c
+  Src/core/pmic/spmi/src/platform/os/bare/SpmiOsImage.c
+  Src/core/services/utils/src/memheap_lite.c
+  Src/core/systemdebug/sysdbg/hyp/src/hyp_dcc_virtualization.c
+  Src/core/systemdrivers/busywait/src/busywait_qtimer_nondal.c
+  Src/core/systemdrivers/chipinfo/src/ChipInfo.c
+  Src/core/systemdrivers/chipinfo/src/ChipInfoCore.c
+  Src/core/systemdrivers/chipinfo/src/ChipInfoHYP.c
+  Src/core/systemdrivers/clock/hw/v2/HALclk.c
+  Src/core/systemdrivers/clock/src/ClockDriver.c
+  Src/core/systemdrivers/platforminfo/src/PlatformInfo.c
+  Src/ssg/securemsm/accesscontrol/src/common/ACCommon.c
+  Src/ssg/securemsm/accesscontrol/src/common/ACMemProtect.c
+  Src/ssg/securemsm/accesscontrol/src/common/AccessControl.c
+  Src/ssg/securemsm/accesscontrol/src/components/smmu/ACSmmu.c
+  Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlHyp.c
+  Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlRules.c
+  Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlSHM.c
+  Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlSMC.c
+  Src/ssg/securemsm/aop_accesscontrol/src/hyp/aop_accesscontrol_hyp.c
+  Src/ssg/securemsm/kernelprotect/src/kp_stub.c
+  Src/ssg/securemsm/pil/src/img/hyp/pil_env.c
+  Src/ssg/securemsm/pil/src/img/hyp/pilsubsys_env.c
+  Src/ssg/securemsm/pil/src/img/hyp/pilsubsys_syscall.c
+  Src/ssg/securemsm/pil/src/pil.c
+  Src/ssg/securemsm/pil/src/pilsubsys.c
+  Src/ssg/securemsm/platform/arch/arm/aarch64/lib/cache.c
+  Src/ssg/securemsm/platform/arch/arm/aarch64/lib/locks.c
+  Src/ssg/securemsm/platform/drivers/interrupt_controller/qgic/hyp/qgic_cmn.c
+  Src/ssg/securemsm/platform/services/interrupts/src/int_svc_cmn.c
+  Src/ssg/securemsm/secdisp/src/cpz_secdisp_hyp.c
+  Src/ssg/securemsm/trustzone/qsee/mink/elflib/src/elffile.c
+
+[BuildOptions]
+  # C runs with the EL2 MMU off (Device memory) until hyp_mm_cold_init: no
+  # unaligned accesses. The decompiled sources keep the stock casts, so the
+  # pointer/int conversion warnings are silenced.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-lto -fno-asynchronous-unwind-tables -fstack-protector-strong -Wno-switch -Wno-incompatible-pointer-types -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-bitwise-op-parentheses -Wno-logical-op-parentheses -Wno-unused-function -Wno-incompatible-pointer-types-discards-qualifiers -Wno-void-pointer-to-int-cast -Wno-unused-but-set-variable -Wno-pointer-sign -Wno-unused-variable -Wno-enum-conversion -Wno-unused-const-variable -Wno-pointer-to-enum-cast -Wno-int-conversion -Wno-incompatible-function-pointer-types -Wno-compare-distinct-pointer-types
+  # Page-aligned sections so initHypPT can split RX/RW at the first writable section.
+  # No LTO and no /OPT:REF or /OPT:ICF: every stock function is emitted as its
+  # own body, like stock.
+  CLANGPDB:*_*_AARCH64_DLINK_FLAGS = /ALIGN:4096 /FILEALIGN:4096 /OPT:NOREF /OPT:NOICF

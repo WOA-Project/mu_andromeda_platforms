@@ -1,0 +1,104 @@
+/** @file
+  QHYP port of core/kernel/hypervisor/src/hyp_buff_alloc.c (SC8180X hyp.elf, TZ.XF.5.7).
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+//
+// Code
+//
+
+// Original: 0x85718958
+uint64 *
+hyp_alloc_buffer_aligned (
+  uint64     size,
+  VMPerm_t   perm,
+  VMShare_t  share,
+  VMCache_t  cache
+  )
+{
+  uint64  *result;
+
+  if (size) {
+    result = (uint64 *)hyp_allocate_pages_aligned (size);
+    if (result) {
+      return result;
+    }
+
+    hyp_log (3u, "Unabled to find space for the memory requested");
+  } else {
+    hyp_log (3u, "Size parameter cannot be NULL");
+  }
+
+  return 0;
+}
+
+// Original: 0x85718998
+void
+hyp_free_buffer_aligned (
+  uint64  *buffer,
+  uint64  size
+  )
+{
+  uint32  len;
+
+  len = size;
+  if (!buffer || !size) {
+    hyp_log (4u, "buffer and/or size parameter cannot be NULL");
+  }
+
+  if (hyp_free_pages_aligned ((uint64)buffer, len)) {
+    hyp_log (4u, "Unable to clear bits in memory mask");
+  }
+}
+
+// Original: 0x857189f8
+uint64 *
+hyp_alloc_buffer_shm_bridge (
+  uint64  size
+  )
+{
+  teec_shm_t  shm;
+
+  if (size) {
+    if (hypShmInitDone) {
+      shm.buffer = 0;
+      shm.size   = size;
+      shm.flags  = 0;
+      shm.imp    = 0;
+      teec_alloc_shared_memory_lane (0, &shm);
+      return (uint64 *)shm.buffer;
+    } else {
+      return hyp_alloc_buffer_aligned (size, 0, 0, 0); // perm/share/cache are unused (stock passes stale x1..x3)
+    }
+  } else {
+    hyp_log (3u, "Size parameter cannot be NULL");
+    return 0;
+  }
+}
+
+// Original: 0x85718a7c
+void
+hyp_free_buffer_shm_bridge (
+  uint64  *buffer,
+  uint64  size
+  )
+{
+  teec_shm_t  shm_handle;
+
+  if (!buffer || !size) {
+    hyp_log (4u, "buffer and/or size parameter cannot be NULL");
+  }
+
+  if (hypShmInitDone) {
+    shm_handle.size   = size;
+    shm_handle.flags  = 0;
+    shm_handle.imp    = 0;
+    shm_handle.buffer = buffer;
+    teec_free_shared_memory_lane (&shm_handle);
+  } else {
+    hyp_free_buffer_aligned (buffer, size);
+  }
+}

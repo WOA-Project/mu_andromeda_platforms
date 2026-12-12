@@ -1,0 +1,64 @@
+## @file
+#  QhypTargetLib for SDM1000 / SC8180X ("1000" in the stock source tree).
+#
+#  Holds every chipset-specific source file of the hypervisor: SoC devcfg
+#  tables, the hardcoded OEM DAL properties, clock/PIL register maps, SMMU
+#  chipset config, access-control rule tables, PMIC/SPMI topology, DCC lists
+#  and SMEM config. Paths below mirror the stock TZ.XF.5.7 tree so each file
+#  can be traced back to its origin.
+#
+#  To add another target, copy this folder to Target/<Name>, replace the
+#  chipset files and set QHYP_TARGET = <Name> in the platform DSC. The
+#  contract every target has to fulfil is described in
+#  Include/Library/QhypTargetLib.h.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QhypTargetLibSdm1000
+  FILE_GUID                      = 5d2c6a1e-8f43-4b7e-9a1d-3c6e0f2b8a94
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = QhypTargetLib
+
+[Packages]
+  MdePkg/MdePkg.dec
+  QhypPkg/QhypPkg.dec
+
+[Sources.AARCH64]
+  core/kernel/devcfg/build/hyp/A53_64/ZASAANAA/DevCfg_1000_data_hyp.c
+  core/kernel/devcfg/build/hyp/A53_64/ZASAANAA/DevCfg_1000_hyp.c
+  core/kernel/devcfg/build/hyp/A53_64/ZASAANAA/DevCfgSegInfo_hyp.c
+  core/kernel/hypervisor/src/components/image_manager/chipset/1000/hyp_image_soc_cfg.c
+  core/kernel/smmu/ACv3.0/chipset/1000/src/SMMUConfig.c
+  core/kernel/smmu/ACv3.0/chipset/1000/src/SMMUConfigInfo.c
+  core/kernel/smmu/ACv3.0/chipset/1000/src/hyp/SMMUInit.c
+  core/kernel/smmu/ACv3.0/chipset/1000/src/hyp/SMMU_Secure_Camera.c
+  core/kernel/smmu/ACv3.0/impl/QSMMU/1000/src/HALSMMU_ImplDef.c
+  core/peripherals/src/cdsp/sdm1000/cdsp.c
+  core/peripherals/src/cfg/hyp/sdm1000/pil_config.c
+  core/peripherals/src/gpu/sdm1000/gpu_arch.c
+  core/peripherals/src/lpass/sdm1000/lpass_arch.c
+  core/peripherals/src/spss/sdm1000/spss.c
+  core/peripherals/src/video/sdm1000/video_arch.c
+  core/pmic/pm/target/sdm1000/src/pm_hyp_target.c
+  core/pmic/spmi/src/platform/config/hoya/1000/SpmiBlock.c
+  core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/ZASAANAA/1000_xml/1000/1000_devcfg_QUPAC_Private.c
+  core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/ZASAANAA/1000_xml/1000/1000_devcfg_QUPAC_regions.c
+  core/settings/kernel/iortlib/build/hyp/A53_64/ZASAANAA/1000_xml/stubs/1000_devcfg_stubs.c
+  core/settings/mproc/smem/config/smem_tzhyp_cfg_sdm1000.c
+  core/systemdebug/sysdbg/hyp/src/target/sdm1000/dcc_lists_cfg.c
+  core/systemdrivers/clock/config/sdm1000/hyp/ClockBSP.c
+  core/systemdrivers/clock/hw/sdm1000/src/hyp/ClockHyp.c
+  core/systemdrivers/clock/hw/sdm1000/src/hyp/ClockPIL.c
+  ssg/securemsm/accesscontrol/cfg/1000/ACStaticConfig.c
+  ssg/securemsm/accesscontrol/cfg/1000/hyp/ACAssignRulesInfo.c
+  ssg/securemsm/accesscontrol/cfg/1000/hyp/ACSHMRulesInfo.c
+  ssg/securemsm/accesscontrol/src/hyp/1000/AccessControlHypTarget.c
+  ssg/securemsm/aop_accesscontrol/src/1000/aop_config.c
+
+[BuildOptions]
+  # Must match QhypImage.inf: these objects also run with the MMU off.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-lto -fno-asynchronous-unwind-tables -fstack-protector-strong -Wno-switch -Wno-incompatible-pointer-types -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-bitwise-op-parentheses -Wno-logical-op-parentheses -Wno-unused-function -Wno-incompatible-pointer-types-discards-qualifiers -Wno-void-pointer-to-int-cast -Wno-unused-but-set-variable -Wno-pointer-sign -Wno-unused-variable -Wno-enum-conversion -Wno-unused-const-variable -Wno-pointer-to-enum-cast -Wno-int-conversion -Wno-incompatible-function-pointer-types -Wno-compare-distinct-pointer-types

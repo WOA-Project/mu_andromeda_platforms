@@ -1,0 +1,10 @@
+/** @file
+  QHYP port of core/kernel/hypervisor/build/build/hyp/A53_64/ZASAANAA/qc_version.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+/* 0x8575ac76 HYP_RW */
+char  QC_IMAGE_VERSION_STRING_AUTO_UPDATED[40] = "QC_IMAGE_VERSION_STRING=TZ.XF.5.7-00041";
