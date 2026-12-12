@@ -72,6 +72,7 @@
   Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMUVirtualization.c
   Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_Dynamic_SID2VMID.c
   Src/core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_vm.c
+  Src/core/mproc/smem/src/smem_internal.h
   Src/core/mproc/smem/src/smem.c
   Src/core/mproc/smem/src/smem_ac.c
   Src/core/mproc/smem/src/smem_legacy.c

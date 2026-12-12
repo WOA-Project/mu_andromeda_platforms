@@ -1,10 +1,26 @@
 /** @file
   QHYP port of core/mproc/smem/src/smem_target.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMEM target layer: the target info block left by boot (SMEM base, size,
+  item count) and the TCSR hardware mutexes.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
-#include <Qhyp/QhypInternal.h>
+#include "smem_internal.h"
+
+#define HYP_LOG_FATAL  4u
+
+//
+// 'SIII': marks a valid SMEM target info block.
+//
+#define SMEM_TARG_INFO_IDENTIFIER  0x49494953u
+
+//
+// TCSR mutex values: the hypervisor's lock owner id, and free.
+//
+#define SMEM_SPINLOCK_PID_HYP  10u
+#define SMEM_SPINLOCK_FREE     0u
 
 //
 // Data
@@ -23,83 +39,113 @@ volatile uint32  *smem_targ_mutex_reg_addrs[8];
 volatile uint32  *smem_targ_wonce_reg_addrs[2];
 
 //
-// 'SIII': marks a valid SMEM target info block.
-//
-#define SMEM_TARG_INFO_IDENTIFIER  0x49494953u
-
-//
 // Code
 //
 
-// Original: 0x8572e1ac
+/**
+  Physical base of SMEM.
+
+  Original: 0x8572e1ac
+**/
 uint8 *
 smem_targ_base_addr_get (
   void
   )
 {
-  return (uint8 *)smem_targ_info_ptr->smem_base_phys_addr;
+  uint8  *base_addr;
+
+  base_addr = (uint8 *)smem_targ_info_ptr->smem_base_phys_addr;
+
+  return base_addr;
 }
 
-// Original: 0x8572e1bc
+/**
+  Size of SMEM.
+
+  Original: 0x8572e1bc
+**/
 uint32
 smem_targ_size_get (
   void
   )
 {
-  return smem_targ_info_ptr->smem_size;
+  uint32  smem_size;
+
+  smem_size = smem_targ_info_ptr->smem_size;
+
+  return smem_size;
 }
 
-// Original: 0x8572e1cc
+/**
+  Number of SMEM items (SMEM_INVALID when boot left it at 0).
+
+  Original: 0x8572e1cc
+**/
 uint16
 smem_targ_max_items_get (
   void
   )
 {
-  if (smem_targ_info_ptr->smem_max_items) {
-    return smem_targ_info_ptr->smem_max_items;
-  } else {
-    return 498;
+  uint16  max_items;
+
+  max_items = smem_targ_info_ptr->smem_max_items;
+  if (max_items == 0) {
+    max_items = SMEM_INVALID;
   }
+
+  return max_items;
 }
 
-// Original: 0x8572e1e8
+/**
+  Take a TCSR mutex: write the owner id until it reads back.
+
+  Original: 0x8572e1e8
+**/
 void
 smem_targ_spin_lock (
   uint8  lock
   )
 {
-  volatile uint32  *i;
-
-  for (i = smem_targ_mutex_reg_addrs[lock]; *i != 10; *i = 10) {
+  if (smem_targ_spin_lock_get (lock) != SMEM_SPINLOCK_PID_HYP) {
+    do {
+      *smem_targ_mutex_reg_addrs[lock] = SMEM_SPINLOCK_PID_HYP;
+    } while (*smem_targ_mutex_reg_addrs[lock] != SMEM_SPINLOCK_PID_HYP);
   }
 }
 
-// Original: 0x8572e21c
-uint32
-smem_targ_spin_lock_get (
-  uint8  lock
-  )
-{
-  return *smem_targ_mutex_reg_addrs[lock];
-}
+/**
+  Release a TCSR mutex, logging if the hypervisor did not hold it.
 
-// Original: 0x8572e234
+  Original: 0x8572e234
+**/
 void
 smem_targ_spin_unlock (
   uint8  lock
   )
 {
-  int64            value;
-  volatile uint32  *ptr;
+  uint32  spinlock_value;
 
-  value = lock;
-  ptr   = smem_targ_mutex_reg_addrs[lock];
-  if (*ptr != 10) {
-    hyp_log (4u, "Unexpected mutex value %d. Expected %d.", *ptr, 10);
-    ptr = smem_targ_mutex_reg_addrs[value];
+  spinlock_value = smem_targ_spin_lock_get (lock);
+  if (spinlock_value != SMEM_SPINLOCK_PID_HYP) {
+    hyp_log (HYP_LOG_FATAL, "Unexpected mutex value %d. Expected %d.", spinlock_value, SMEM_SPINLOCK_PID_HYP);
   }
 
-  *ptr = 0;
+  *smem_targ_mutex_reg_addrs[lock] = SMEM_SPINLOCK_FREE;
+}
+
+/**
+  Current value of a TCSR mutex.
+
+  Also inlined into smem_targ_spin_lock and smem_targ_spin_unlock in stock.
+
+  Original: 0x8572e21c
+**/
+__attribute__ ((always_inline)) uint32
+smem_targ_spin_lock_get (
+  uint8  lock
+  )
+{
+  return *smem_targ_mutex_reg_addrs[lock];
 }
 
 /**
@@ -114,16 +160,16 @@ smem_targ_init (
   void
   )
 {
-  uint32               i;
-  smem_targ_info_type  *info;
+  uint32  idx;
+  uint32  targ_info_identifier;
 
-  if (smem_targ_info_ptr) {
+  if (smem_targ_info_ptr != NULL) {
     return;
   }
 
-  for (i = 0; i < ARRAY_SIZE (smem_targ_mutex_reg_addrs); i++) {
-    smem_targ_mutex_reg_addrs[i] =
-      (volatile uint32 *)(uint64)(smem_targ_hwio_tcsr_base + smem_targ_hwio_mutex_reg_offsets[i]);
+  for (idx = 0; idx < ARRAY_SIZE (smem_targ_mutex_reg_addrs); idx++) {
+    smem_targ_mutex_reg_addrs[idx] =
+      (volatile uint32 *)(uint64)(smem_targ_hwio_tcsr_base + smem_targ_hwio_mutex_reg_offsets[idx]);
   }
 
   smem_targ_wonce_reg_addrs[0] =
@@ -132,14 +178,15 @@ smem_targ_init (
     (volatile uint32 *)(uint64)(smem_targ_hwio_tcsr_base + smem_targ_hwio_wonce_reg_offsets[1]);
 
   smem_targ_info_addr = *smem_targ_wonce_reg_addrs[0] | ((uint64)*smem_targ_wonce_reg_addrs[1] << 32);
-  info                = (smem_targ_info_type *)smem_os_map_memory_va ((void *)smem_targ_info_addr, sizeof (smem_targ_info_type));
-  smem_targ_info_ptr  = info;
-  if (!info) {
-    hyp_log (4u, "SMEM Target info addr=0x%08X memory mapping failed.", smem_targ_info_addr);
+
+  smem_targ_info_ptr = (smem_targ_info_type *)smem_os_map_memory_va ((void *)smem_targ_info_addr, sizeof (smem_targ_info_type));
+  if (smem_targ_info_ptr == NULL) {
+    hyp_log (HYP_LOG_FATAL, "SMEM Target info addr=0x%08X memory mapping failed.", smem_targ_info_addr);
     return;
   }
 
-  if (info->identifier != SMEM_TARG_INFO_IDENTIFIER) {
-    hyp_log (4u, "SMEM Target info is not present.");
+  targ_info_identifier = smem_targ_info_ptr->identifier;
+  if (targ_info_identifier != SMEM_TARG_INFO_IDENTIFIER) {
+    hyp_log (HYP_LOG_FATAL, "SMEM Target info is not present.");
   }
 }

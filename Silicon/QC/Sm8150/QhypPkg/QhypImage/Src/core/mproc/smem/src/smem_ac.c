@@ -1,27 +1,44 @@
 /** @file
   QHYP port of core/mproc/smem/src/smem_ac.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMEM access control: maps the SMEM table of contents into the hypervisor,
+  then gives each partition's hosts their stage-2 permissions from the TOC
+  entry flags.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
-#include <Qhyp/QhypInternal.h>
+#include "smem_internal.h"
+
+#define HYP_LOG_FATAL  4u
+
+#define SMEM_TOC_SIZE  0x1000u
 
 //
-// Local functions
+// smem_toc_entry_type.flags / hosts_perm values.
 //
-static uint64
-smem_ac_add64 (
-  uint64  a,
-  uint64  b
-  );
+#define SMEM_TOC_ENTRY_FLAGS_PERM_MASK  3u
+#define SMEM_PERM_READ                  1u
+#define SMEM_PERM_WRITE                 2u
+
+#define AC_PERM_W  2u
+#define AC_PERM_R  4u
+
+//
+// TZ secure state: SMEM may be dumped on SSR unless both the secure boot
+// (bit 0) and debug disable (bit 2) fuses are blown.
+//
+#define TZ_INFO_GET_SECURE_STATE_ID        0x02000604u
+#define TZ_INFO_GET_SECURE_STATE_PARAM_ID  0x80000000u
+#define TZ_SECURE_STATE_DUMP_ALLOW_MASK    0x5u
+
+#define HYP_SMC_AVMID_ANY  0x7FFFFFFFu
+#define HYP_SMC_AARCH64    1u
+#define HYP_SMC_FASTCALL   0u
 
 //
 // Data
 //
-static int  smem_ac_ssr_smem_dump_allow_ssr_smem_dump_allow;
-
-/* 0x857717e0 HYP_RW */
-static int  smem_ac_ssr_smem_dump_allow_ssr_smem_dump_allow = -1;
 
 /* 0x858be830 HYP_ZI */
 boolean  smem_init_partitions_completed;
@@ -30,174 +47,233 @@ boolean  smem_init_partitions_completed;
 // Code
 //
 
-// Original: 0x8572e44c
-void
-smem_init_partitions (
-  void
-  )
-{
-  uint8               *smem_base_addr;
-  uint8               *smem_phys_base_addr;
-  int64               smem_size;
-  uint32              value;
-  int64               value2;
-  int64               value3;
-  int64               value4;
-  int64               value5;
-  int64               value6;
-  uint32              *ptr2;
-  int                 value7;
-  int                 value8;
-  int64               value9;
-  int64               value10;
-  int                 dump_allow_mask;
-  int                 smc;
-  uint64              b;
-  int64               host;
-  uint32              num_dests;
-  _DWORD              *ptr3;
-  int                 value11;
-  int                 value12;
-  ACVirtualMachineId  src_list;
-  int64               value13;
-  ACVirtualMachineId  *acVirtualMachineId;
-  int                 vm_map_attr;
-  int64               value14;
-  int64               value15;
-  uint64              uSize2;
-  ACMapAddrType       pMappings;
-  ACVirtualMachineId  pSourceVmList;
-  _DWORD              ptr[11];
-  _OWORD              pMapAttrvar[22];
+/**
+  a + b, logging an overflow.
 
-  smem_init ();
-  *((_QWORD *)&pMapAttrvar[1] + 1) = 0x300000004LL;
-  *(_QWORD *)&pMapAttrvar[2]       = 5;
-  smem_base_addr                   = smem_info.smem_base_addr;
-  smem_phys_base_addr              = smem_info.smem_phys_base_addr;
-  smem_size                        = smem_info.smem_size;
-  *((_QWORD *)&pMapAttrvar[0] + 1) = &smem_info.smem_phys_base_addr[smem_info.smem_size - 4096];
-  *(_QWORD *)&pMapAttrvar[1]       = *((_QWORD *)&pMapAttrvar[0] + 1);
-  *(_QWORD *)&pMapAttrvar[0]       = 4096;
-  if (VMMap (AC_VM_HYP, (const VMMapAttr_t *)pMapAttrvar)) {
-    hyp_log (4u, "Hypervisor could not map TOC, smem_size=%d.", smem_size);
-    return;
-  }
-
-  if (!*(_DWORD *)&smem_base_addr[smem_size - 4088]) {
-    goto LABEL_39;
-  }
-
-  value   = 0;
-  value2  = (int64)&smem_base_addr[smem_size - 4064];
-  value14 = value2;
-  value15 = (int64)&smem_base_addr[smem_size - 4096];
-  do {
-    value3 = value2 + 48LL * value;
-    value4 = value;
-    value5 = *(uint16 *)(value3 + 12);
-    value6 = *(uint16 *)(value3 + 14);
-    secure_memset (ptr, 0, 0x2Cu);
-    value7 = *(_DWORD *)(value3 + 4);
-    ptr2   = (uint32 *)(value3 + 4);
-    if (value7) {
-      value8 = *(_DWORD *)(value2 + 48 * value4 + 8) & 3;
-      if ((((uint32)value6 & (uint32)value5) == 0xFFFF) || ((_DWORD)value5 == 65534) && ((_DWORD)value6 == 65534)) {
-        value9 = 0;
-        do {
-          do {
-            value10 = value9;
-            value9  = 8;
-          } while (value10 == 7);
-
-          value9       = value10 + 1;
-          ptr[value10] = value8;
-        } while (value10 != 10);
-      } else if (((uint32)value5 <= 0xA) && ((uint32)value6 <= 0xA)) {
-        if ((ptr[value5] = value8, ptr[value6] = value8, ((_DWORD)value5 == 1)) && ((_DWORD)value6 == 8) || ((_DWORD)value5 == 8) && ((_DWORD)value6 == 1)) {
-          ptr[7] = value8;
-        }
-      }
-
-      dump_allow_mask = smem_ac_ssr_smem_dump_allow_ssr_smem_dump_allow;
-      if (smem_ac_ssr_smem_dump_allow_ssr_smem_dump_allow == -1) {
-        smc             = hyp_make_smc (0x2000604u, 0x80000000, 0x7FFFFFFFu, 1u, 0, pMapAttrvar);
-        dump_allow_mask = pMapAttrvar[0] & 5;
-        if (smc) {
-          dump_allow_mask = 0;
-        }
-
-        smem_ac_ssr_smem_dump_allow_ssr_smem_dump_allow = dump_allow_mask;
-      }
-
-      if ((dump_allow_mask >= 1) && !ptr[0]) {
-        ptr[0] = 1;
-      }
-    }
-
-    b      = *(uint32 *)(value2 + 48 * value4);
-    uSize2 = *ptr2;
-    memset (pMapAttrvar, 0, sizeof (pMapAttrvar));
-    host = 0;
-    memset (&pMappings, 0, sizeof (pMappings));
-    num_dests     = 0;
-    ptr3          = ptr;
-    pSourceVmList = AC_VM_HLOS;
-    do {
-      if (*ptr3 && smem_ac_host_to_vm_get ((smem_host_type)host)) {
-        value11 = *ptr3 & 1;
-        value12 = 4 * value11;
-        if ((*ptr3 & 2) != 0) {
-          value12 |= 2u;
-LABEL_33:
-          src_list                            = smem_ac_host_to_vm_get ((smem_host_type)host);
-          value13                             = num_dests++;
-          acVirtualMachineId                  = (ACVirtualMachineId *)&pMapAttrvar[2 * value13];
-          *acVirtualMachineId                 = src_list;
-          *((_DWORD *)acVirtualMachineId + 1) = value12;
-          *((_DWORD *)acVirtualMachineId + 2) = 3;
-          *((_DWORD *)acVirtualMachineId + 3) = 5;
-          goto LABEL_34;
-        }
-
-        if (value11) {
-          goto LABEL_33;
-        }
-      }
-
-LABEL_34:
-      ++host;
-      ++ptr3;
-    } while (host != 11);
-
-    if (num_dests) {
-      pMappings.uInputAddr  = smem_ac_add64 ((uint64)smem_phys_base_addr, b);
-      pMappings.uOutputAddr = smem_ac_add64 ((uint64)smem_phys_base_addr, b);
-      pMappings.uSize       = uSize2;
-      vm_map_attr           = ACMapMemoryRangeExt ((ACDestinationVmAndMemAttrType *)pMapAttrvar, num_dests, &pSourceVmList, 1u, &pMappings, 1u);
-      if (vm_map_attr) {
-        hyp_log (4u, "HYP Permissions assign failed with err=%d", vm_map_attr);
-      }
-    }
-
-    value2 = value14;
-    value  = value4 + 1;
-  } while ((uint32)(value4 + 1) < *(_DWORD *)(value15 + 8));
-
-LABEL_39:
-  smem_init_partitions_completed = 1;
-}
-
-// Original: 0x8572e79c
-uint64
+  Original: 0x8572e79c
+**/
+static uint64
 smem_ac_add64 (
   uint64  a,
   uint64  b
   )
 {
-  if (~b < a) {
-    hyp_log (4u, "Integer overflow while doing addition(0x%08X%08X, 0x%08X%08X).", HIDWORD (a), a, HIDWORD (b), b);
+  if (a > ~b) {
+    hyp_log (
+      HYP_LOG_FATAL,
+      "Integer overflow while doing addition(0x%08X%08X, 0x%08X%08X).",
+      (uint32)(a >> 32),
+      (uint32)a,
+      (uint32)(b >> 32),
+      (uint32)b
+      );
   }
 
-  return b + a;
+  return a + b;
+}
+
+/**
+  Give the hosts their permissions on one partition (HLOS is the source).
+
+  As in stock, the destination list is cleared with a memset call.
+
+  Inlined into smem_init_partitions in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+smem_ac_perms_set (
+  uint64  smem_phys_base,
+  uint32  part_offset,
+  uint32  part_size,
+  uint32  *hosts_perm
+  )
+{
+  ACDestinationVmAndMemAttrType  dest_list[SMEM_NUM_HOSTS];
+  uint16                         host;
+  uint32                         num_dests;
+  ACVirtualMachineId             src_list;
+  uint32                         permissions;
+  ACMapAddrType                  map_info = { 0 };
+  int                            err_code;
+
+  memset (dest_list, 0, sizeof (dest_list));
+
+  num_dests = 0;
+  src_list  = AC_VM_HLOS;
+
+  for (host = 0; host < SMEM_NUM_HOSTS; host++) {
+    if ((hosts_perm[host] == 0) || (smem_ac_host_to_vm_get (host) == AC_VM_NONE)) {
+      continue;
+    }
+
+    permissions = ((hosts_perm[host] & SMEM_PERM_READ) != 0) ? AC_PERM_R : 0;
+    if ((hosts_perm[host] & SMEM_PERM_WRITE) != 0) {
+      permissions |= AC_PERM_W;
+    }
+
+    if (permissions != 0) {
+      dest_list[num_dests].eDestinationVm = smem_ac_host_to_vm_get (host);
+      dest_list[num_dests].uPermissions   = permissions;
+      dest_list[num_dests].eShareability  = AC_MEMORY_SHAREABLE_INNER;
+      dest_list[num_dests].eMemAttributes = AC_CACHE_OUTER_NC_INNER_NC;
+      num_dests++;
+    }
+  }
+
+  if (num_dests != 0) {
+    map_info.uInputAddr  = smem_ac_add64 (smem_phys_base, part_offset);
+    map_info.uOutputAddr = smem_ac_add64 (smem_phys_base, part_offset);
+    map_info.uSize       = part_size;
+
+    err_code = ACMapMemoryRangeExt (dest_list, num_dests, &src_list, 1, &map_info, 1);
+    if (err_code != 0) {
+      hyp_log (HYP_LOG_FATAL, "HYP Permissions assign failed with err=%d", err_code);
+    }
+  }
+}
+
+/**
+  Whether SMEM may be dumped on subsystem restart. Queried from TZ once.
+
+  Inlined into smem_init_partitions in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) boolean
+smem_ac_ssr_smem_dump_allow (
+  void
+  )
+{
+  /* 0x857717e0 HYP_RW */
+  static int32  ssr_smem_dump_allow = -1;
+
+  if (ssr_smem_dump_allow == -1) {
+    uint32         dump_allow_mask;
+    hyp_smc_rsp_t  rsp;
+    int            err_code;
+
+    dump_allow_mask = TZ_SECURE_STATE_DUMP_ALLOW_MASK;
+
+    err_code = hyp_make_smc (
+                 TZ_INFO_GET_SECURE_STATE_ID,
+                 TZ_INFO_GET_SECURE_STATE_PARAM_ID,
+                 HYP_SMC_AVMID_ANY,
+                 HYP_SMC_AARCH64,
+                 HYP_SMC_FASTCALL,
+                 &rsp
+                 );
+
+    ssr_smem_dump_allow = (err_code == 0) ? (int32)((uint32)rsp.data[0] & dump_allow_mask) : 0;
+  }
+
+  return (ssr_smem_dump_allow > 0) ? TRUE : FALSE;
+}
+
+/**
+  Permissions of every host on the partition described by toc_entry.
+
+  A partition with no particular host (both hosts SMEM_INVALID_HOST or
+  both SMEM_COMMON_HOST) is opened to every host but TZ. The modem/SPSS
+  partition is also opened to TZ. HLOS gets read access when SMEM may be
+  dumped on SSR.
+
+  Inlined into smem_init_partitions in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+smem_ac_hosts_perm (
+  smem_toc_entry_type  *toc_entry,
+  uint32               *hosts_perm
+  )
+{
+  uint32          permissions;
+  smem_host_type  host0;
+  smem_host_type  host1;
+  uint16          host;
+
+  host0 = toc_entry->host0;
+  host1 = toc_entry->host1;
+
+  secure_memset (hosts_perm, 0, sizeof (uint32) * SMEM_NUM_HOSTS);
+
+  if (toc_entry->size == 0) {
+    return;
+  }
+
+  permissions = toc_entry->flags & SMEM_TOC_ENTRY_FLAGS_PERM_MASK;
+
+  if (  ((host0 == SMEM_INVALID_HOST) && (host1 == SMEM_INVALID_HOST))
+     || ((host0 == SMEM_COMMON_HOST) && (host1 == SMEM_COMMON_HOST)))
+  {
+    for (host = 0; host < SMEM_NUM_HOSTS; host++) {
+      if (host == SMEM_TZ) {
+        continue;
+      }
+
+      hosts_perm[host] = permissions;
+    }
+  } else if ((host0 < SMEM_NUM_HOSTS) && (host1 < SMEM_NUM_HOSTS)) {
+    hosts_perm[host0] = permissions;
+    hosts_perm[host1] = permissions;
+
+    if (  ((host0 == SMEM_MODEM) && (host1 == SMEM_SPSS))
+       || ((host0 == SMEM_SPSS) && (host1 == SMEM_MODEM)))
+    {
+      hosts_perm[SMEM_TZ] = permissions;
+    }
+  }
+
+  if (smem_ac_ssr_smem_dump_allow () && (hosts_perm[SMEM_APPS] == 0)) {
+    hosts_perm[SMEM_APPS] = SMEM_PERM_READ;
+  }
+}
+
+/**
+  Map the SMEM TOC into the hypervisor and apply every partition's host
+  permissions. As in stock, the TOC identifier is not checked here.
+
+  Original: 0x8572e44c
+**/
+void
+smem_init_partitions (
+  void
+  )
+{
+  uint64         smem_phys_base;
+  uint8          *smem_base;
+  uint32         entry_indx;
+  smem_toc_type  *toc_header;
+  uint32         smem_size;
+
+  smem_init ();
+
+  smem_base      = smem_info.smem_base_addr;
+  smem_phys_base = (uint64)smem_info.smem_phys_base_addr;
+  smem_size      = smem_info.smem_size;
+
+  {
+    VMMapAttr_t  vm_map_attr = { 0 };
+
+    vm_map_attr.inputAddr  = smem_phys_base + smem_size - SMEM_TOC_SIZE;
+    vm_map_attr.outputAddr = vm_map_attr.inputAddr;
+    vm_map_attr.size       = SMEM_TOC_SIZE;
+    vm_map_attr.perm       = VM_PERM_R;
+    vm_map_attr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
+    vm_map_attr.shareAttr  = VM_SHARE_INNER;
+
+    if (VMMap (AC_VM_HYP, &vm_map_attr) != E_SUCCESS) {
+      hyp_log (HYP_LOG_FATAL, "Hypervisor could not map TOC, smem_size=%d.", smem_size);
+      return;
+    }
+  }
+
+  toc_header = (smem_toc_type *)(smem_base + smem_size - SMEM_TOC_SIZE);
+
+  for (entry_indx = 0; entry_indx < toc_header->num_entries; entry_indx++) {
+    uint32               hosts_perm[SMEM_NUM_HOSTS];
+    smem_toc_entry_type  *toc_entry;
+
+    toc_entry = &toc_header->entry[entry_indx];
+
+    smem_ac_hosts_perm (toc_entry, hosts_perm);
+    smem_ac_perms_set (smem_phys_base, toc_entry->offset, toc_entry->size, hosts_perm);
+  }
+
+  smem_init_partitions_completed = TRUE;
 }
