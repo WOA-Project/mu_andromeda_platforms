@@ -1,8 +1,8 @@
 /** @file
-  Functions and data the decompiler did not emit.
+  Functions and data with no stock compile unit to live in.
 
-  Mostly single-instruction stock functions (a bare RET, or a tail call B),
-  plus the asm-owned words at the start of Image$$HYP_RW. Each body is checked
+  The asm-owned words at the start of Image$$HYP_RW, and single-instruction
+  stock functions that have no DWARF compile unit. Each body is checked
   against the SC8180X hyp.elf (TZ.XF.5.7) disassembly at the listed address.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -27,19 +27,14 @@ uint8  hyp_is_init;
 uint8  hyp_s2_fatal_flag;
 
 //
-// Tail calls (stock: single B instruction).
+// Code
 //
 
-// Original: 0x85725f3c
-void
-int_restore_at_cpu (
-  uint32_t  prev_state
-  )
-{
-  cpu_exp_state_restore (prev_state);
-}
+/**
+  Commits pending stage 2 mapping updates of vmid.
 
-// Original: 0x8571cfd4
+  Original: 0x8571cfd4 (stock: a single B)
+**/
 IxErrnoType
 VMCommitMappings (
   ACVirtualMachineId  vmid
@@ -48,26 +43,11 @@ VMCommitMappings (
   return LPAE_Post_Update (vmid);
 }
 
-// Original: 0x85731050
-void
-SpmiOs_Wait (
-  uint32  us
-  )
-{
-  busywait (us);
-}
+/**
+  Writes a character to the hyp log (printf backend).
 
-// Original: 0x85714414
-void
-hyp_mm_cold_init_test_wrapper (
-  uint64_t  image_data_start_addr,
-  uint64_t  image_data_end_addr
-  )
-{
-  hyp_mm_cold_init (image_data_start_addr, image_data_end_addr);
-}
-
-// Original: 0x85714f84
+  Original: 0x85714f84 (stock: a single B)
+**/
 void
 term_put (
   char  character
@@ -76,150 +56,15 @@ term_put (
   hyp_log_put_ch (character);
 }
 
-// Original: 0x85714f88
+/**
+  Writes a character to the hyp log.
+
+  Original: 0x85714f88 (stock: a single B)
+**/
 void
 char_out (
   char  c
   )
 {
   hyp_log_put_ch (c);
-}
-
-// Original: 0x85718994
-// x1-x3 are passed through unchanged, as the stock B does.
-uint64 *
-hyp_alloc_buffer_aligned_def (
-  uint64  size
-  )
-{
-  return ((uint64 *(*)(uint64)) hyp_alloc_buffer_aligned)(size);
-}
-
-// Original: 0x857317d4
-void
-ChipInfo_Init_RCINIT (
-  void
-  )
-{
-  ChipInfo_Init ();
-}
-
-// Original: 0x8573c560
-void
-DALSYS_DeInitMod (
-  void
-  )
-{
-  DALDeviceFwk_DeInit ();
-}
-
-// Original: 0x8573c664
-void
-DALSYS_BusyWait (
-  uint32  pause_time_us
-  )
-{
-  busywait (pause_time_us);
-}
-
-//
-// Empty functions (stock: bare RET).
-//
-// Original: 0x85712f4c
-void
-map_ADSP_Secure_Table (
-  void
-  )
-{
-}
-
-// Original: 0x8572e448
-void
-smem_spin_locks_clear (
-  smem_host_type  host
-  )
-{
-}
-
-// Original: 0x8573c680
-void
-DALSYS_InitSystemHandle (
-  DalDeviceHandle  *hDalDevice
-  )
-{
-}
-
-// Original: 0x8572e3d4
-// RET with x0 untouched: returns phys_addr (hyp runs 1:1).
-void *
-smem_os_map_memory_va (
-  void    *phys_addr,
-  uint32  size
-  )
-{
-  return phys_addr;
-}
-
-// Original: 0x8572e43c
-void
-smem_spin_lock_init (
-  void
-  )
-{
-}
-
-// Original: 0x8572e440
-void
-smem_spin_lock (
-  uint8  lock
-  )
-{
-}
-
-// Original: 0x8572e444
-void
-smem_spin_unlock (
-  uint8  lock
-  )
-{
-}
-
-// Original: 0x8571fcbc
-void
-pil_video_enable_clocks (
-  void
-  )
-{
-}
-
-// Original: 0x85725138
-void
-pil_env_state_vars_dtor (
-  pil_env_state_t  *env_state
-  )
-{
-}
-
-// Original: 0x8573c65c
-void
-DALSYS_SyncEnter (
-  DALSYSSyncHandle  hSync
-  )
-{
-}
-
-// Original: 0x8573c660
-void
-DALSYS_SyncLeave (
-  DALSYSSyncHandle  hSync
-  )
-{
-}
-
-// Original: 0x85731948
-void
-ChipInfo_UnmapSMem (
-  void
-  )
-{
 }

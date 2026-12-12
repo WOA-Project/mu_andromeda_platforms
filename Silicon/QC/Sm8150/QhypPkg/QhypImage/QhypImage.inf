@@ -79,6 +79,7 @@
   Src/core/mproc/smem/src/smem_os_tzhyp.c
   Src/core/mproc/smem/src/smem_partition.c
   Src/core/mproc/smem/src/smem_target.c
+  Src/core/mproc/smem/src/spinlock_stubs.c
   Src/core/peripherals/src/acpi/acpi.c
   Src/core/peripherals/src/gpu/gpu.c
   Src/core/peripherals/src/lpass/lpass.c
