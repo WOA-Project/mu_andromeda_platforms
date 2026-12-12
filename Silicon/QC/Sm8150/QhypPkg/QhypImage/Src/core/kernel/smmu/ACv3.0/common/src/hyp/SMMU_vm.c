@@ -7,6 +7,13 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// TCSR_SOC_HW_VERSION: platform (family) [31:28], chip id [27:16], major
+// [15:8], minor [7:0].
+//
+#define HWIO_TCSR_SOC_HW_VERSION_ADDR  0x01FC8000ULL
+#define HWIO_TCSR_SOC_HW_VERSION_IN    (*(volatile uint32 *)HWIO_TCSR_SOC_HW_VERSION_ADDR)
+
+//
 // Data
 //
 
@@ -23,80 +30,142 @@ char  bDriverInit;
 // Code
 //
 
-// Original: 0x85729510
+/**
+  Initialise the SMMU driver and every SMMU device once, on the primary CPU
+  cold boot, unless SMMU is bypassed for bring-up.
+
+  Original: 0x85729510
+**/
 IxErrnoType
 SMMUDriverInit (
   boolean  primaryCpuColdBoot
   )
 {
-  IxErrnoType              result;
-  SMMUDeviceId_t           maxDev;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
-  SMMUResult_t             inited;
+  uint32                   maxDev;
+  SMMUAddr_t               baseVirtAddr;
+  uint32                   devId;
+  SMMUResult_t             rc;
+  IxErrnoType              ret;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
 
-  result = E_SUCCESS;
-  if ((primaryCpuColdBoot == 1) && (bBUBypassSMMU != 1)) {
-    if ((bDriverInit & 1) != 0) {
-      return E_SUCCESS;
-    } else {
-      if (SMMU_Initialize ()) {
-        hyp_log (3u, "SMMU: Driver Init failed");
-      } else {
-        maxDev = SMMU_APPS_TCU;
-        while (1) {
-          DeviceConfigEntry = SMMU_GetDeviceConfigEntry (maxDev);
-          if (SMMU_enable_clock (maxDev)) {
-            break;
-          }
+  ret = E_SUCCESS;
+  if ((primaryCpuColdBoot != TRUE) || (bBUBypassSMMU == TRUE)) {
+    return ret;
+  }
 
-          inited = SMMU_InitDevice (maxDev, 0);
-          if (inited) {
-            hyp_log (3u, "SMMU: Init dev %s failed, err=%d", DeviceConfigEntry->szDevName, inited);
-            return E_FAILURE;
-          }
+  if (bDriverInit & 1) {
+    return E_SUCCESS;
+  }
 
-          if (SMMU_disable_clock (maxDev)) {
-            return E_FAILURE;
-          }
+  if (SMMU_Initialize () != SMMU_ERR_OK) {
+    hyp_log (3u, "SMMU: Driver Init failed");
+    return E_FAILURE;
+  }
 
-          if ((uint32)++ maxDev > SMMU_MMSS_OXILI) {
-            bDriverInit = 1;
-            return E_SUCCESS;
-          }
-        }
-      }
+  maxDev = SMMU_MMSS_OXILI;
+  for (devId = SMMU_APPS_TCU; devId <= maxDev; devId++) {
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId)) {
+      return E_FAILURE;
+    }
 
+    rc = SMMU_InitDevice ((SMMUDeviceId_t)devId, 0);
+    if (rc != SMMU_ERR_OK) {
+      hyp_log (3u, "SMMU: Init dev %s failed, err=%d", pSMMUDeviceConfigEntry->szDevName, rc);
+      return E_FAILURE;
+    }
+
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId)) {
       return E_FAILURE;
     }
   }
 
-  return result;
+  bDriverInit = 1;
+  return E_SUCCESS;
 }
 
-// Original: 0x857295f8
+/**
+  TRUE if the SoC is an Istari part (family 3, chip id 0 or 4) newer than
+  uSOCVersion.
+
+  Inlined into SMMUAttach and SMMUSetTranslationStatus in stock (no
+  out-of-line copy).
+**/
+static inline __attribute__ ((always_inline)) boolean
+SMMU_IS_SOC_ISTARI_POST_VER (
+  uint32  uSOCVersion
+  )
+{
+  soc_hw_version_type  socHWInfo;
+
+  socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+  return (socHWInfo.formatted.uPlatformId == 3)
+         && ((socHWInfo.formatted.uChipId | 4) == 4)
+         && (socHWInfo.raw > uSOCVersion);
+}
+
+/**
+  TRUE if the SoC version matches uSOCVersion exactly.
+
+  Inlined into SMMUAttach and SMMUSetTranslationStatus in stock (no
+  out-of-line copy).
+**/
+static inline __attribute__ ((always_inline)) boolean
+SMMU_IS_SOC (
+  uint32  uSOCVersion
+  )
+{
+  soc_hw_version_type  socHWInfo;
+  uint32               uFamily;
+  uint32               uDevice;
+  uint32               uMajor;
+  uint32               uMinor;
+
+  socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+  uFamily       = uSOCVersion >> 28;
+  uDevice       = (uSOCVersion >> 16) & 0xFFF;
+  uMajor        = (uSOCVersion >> 8) & 0xFF;
+  uMinor        = uSOCVersion & 0xFF;
+  return (socHWInfo.formatted.uPlatformId == uFamily)
+         && (socHWInfo.formatted.uChipId == uDevice)
+         && (socHWInfo.formatted.uMajorVersion == uMajor)
+         && (socHWInfo.formatted.uMinorVersion == uMinor);
+}
+
+/**
+  TRUE if a VM without SMMU context banks is still acceptable on this SoC:
+  the MSS non-MSA VM on SoC 3.0.1.0, and the RPM VM unless the SoC is an
+  Istari part newer than 2.1 other than 3.0.3.0.
+**/
+#define SMMU_VM_ABSENT_OK(vmid)                                                        \
+  ((((vmid) == AC_VM_MSS_NONMSA) && SMMU_IS_SOC (0x30000100))                          \
+   || (((vmid) == AC_VM_RPM) && (!SMMU_IS_SOC_ISTARI_POST_VER (0x30000201) || SMMU_IS_SOC (0x30000300))))
+
+/**
+  Point every context bank of vmid at its stage-2 page table and enable (or
+  only program) translation.
+
+  Original: 0x857295f8
+**/
 IxErrnoType
 SMMUAttach (
   ACVirtualMachineId  vmid,
   boolean             bTranslationEnable
   )
 {
-  IxErrnoType              ret;
-  SMMU_MMUContext_t        *pSMMUDeviceConfigEntry;
-  int                      value;
-  uint32                   ctxBankNumber;
-  SMMUDeviceId_t           devId;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
+  boolean                  bClkPwrDomainOn;
+  uint32                   cb;
+  uint32                   devId;
+  uint32                   i;
   SMMUResult_t             rc;
-  int                      value2;
-  int                      smmuDisableClock;
-  int                      value3;
-  int                      value4;
-  LPAE_PT_attr_t           p_pt_attr;
-  boolean                  bClkPwrDomainOn[4];
+  IxErrnoType              ret;
+  int                      mmu_rc;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  LPAE_PT_attr_t           pt_attr;
 
-  ret                = E_SUCCESS;
-  bClkPwrDomainOn[0] = 0;
-  if (bBUBypassSMMU == 1) {
+  ret             = E_SUCCESS;
+  bClkPwrDomainOn = FALSE;
+  if (bBUBypassSMMU == TRUE) {
     return ret;
   }
 
@@ -108,127 +177,87 @@ SMMUAttach (
     return E_SUCCESS;
   }
 
-  if ((bDriverInit & 1) == 0) {
+  if (!(bDriverInit & 1)) {
     ret = E_FAILURE;
-    if (SMMUDriverInit (1u)) {
+    if (SMMUDriverInit (TRUE) != E_SUCCESS) {
       return ret;
     }
   }
 
   if (!aSMMU_MMUContext[vmid].bInit) {
-    value3 = 805306624;
-    if (vmid == AC_VM_MSS_NONMSA) {
-      value4 = (*(volatile _DWORD *)0x1FC8000ULL);
-    } else {
-      if (vmid != AC_VM_RPM) {
-        goto LABEL_31;
-      }
-
-      if (  ((*(volatile _DWORD *)0x1FC8000ULL) >> 28 != 3)
-         || ((((*(volatile uint32 *)0x1FC8000ULL) >> 16) & 0xFFB | 4) != 4)
-         || ((*(volatile _DWORD *)0x1FC8000ULL) <= 0x30000201u))
-      {
-        return E_SUCCESS;
-      }
-
-      value4 = (*(volatile _DWORD *)0x1FC8000ULL);
-      value3 = 805307136;
-    }
-
-    if (value4 == value3) {
+    if (SMMU_VM_ABSENT_OK (vmid)) {
       return E_SUCCESS;
     }
 
-LABEL_31:
     hyp_log (3u, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 
-  pSMMUDeviceConfigEntry = &aSMMU_MMUContext[vmid];
-  if (!pSMMUDeviceConfigEntry->uNumCtxt) {
-    return E_SUCCESS;
-  }
-
-  value = 0;
-  while (1) {
-    ctxBankNumber     = aSMMU_MMUContext[vmid].aCtxtList[value];
-    devId             = HIWORD (ctxBankNumber);
-    DeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)HIWORD (ctxBankNumber));
-    if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)HIWORD (ctxBankNumber), bClkPwrDomainOn) || SMMU_enable_clock (devId)) {
-      break;
-    }
-
-    if (LPAE_GetPTAttr (vmid, &p_pt_attr)) {
-      SMMU_disable_clock (devId);
+  for (i = 0; i < aSMMU_MMUContext[vmid].uNumCtxt; i++) {
+    cb                     = aSMMU_MMUContext[vmid].aCtxtList[i];
+    devId                  = cb >> 16;
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    if (  SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn)
+       || SMMU_enable_clock ((SMMUDeviceId_t)devId))
+    {
       return E_FAILURE;
     }
 
-    if (!p_pt_attr.pt_base) {
-      SMMU_disable_clock (devId);
+    if (LPAE_GetPTAttr (vmid, &pt_attr)) {
+      SMMU_disable_clock ((SMMUDeviceId_t)devId);
+      return E_FAILURE;
+    }
+
+    if (!pt_attr.pt_base) {
+      SMMU_disable_clock ((SMMUDeviceId_t)devId);
       hyp_log (3u, "SMMU: Pagetable for VMID %d not set up", vmid);
       return E_FAILURE;
     }
 
-    SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devId, 0, 0);
-    rc = SMMU_ConfigCBTranslation (vmid, devId, (uint16)ctxBankNumber, bTranslationEnable, bClkPwrDomainOn[0], &p_pt_attr);
-    if (rc) {
-      hyp_log (
-        3u,
-        "SMMU: Config %s CB%d translation failed with VMID=%d, err=%d",
-        DeviceConfigEntry->szDevName,
-        (uint16)ctxBankNumber,
-        vmid,
-        rc
-        );
-      value2 = 0;
-    } else {
-      value2 = 1;
+    cb &= 0xFFFF;
+    SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    rc = SMMU_ConfigCBTranslation (vmid, (SMMUDeviceId_t)devId, cb, bTranslationEnable, bClkPwrDomainOn, &pt_attr);
+    if (rc != SMMU_ERR_OK) {
+      hyp_log (3u, "SMMU: Config %s CB%d translation failed with VMID=%d, err=%d", pSMMUDeviceConfigEntry->szDevName, cb, vmid, rc);
     }
 
-    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devId, 0, 0);
-    smmuDisableClock = SMMU_disable_clock (devId);
-    ret              = E_FAILURE;
-    if (value2) {
-      if (!smmuDisableClock) {
-        ret = E_SUCCESS;
-        if (++value < pSMMUDeviceConfigEntry->uNumCtxt) {
-          continue;
-        }
-      }
+    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    mmu_rc = SMMU_disable_clock ((SMMUDeviceId_t)devId);
+    if ((rc != SMMU_ERR_OK) || mmu_rc) {
+      return E_FAILURE;
     }
 
-    return ret;
+    ret = E_SUCCESS;
   }
 
-  return E_FAILURE;
+  return ret;
 }
 
-// Original: 0x85729898
+/**
+  Turn translation on or off (SCTLR.M) in every context bank of vmid that
+  already has a page table.
+
+  Original: 0x85729898
+**/
 IxErrnoType
 SMMUSetTranslationStatus (
   ACVirtualMachineId  vmid,
   boolean             bEnable
   )
 {
+  uint64                   ttbr0Val;
+  SMMUAddr_t               baseVirtAddr;
+  uint32                   cb;
+  uint32                   devId;
+  uint32                   i;
   IxErrnoType              ret;
-  SMMU_MMUContext_t        *smmuMMUContext;
-  int                      value;
-  _BOOL4                   flag;
-  uint32                   ctxBankNumber;
-  SMMUDeviceId_t           devId;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
-  uint32                   baseVirtAddr;
-  int                      value2;
-  int                      smmuDisableClock;
-  int                      value3;
-  int                      value4;
-  SMMU_HAL_CBn_SCTLR_t     sctlr;
-  uint64                   ttAddr;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  SMMU_HAL_CBn_SCTLR_t     sctlrVal;
 
-  ret       = E_SUCCESS;
-  ttAddr    = 0;
-  sctlr.raw = 0;
-  if (bBUBypassSMMU == 1) {
+  ret          = E_SUCCESS;
+  ttbr0Val     = 0;
+  sctlrVal.raw = 0;
+  if (bBUBypassSMMU == TRUE) {
     return ret;
   }
 
@@ -240,84 +269,52 @@ SMMUSetTranslationStatus (
     return E_SUCCESS;
   }
 
-  if ((bDriverInit & 1) == 0) {
+  if (!(bDriverInit & 1)) {
     ret = E_FAILURE;
-    if (SMMUDriverInit (1u)) {
+    if (SMMUDriverInit (TRUE) != E_SUCCESS) {
       return ret;
     }
   }
 
   if (!aSMMU_MMUContext[vmid].bInit) {
-    value3 = 805306624;
-    if (vmid == AC_VM_MSS_NONMSA) {
-      value4 = (*(volatile _DWORD *)0x1FC8000ULL);
-    } else {
-      if (vmid != AC_VM_RPM) {
-        goto LABEL_29;
-      }
-
-      if (  ((*(volatile _DWORD *)0x1FC8000ULL) >> 28 != 3)
-         || ((((*(volatile uint32 *)0x1FC8000ULL) >> 16) & 0xFFB | 4) != 4)
-         || ((*(volatile _DWORD *)0x1FC8000ULL) <= 0x30000201u))
-      {
-        return E_SUCCESS;
-      }
-
-      value4 = (*(volatile _DWORD *)0x1FC8000ULL);
-      value3 = 805307136;
-    }
-
-    if (value4 == value3) {
+    if (SMMU_VM_ABSENT_OK (vmid)) {
       return E_SUCCESS;
     }
 
-LABEL_29:
     hyp_log (3u, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 
-  smmuMMUContext = &aSMMU_MMUContext[vmid];
-  if (!smmuMMUContext->uNumCtxt) {
-    return E_SUCCESS;
-  }
+  for (i = 0; i < aSMMU_MMUContext[vmid].uNumCtxt; i++) {
+    boolean  bTtbrSet;
 
-  value = 0;
-  flag  = bEnable == 1;
-  while (1) {
-    ctxBankNumber     = aSMMU_MMUContext[vmid].aCtxtList[value];
-    devId             = HIWORD (ctxBankNumber);
-    DeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)HIWORD (ctxBankNumber));
-    baseVirtAddr      = DeviceConfigEntry->baseVirtAddr;
-    if (SMMU_enable_clock ((SMMUDeviceId_t)HIWORD (ctxBankNumber))) {
-      break;
+    cb                     = aSMMU_MMUContext[vmid].aCtxtList[i];
+    devId                  = cb >> 16;
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId)) {
+      return E_FAILURE;
     }
 
-    SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devId, 0, 0);
-    SMMUHAL_GetTTBR0 (baseVirtAddr, (uint16)ctxBankNumber, &ttAddr);
-    if (ttAddr) {
-      SMMUHAL_GetSCTLR (baseVirtAddr, (uint16)ctxBankNumber, &sctlr);
-      sctlr.raw = sctlr.raw & 0xFFFFFFFE | flag;
-      SMMUHAL_SetSCTLR (baseVirtAddr, (uint16)ctxBankNumber, sctlr);
-      value2 = 1;
+    cb &= 0xFFFF;
+    SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    SMMUHAL_GetTTBR0 (baseVirtAddr, cb, &ttbr0Val);
+    bTtbrSet = ttbr0Val != 0;
+    if (bTtbrSet) {
+      SMMUHAL_GetSCTLR (baseVirtAddr, cb, &sctlrVal);
+      sctlrVal.formatted.translation_stage.s1.M = (bEnable == TRUE);
+      SMMUHAL_SetSCTLR (baseVirtAddr, cb, sctlrVal);
     } else {
-      hyp_log (3u, "SMMU: Dev %s CB%d TTBR0 not set", DeviceConfigEntry->szDevName, (uint16)ctxBankNumber);
-      value2 = 0;
+      hyp_log (3u, "SMMU: Dev %s CB%d TTBR0 not set", pSMMUDeviceConfigEntry->szDevName, cb);
     }
 
-    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devId, 0, 0);
-    smmuDisableClock = SMMU_disable_clock (devId);
-    ret              = E_FAILURE;
-    if (value2) {
-      if (!smmuDisableClock) {
-        ret = E_SUCCESS;
-        if (++value < smmuMMUContext->uNumCtxt) {
-          continue;
-        }
-      }
+    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId) || !bTtbrSet) {
+      return E_FAILURE;
     }
 
-    return ret;
+    ret = E_SUCCESS;
   }
 
-  return E_FAILURE;
+  return ret;
 }

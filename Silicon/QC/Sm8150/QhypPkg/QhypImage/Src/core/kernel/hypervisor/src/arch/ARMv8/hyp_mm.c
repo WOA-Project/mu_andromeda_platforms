@@ -7,19 +7,6 @@
 #include <Qhyp/QhypInternal.h>
 
 //
-// Local functions
-//
-static void
-hyp_devcfg_init (
-  void
-  );
-
-static void
-secure_mor (
-  void
-  );
-
-//
 // Data
 //
 static uint32                              bHypXPropHandle;
@@ -1054,54 +1041,93 @@ protect_oem_ranges (
   }
 }
 
-// Original: 0x8571323c
+//
+// Window treated as device memory by map_oem_debug_ranges (peripheral space
+// below DDR).
+//
+#define HYP_DEVICE_MEM_START  0x00020000ULL
+#define HYP_DEVICE_MEM_END    0x1D000000ULL
+
+/**
+  Tell whether the start or the end of a range falls in the device-memory window.
+
+  Inlined into map_oem_debug_ranges in stock (no symbol).
+
+  @param[in] baseAddr  Range start.
+  @param[in] size      Range length in bytes.
+
+  @return TRUE if the range must be mapped as device memory.
+**/
+static inline __attribute__ ((always_inline)) boolean
+isDeviceMemory (
+  uint64_t  baseAddr,
+  uint64_t  size
+  )
+{
+  if (  ((baseAddr >= HYP_DEVICE_MEM_START) && (baseAddr < HYP_DEVICE_MEM_END))
+     || ((baseAddr + size >= HYP_DEVICE_MEM_START) && (baseAddr + size < HYP_DEVICE_MEM_END)))
+  {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+/**
+  Map every OEM debug range from devcfg (hyp_debug_ranges) into the HLOS
+  stage 2, as device memory or as normal non-cacheable memory.
+
+  Original: 0x8571323c
+**/
 void
 map_oem_debug_ranges (
   void
   )
 {
-  uint32       value;
-  uint32       *ptr;
-  uint64_t     size2;
-  uint64_t     baseAddr;
-  VMCache_t    cacheAttr2;
+  uint32       range_count;
   VMMapAttr_t  mapAttr;
+  uint32       result;
 
-  if (hyp_num_debug_ranges) {
-    value = 0;
-    do {
-      ptr                = hyp_debug_ranges[value];
-      mapAttr.perm       = VM_PERM_RW;
-      baseAddr           = *ptr;
-      size2              = ptr[1];
-      mapAttr.inputAddr  = baseAddr;
-      mapAttr.outputAddr = baseAddr;
-      mapAttr.size       = size2;
-      if ((baseAddr - 0x20000 + size2 >= 0x1CFE0000) && (baseAddr - 0x20000 >= 0x1CFE0000)) {
-        cacheAttr2 = VM_CACHE_OUTER_NC_INNER_NC;
-      } else {
-        cacheAttr2 = VM_CACHE_DEVICE_nGnRE;
-      }
+  for (range_count = 0; range_count < hyp_num_debug_ranges; range_count++) {
+    mapAttr.inputAddr  = hyp_debug_ranges[range_count][0];
+    mapAttr.outputAddr = hyp_debug_ranges[range_count][0];
+    mapAttr.size       = hyp_debug_ranges[range_count][1];
+    mapAttr.perm       = VM_PERM_RW;
+    if (isDeviceMemory (mapAttr.inputAddr, mapAttr.size)) {
+      mapAttr.cacheAttr = VM_CACHE_DEVICE_nGnRE;
+    } else {
+      mapAttr.cacheAttr = VM_CACHE_OUTER_NC_INNER_NC;
+    }
 
-      mapAttr.cacheAttr = cacheAttr2;
-      if (VMMap (AC_VM_HLOS, &mapAttr)) {
-        hyp_log (4u, "Failed to map debug region for HLOS 0x%x:0x%x", LODWORD (mapAttr.inputAddr), LODWORD (mapAttr.size));
-      } else {
-        hyp_log (3u, "Mapped debug region <%d> for HLOS", value);
-      }
-
-      ++value;
-    } while (value < hyp_num_debug_ranges);
+    result = VMMap (AC_VM_HLOS, &mapAttr);
+    if (result != 0) {
+      hyp_log (4u, "Failed to map debug region for HLOS 0x%x:0x%x", LODWORD (mapAttr.inputAddr), LODWORD (mapAttr.size));
+    } else {
+      hyp_log (3u, "Mapped debug region <%d> for HLOS", range_count);
+    }
   }
 }
 
-// Original: 0x8571333c
-void
+//
+// Shared IMEM cookie that receives the address of g_hyp_el1_spInfo, with the
+// save-area format in its low bits.
+//
+#define HYP_EL1_SP_TABLE_IMEM_ADDR  0x146BFB20ULL
+
+/**
+  Publish the EL1 register save area (g_hyp_el1_spInfo) and its format in
+  shared IMEM, for the debug/dump tooling.
+
+  Original: 0x8571333c
+**/
+extern inline __attribute__ ((always_inline)) void
 hyp_config_el1_sp_table_addr (
   el1_register_saving_foramt_version  format
   )
 {
-  (*(volatile uint64 *)0x146BFB20ULL) = (uint32)format | (uint64)&g_hyp_el1_spInfo;
+  volatile uint64  *addr_p = (volatile uint64 *)HYP_EL1_SP_TABLE_IMEM_ADDR;
+
+  *addr_p = (uint32)format | (uint64)&g_hyp_el1_spInfo;
 }
 
 // Original: 0x8571335c
@@ -1158,521 +1184,417 @@ hyp_global_consts_init (
   }
 }
 
-// Original: 0x85713494
+#define DAL_SUCCESS  0    // DALResult success code
+
+/**
+  Copy a devcfg array of (start, length) pairs into a fixed-size table and
+  clamp its element count, as hyp_devcfg_init does for every range property.
+
+  @param  Handle  Property handle to read from.
+  @param  Name    Property name.
+  @param  Count   Global element count; replaced by the number of pairs copied.
+  @param  Table   Global uint32 [N][2] table.
+**/
+#define HYP_DEVCFG_GET_RANGES(Handle, Name, Count, Table)                             \
+  do {                                                                                \
+    range_count = 0;                                                                  \
+    if (DALSYS_GetPropertyValue ((Handle), Name, 0, &PropVar) != DAL_SUCCESS) {       \
+      hyp_log (3u, "hyp_devcfg_init: Could not find property: " Name);                \
+    } else {                                                                          \
+      for (range_count = 0;                                                           \
+           (range_count < (Count))                                                    \
+           && (range_count < sizeof (Table) / sizeof ((Table)[0]))                    \
+           && (range_count < PropVar.dwLen / 2);                                      \
+           range_count++)                                                             \
+      {                                                                               \
+        (Table)[range_count][0] = PropVar.Val.pdwVal[2 * range_count];                \
+        (Table)[range_count][1] = PropVar.Val.pdwVal[2 * range_count + 1];            \
+      }                                                                               \
+    }                                                                                 \
+                                                                                      \
+    (Count) = range_count;                                                            \
+  } while (0)
+
+/**
+  Read the hypervisor configuration from devcfg ("/dev/hyp" and the OEM
+  "/dev/hyp_config_oem" collection) into the hyp_* globals.
+
+  Inlined into hyp_mm_cold_init in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+hyp_devcfg_init (
+  void
+  )
+{
+  DevCfgMemAddr      hProps[2];
+  DevCfgMemAddr      hProps_oem[2];
+  uint32             range_count;
+  DALSYSPropertyVar  PropVar;
+
+  if (DALSYS_GetDALPropertyHandleStr ("/dev/hyp", (DALSYSPropertyHandle)hProps) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find properties collection");
+    return;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_enable_dvm", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_enable_dvm = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_tph_debug_loading", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find oem property");
+  } else {
+    g_hyp_tph_debug_loading = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_ipa_based_safe_eco_swa", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_ipa_based_safe_eco_swa property");
+  } else {
+    hyp_ipa_based_safe_eco_swa = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_safe_eco_swa", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_safe_eco_swa property");
+  } else {
+    hyp_safe_eco_swa = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_dcc_sram_base", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_sram_base property");
+  } else {
+    hyp_dcc_sram_base = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_dcc_sram_size", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_sram_size property");
+  } else {
+    hyp_dcc_sram_size = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_dcc_config_base", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_config_base property");
+  } else {
+    hyp_dcc_config_base = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_dcc_config_size", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_config_size property");
+  } else {
+    hyp_dcc_config_size = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetDALPropertyHandleStrEx ("/dev/hyp_config_oem", (DALSYSPropertyHandle)hProps_oem, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find oem properties collection");
+    return;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_secure_mor_enabled", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_secure_mor_enabled property");
+  } else {
+    hyp_secure_mor_enabled = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_secure_launch_enabled", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find oem property");
+  } else {
+    hyp_secure_launch_enabled = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mdp_db_start", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_mdp_db_start = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mdp_db_len", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_mdp_db_len = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_tz_reserved_start", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_tz_reserved_start = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_tz_reserved_len", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_tz_reserved_len = PropVar.Val.dwVal;
+  }
+
+  // Stock reads this one from the base collection, not the OEM one.
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_secure_dcc_enable", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find the property hyp_secure_dcc_enable");
+  } else {
+    hyp_secure_dcc_enabled = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_clean_evict_SWA_flag", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find the hyp_clean_evict_SWA_flag");
+  } else {
+    hyp_clean_evict_SWA_flag = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_map_debug_ranges_flag", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find the hyp_map_debug_ranges_flag");
+  } else {
+    hyp_map_debug_ranges_flag = PropVar.Val.dwVal;
+  }
+
+  // The count property name in the log differs from the property itself in stock.
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_protected_ranges", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_prot_ranges");
+  } else {
+    hyp_num_protected_ranges = PropVar.Val.dwVal;
+  }
+
+  HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_protected_ranges", hyp_num_protected_ranges, hyp_protected_ranges);
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_uncached_ranges", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_uncached_ranges");
+  } else {
+    hyp_num_uncached_ranges = PropVar.Val.dwVal;
+  }
+
+  HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_uncached_ranges", hyp_num_uncached_ranges, hyp_uncached_ranges);
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_debug_ranges", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_debug_ranges");
+  } else {
+    hyp_num_debug_ranges = PropVar.Val.dwVal;
+  }
+
+  HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_debug_ranges", hyp_num_debug_ranges, hyp_debug_ranges);
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_sk_map_reserved_ranges", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_sk_map_reserved_ranges");
+  } else {
+    hyp_num_sk_map_reserved_ranges = PropVar.Val.dwVal;
+  }
+
+  HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_sk_map_reserved_ranges", hyp_num_sk_map_reserved_ranges, hyp_sk_map_reserved_ranges);
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_socdata_exclude_range", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_socdata_exclude_range");
+  } else {
+    hyp_num_socdata_exclude_range = PropVar.Val.dwVal;
+  }
+
+  HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_socdata_exclude_range", hyp_num_socdata_exclude_range, hyp_socdata_exclude_range);
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_plat_types_count", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_fusion_plat_types_count");
+  } else {
+    hyp_fusion_plat_types_count = PropVar.Val.dwVal;
+  }
+
+  // Unlike the other tables, stock does not write the copied count back here.
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_remap_regions_table", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
+  } else {
+    for (range_count = 0;
+         (range_count < hyp_fusion_plat_types_count)
+         && (range_count < sizeof (hyp_fusion_remap_regions_table) / sizeof (hyp_fusion_remap_regions_table[0]))
+         && (range_count < PropVar.dwLen / 2);
+         range_count++)
+    {
+      hyp_fusion_remap_regions_table[range_count][0] = PropVar.Val.pdwVal[2 * range_count];
+      hyp_fusion_remap_regions_table[range_count][1] = PropVar.Val.pdwVal[2 * range_count + 1];
+    }
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_enable_smc_log", 0, &PropVar) != DAL_SUCCESS) {
+    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
+  } else {
+    hyp_enable_smc_log = PropVar.Val.dwVal;
+  }
+}
+
+//
+// Secure MOR (memory overwrite request) SMC interface.
+//
+#define TZ_SEC_HALT_STATUS_ID        0x02000608u  // query the secure-halt (MOR) flag
+#define TZ_SEC_HALT_STATUS_PARAM_ID  0x80000000u
+#define TZ_SECURE_MOR_REGIONS_ID     0x0200090Bu  // hand the zeroed DDR regions to TZ
+#define TZ_SECURE_MOR_REGIONS_PARAM  0x80000013u
+#define PSCI_SYSTEM_RESET_ID         0x04000009u
+#define SECURE_MOR_MAX_REGIONS       0x22u        // entries in the ddrMapTable buffer
+
+/**
+  Map one DDR region into the hypervisor stage 1 and zero it.
+
+  Inlined into hyp_mm_cold_init (through secure_mor) in stock (no symbol).
+
+  @param[in] region_start  Region physical address.
+  @param[in] region_size   Region length in bytes.
+**/
+static inline __attribute__ ((always_inline)) void
+secure_mor_zero (
+  uint64  region_start,
+  uint64  region_size
+  )
+{
+  VMMapAttr_t  vm_map_attr = {
+    .size       = region_size,
+    .inputAddr  = region_start,
+    .outputAddr = region_start,
+    .perm       = VM_PERM_RW,
+    .shareAttr  = VM_SHARE_DEFAULT,
+    .cacheAttr  = VM_CACHE_DEFAULT,
+  };
+  IxErrnoType  result;
+
+  result = VMMap (AC_VM_HYP, &vm_map_attr);
+  if (result != E_SUCCESS) {
+    hyp_log (3u, "ERROR: memory region not mapped for sec mor: %d\n", result);
+  } else {
+    hyp_memclear_cached_aligned128bytes ((void *)region_start, region_size);
+  }
+}
+
+/**
+  Secure MOR: when TZ reports that a memory overwrite was requested, zero all
+  HLOS DDR (except the TZ reserved range) and reset the device; then report
+  the HLOS DDR regions to TZ.
+
+  Inlined into hyp_mm_cold_init in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+secure_mor (
+  void
+  )
+{
+  IxErrnoType     result;
+  uint32          ramPartCount = 0;
+  volatile int    debug        = 0;
+  int             mor_status;
+  hyp_smc_rsp_t   rsp          = { 0 };
+  memory_region   *ddrMapTable;
+
+  (void)debug;
+
+  ddrMapTable = (memory_region *)hyp_alloc_buffer_shm_bridge (SECURE_MOR_MAX_REGIONS * sizeof (memory_region));
+  if (ddrMapTable == NULL) {
+    hyp_log (4u, "ERROR : Failed hyp_alloc_buffer_shm_bridge in secure_mor");
+  }
+
+  result = hyp_make_smc (TZ_SEC_HALT_STATUS_ID, TZ_SEC_HALT_STATUS_PARAM_ID, 0x7FFFFFFFu, 1u, 1u, &rsp);
+  if (result != E_SUCCESS) {
+    hyp_log (4u, "ERROR : Failed to get sec halt status.");
+    mor_status = 1;
+  } else {
+    mor_status = (int)rsp.data[0];
+  }
+
+  if (get_HLOS_ddrMap (ddrMapTable, &ramPartCount, SECURE_MOR_MAX_REGIONS) != 0) {
+    hyp_log (4u, "Failed get_HLOS_ddrMap in secure_mor");
+  }
+
+  {
+    uint32  i;
+
+    for (i = 0; i < ramPartCount; i++) {
+      if (hypExcludeRegionFromRamPartition (
+            hyp_tz_reserved_start,
+            hyp_tz_reserved_len,
+            i,
+            ddrMapTable,
+            SECURE_MOR_MAX_REGIONS,
+            &ramPartCount
+            ) != 0)
+      {
+        hyp_log (4u, "Failed hypExcludeRegionFromRamPartition in secure_mor");
+      }
+
+      if ((mor_status == 1) && (ddrMapTable[i].length != 0)) {
+        secure_mor_zero (ddrMapTable[i].address, ddrMapTable[i].length);
+      }
+    }
+  }
+
+  if (mor_status == 1) {
+    pm_app_mor_set_sdam_flag (1u);
+    hyp_make_smc (PSCI_SYSTEM_RESET_ID, 0, 0x7FFFFFFFu, 1u, 1u, NULL);
+    hyp_log (4u, "ERROR : PSCI Reset Failed");
+  }
+
+  cache_d_clean_and_inval_region ((v_addr_t)ddrMapTable, ramPartCount * sizeof (memory_region));
+  result = hyp_make_smc (
+             TZ_SECURE_MOR_REGIONS_ID,
+             TZ_SECURE_MOR_REGIONS_PARAM,
+             0x7FFFFFFFu,
+             1u,
+             0,
+             ddrMapTable,
+             ramPartCount * sizeof (memory_region),
+             0,
+             &rsp
+             );
+  if (result != E_SUCCESS) {
+    hyp_log (4u, "ERROR : TZ_SECURE_MOR_REGIONS_ID SMC failed");
+  } else if (rsp.data[0] != 0) {
+    hyp_log (4u, "ERROR : TZ_SECURE_MOR_REGIONS_ID returned failure");
+  }
+
+  if (ddrMapTable != NULL) {
+    hyp_free_buffer_shm_bridge ((uint64 *)ddrMapTable, SECURE_MOR_MAX_REGIONS * sizeof (memory_region));
+  }
+}
+
+/**
+  Cold-boot memory management init: read devcfg, build the hypervisor page
+  tables, run secure MOR, set up stage 2 access control and the drivers that
+  depend on it, then publish the EL1 save area.
+
+  Original: 0x85713494
+**/
 void
 hyp_mm_cold_init (
   uint64_t  image_data_start_addr,
   uint64_t  image_data_end_addr
   )
 {
-  uint64                       value;
-  uint64                       hyp_num_protected_ranges2;
-  uint32                       *inputAddr;
-  uint32                       *ptr;
-  uint64                       hidword;
-  uint32                       value2;
-  uint64                       value3;
-  uint64                       hyp_num_uncached_ranges2;
-  uint32                       *input_addr;
-  uint32                       *ptr2;
-  uint64                       hidword2;
-  uint32                       value4;
-  uint64                       value5;
-  uint64                       hyp_num_debug_ranges2;
-  uint32                       *input_addr2;
-  uint32                       *ptr3;
-  uint64                       hidword3;
-  uint32                       value6;
-  uint64                       value7;
-  uint64                       hyp_num_sk_map_reserved_ranges2;
-  uint32                       *input_addr3;
-  uint32                       *ptr4;
-  uint64                       hidword4;
-  uint32                       value8;
-  uint64                       value9;
-  uint64                       hyp_num_socdata_exclude_range2;
-  uint32                       *input_addr4;
-  uint32                       *ptr5;
-  uint64                       hidword5;
-  uint32                       value10;
-  ram_part_export_table_entry  *ddr_map_table;
-  int                          value11;
-  uint32                       value12;
-  uint32                       index;
-  uint64_t                     length;
-  uint64_t                     address;
-  IxErrnoType                  mor_status;
-  uint64                       hyp_fusion_plat_types_count2;
-  uint32                       *addr_p;
-  uint64                       value13;
-  uint32                       *ptr6;
-  uint64                       hidword6;
-  uint32                       value14;
-  VMMapAttr_t                  pDALPropVar;
-  DALSYSMemAddr                h_dalprops[2];
-  DALSYSMemAddr                hDALProps[3];
+  el1_register_saving_foramt_version  format;
+  IxErrnoType                         ret;
 
-  if (DALSYS_GetDALPropertyHandleStr ("/dev/hyp", hDALProps)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find properties collection");
-    goto LABEL_123;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_enable_dvm", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property");
-  } else {
-    hyp_enable_dvm = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_tph_debug_loading", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find oem property");
-  } else {
-    g_hyp_tph_debug_loading = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_ipa_based_safe_eco_swa", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_ipa_based_safe_eco_swa property");
-  } else {
-    hyp_ipa_based_safe_eco_swa = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_safe_eco_swa", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_safe_eco_swa property");
-  } else {
-    hyp_safe_eco_swa = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_dcc_sram_base", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_sram_base property");
-  } else {
-    hyp_dcc_sram_base = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_dcc_sram_size", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_sram_size property");
-  } else {
-    hyp_dcc_sram_size = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_dcc_config_base", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_config_base property");
-  } else {
-    hyp_dcc_config_base = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_dcc_config_size", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_dcc_config_size property");
-  } else {
-    hyp_dcc_config_size = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetDALPropertyHandleStrEx ("/dev/hyp_config_oem", h_dalprops, DEVCFG_PROP_INFO_OEM)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find oem properties collection");
-    goto LABEL_123;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_secure_mor_enabled", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find hyp_secure_mor_enabled property");
-  } else {
-    hyp_secure_mor_enabled = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_secure_launch_enabled", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find oem property");
-  } else {
-    hyp_secure_launch_enabled = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_mdp_db_start", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property");
-  } else {
-    hyp_mdp_db_start = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_mdp_db_len", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property");
-  } else {
-    hyp_mdp_db_len = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_tz_reserved_start", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property");
-  } else {
-    hyp_tz_reserved_start = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_tz_reserved_len", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property");
-  } else {
-    hyp_tz_reserved_len = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_secure_dcc_enable", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find the property hyp_secure_dcc_enable");
-  } else {
-    hyp_secure_dcc_enabled = LODWORD (pDALPropVar.inputAddr);
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_clean_evict_SWA_flag", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find the hyp_clean_evict_SWA_flag");
-  } else {
-    hyp_clean_evict_SWA_flag = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_map_debug_ranges_flag", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find the hyp_map_debug_ranges_flag");
-  } else {
-    hyp_map_debug_ranges_flag = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_num_protected_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_prot_ranges");
-  } else {
-    hyp_num_protected_ranges = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_protected_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_protected_ranges");
-LABEL_61:
-    value = 0;
-    goto LABEL_62;
-  }
-
-  hyp_num_protected_ranges2 = hyp_num_protected_ranges;
-  if (!hyp_num_protected_ranges) {
-    goto LABEL_61;
-  }
-
-  inputAddr = (uint32 *)pDALPropVar.inputAddr;
-  value     = 0;
-  ptr       = &hyp_protected_ranges[0][1];
-  hidword   = HIDWORD (pDALPropVar.size) >> 1;
-  do {
-    if (value > 0xF) {
-      break;
-    }
-
-    if (value >= hidword) {
-      break;
-    }
-
-    ++value;
-    *(ptr - 1) = *inputAddr;
-    value2     = inputAddr[1];
-    inputAddr += 2;
-    *ptr       = value2;
-    ptr       += 2;
-  } while (value < hyp_num_protected_ranges2);
-
-LABEL_62:
-  hyp_num_protected_ranges = value;
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_num_uncached_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_uncached_ranges");
-  } else {
-    hyp_num_uncached_ranges = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_uncached_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_uncached_ranges");
-LABEL_73:
-    value3 = 0;
-    goto LABEL_74;
-  }
-
-  hyp_num_uncached_ranges2 = hyp_num_uncached_ranges;
-  if (!hyp_num_uncached_ranges) {
-    goto LABEL_73;
-  }
-
-  input_addr = (uint32 *)pDALPropVar.inputAddr;
-  value3     = 0;
-  ptr2       = &hyp_uncached_ranges[0][1];
-  hidword2   = HIDWORD (pDALPropVar.size) >> 1;
-  do {
-    if (value3 > 0xF) {
-      break;
-    }
-
-    if (value3 >= hidword2) {
-      break;
-    }
-
-    ++value3;
-    *(ptr2 - 1) = *input_addr;
-    value4      = input_addr[1];
-    input_addr += 2;
-    *ptr2       = value4;
-    ptr2       += 2;
-  } while (value3 < hyp_num_uncached_ranges2);
-
-LABEL_74:
-  hyp_num_uncached_ranges = value3;
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_num_debug_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_debug_ranges");
-  } else {
-    hyp_num_debug_ranges = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_debug_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_debug_ranges");
-LABEL_85:
-    value5 = 0;
-    goto LABEL_86;
-  }
-
-  hyp_num_debug_ranges2 = hyp_num_debug_ranges;
-  if (!hyp_num_debug_ranges) {
-    goto LABEL_85;
-  }
-
-  input_addr2 = (uint32 *)pDALPropVar.inputAddr;
-  value5      = 0;
-  ptr3        = &hyp_debug_ranges[0][1];
-  hidword3    = HIDWORD (pDALPropVar.size) >> 1;
-  do {
-    if (value5 > 0xF) {
-      break;
-    }
-
-    if (value5 >= hidword3) {
-      break;
-    }
-
-    ++value5;
-    *(ptr3 - 1)  = *input_addr2;
-    value6       = input_addr2[1];
-    input_addr2 += 2;
-    *ptr3        = value6;
-    ptr3        += 2;
-  } while (value5 < hyp_num_debug_ranges2);
-
-LABEL_86:
-  hyp_num_debug_ranges = value5;
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_num_sk_map_reserved_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_sk_map_reserved_ranges");
-  } else {
-    hyp_num_sk_map_reserved_ranges = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_sk_map_reserved_ranges", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_sk_map_reserved_ranges");
-LABEL_97:
-    value7 = 0;
-    goto LABEL_98;
-  }
-
-  hyp_num_sk_map_reserved_ranges2 = hyp_num_sk_map_reserved_ranges;
-  if (!hyp_num_sk_map_reserved_ranges) {
-    goto LABEL_97;
-  }
-
-  input_addr3 = (uint32 *)pDALPropVar.inputAddr;
-  value7      = 0;
-  ptr4        = &hyp_sk_map_reserved_ranges[0][1];
-  hidword4    = HIDWORD (pDALPropVar.size) >> 1;
-  do {
-    if (value7 > 7) {
-      break;
-    }
-
-    if (value7 >= hidword4) {
-      break;
-    }
-
-    ++value7;
-    *(ptr4 - 1)  = *input_addr3;
-    value8       = input_addr3[1];
-    input_addr3 += 2;
-    *ptr4        = value8;
-    ptr4        += 2;
-  } while (value7 < hyp_num_sk_map_reserved_ranges2);
-
-LABEL_98:
-  hyp_num_sk_map_reserved_ranges = value7;
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_num_socdata_exclude_range", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_num_socdata_exclude_range");
-  } else {
-    hyp_num_socdata_exclude_range = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_socdata_exclude_range", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_socdata_exclude_range");
-  } else {
-    hyp_num_socdata_exclude_range2 = hyp_num_socdata_exclude_range;
-    if (hyp_num_socdata_exclude_range) {
-      input_addr4 = (uint32 *)pDALPropVar.inputAddr;
-      value9      = 0;
-      ptr5        = &hyp_socdata_exclude_range[0][1];
-      hidword5    = HIDWORD (pDALPropVar.size) >> 1;
-      do {
-        if (value9 > 7) {
-          break;
-        }
-
-        if (value9 >= hidword5) {
-          break;
-        }
-
-        ++value9;
-        *(ptr5 - 1)  = *input_addr4;
-        value10      = input_addr4[1];
-        input_addr4 += 2;
-        *ptr5        = value10;
-        ptr5        += 2;
-      } while (value9 < hyp_num_socdata_exclude_range2);
-
-      goto LABEL_110;
-    }
-  }
-
-  value9 = 0;
-LABEL_110:
-  hyp_num_socdata_exclude_range = value9;
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_fusion_plat_types_count", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_fusion_plat_types_count");
-  } else {
-    hyp_fusion_plat_types_count = pDALPropVar.inputAddr;
-  }
-
-  if (DALSYS_GetPropertyValue (hDALProps, "hyp_fusion_remap_regions_table", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
-  } else {
-    hyp_fusion_plat_types_count2 = hyp_fusion_plat_types_count;
-    if (hyp_fusion_plat_types_count) {
-      addr_p   = (uint32 *)pDALPropVar.inputAddr;
-      value13  = 0;
-      ptr6     = &hyp_fusion_remap_regions_table[0][1];
-      hidword6 = HIDWORD (pDALPropVar.size) >> 1;
-      do {
-        if (value13 > 3) {
-          break;
-        }
-
-        if (value13 >= hidword6) {
-          break;
-        }
-
-        ++value13;
-        *(ptr6 - 1) = *addr_p;
-        value14     = addr_p[1];
-        addr_p     += 2;
-        *ptr6       = value14;
-        ptr6       += 2;
-      } while (value13 < hyp_fusion_plat_types_count2);
-    }
-  }
-
-  if (DALSYS_GetPropertyValue (h_dalprops, "hyp_enable_smc_log", 0, (DALSYSPropertyVar *)&pDALPropVar)) {
-    hyp_log (3u, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
-  } else {
-    hyp_enable_smc_log = pDALPropVar.inputAddr;
-  }
-
-LABEL_123:
+  hyp_devcfg_init ();
   hyp_global_consts_init ();
   hypPTAddrStartInit ();
-  if (VMManagerInit (1u)) {
+
+  ret = VMManagerInit (TRUE);
+  if (ret != E_SUCCESS) {
     hyp_log (4u, "VMManagerInit failed");
   }
 
   initHypPT (image_data_start_addr, image_data_end_addr);
   if (hyp_secure_mor_enabled) {
-    LODWORD (h_dalprops[0]) = 0;
-    __builtin_memset (hDALProps, 0, sizeof (hDALProps));
-    ddr_map_table = (ram_part_export_table_entry *)hyp_alloc_buffer_shm_bridge (0x220u);
-    if (!ddr_map_table) {
-      hyp_log (4u, "ERROR : Failed hyp_alloc_buffer_shm_bridge in secure_mor");
-    }
-
-    if (hyp_make_smc (0x2000608u, 0x80000000, 0x7FFFFFFFu, 1u, 1u, hDALProps)) {
-      hyp_log (4u, "ERROR : Failed to get sec halt status.");
-      value11 = 1;
-    } else {
-      value11 = hDALProps[0];
-    }
-
-    if (get_HLOS_ddrMap (ddr_map_table, (uint32 *)h_dalprops, 0x22u)) {
-      hyp_log (4u, "Failed get_HLOS_ddrMap in secure_mor");
-    }
-
-    value12 = h_dalprops[0];
-    if (LODWORD (h_dalprops[0])) {
-      index = 0;
-      do {
-        if (hypExcludeRegionFromRamPartition (
-              hyp_tz_reserved_start,
-              hyp_tz_reserved_len,
-              index,
-              ddr_map_table,
-              0x22u,
-              (uint32 *)h_dalprops
-              ))
-        {
-          hyp_log (4u, "Failed hypExcludeRegionFromRamPartition in secure_mor");
-        }
-
-        if (value11 == 1) {
-          length = ddr_map_table[index].length;
-          if (length) {
-            address                            = ddr_map_table[index].address;
-            *(_QWORD *) &pDALPropVar.cacheAttr = 15;
-            pDALPropVar.size                   = length;
-            pDALPropVar.inputAddr              = address;
-            pDALPropVar.outputAddr             = address;
-            *(_QWORD *) &pDALPropVar.perm      = 6;
-            mor_status                         = VMMap (AC_VM_HYP, &pDALPropVar);
-            if (mor_status) {
-              hyp_log (3u, "ERROR: memory region not mapped for sec mor: %d\n", mor_status);
-            } else {
-              hyp_memclear_cached_aligned128bytes (address, length);
-            }
-          }
-        }
-
-        value12 = h_dalprops[0];
-        ++index;
-      } while (index < LODWORD (h_dalprops[0]));
-    }
-
-    if (value11 == 1) {
-      pm_app_mor_set_sdam_flag (1u);
-      hyp_make_smc (0x4000009u, 0, 0x7FFFFFFFu, 1u, 1u, 0);
-      hyp_log (4u, "ERROR : PSCI Reset Failed");
-      value12 = h_dalprops[0];
-    }
-
-    cache_d_clean_and_inval_region ((v_addr_t)ddr_map_table, 16LL * value12);
-    if (hyp_make_smc (0x200090Bu, 0x80000013, 0x7FFFFFFFu, 1u, 0, ddr_map_table, 16LL * LODWORD (h_dalprops[0]), 0, hDALProps)) {
-      hyp_log (4u, "ERROR : TZ_SECURE_MOR_REGIONS_ID SMC failed");
-    } else if (hDALProps[0]) {
-      hyp_log (4u, "ERROR : TZ_SECURE_MOR_REGIONS_ID returned failure");
-    }
-
-    if (ddr_map_table) {
-      hyp_free_buffer_shm_bridge (&ddr_map_table->address, 0x220u);
-    }
+    secure_mor ();
   }
 
-  if (ACStaticConfigInit ()) {
+  if (ACStaticConfigInit () != 0) {
     hyp_log (4u, "Failed to setup stage2 PTs");
   }
 
-  if (unmap_Hyp_from_HLOS_S2 ()) {
+  if (unmap_Hyp_from_HLOS_S2 () != 0) {
     hyp_log (4u, "Failed to unmap PT area from HLOS VM");
   }
 
   ChipInfo_Init ();
   PlatformInfo_Init ();
   map_DIAG_Regions_to_HLOS_S2 ();
-  if (DalConfigChkHypX ()) {
+  if (DalConfigChkHypX () != 0) {
     hyp_log (3u, "~~~~~HYPX REGISTRATION FAILED~~~~~ Reason: 0x%x", bHypXPropHandle);
-    if (!kp_register (&hypxTrapHandler, &hypx_perm_fault_handler)) {
-      if (map_HLOS_for_Hypx ()) {
+    if (kp_register (&hypxTrapHandler, &hypx_perm_fault_handler) == 0) {
+      if (map_HLOS_for_Hypx () != E_SUCCESS) {
         hyp_log (4u, "Failed to map HLOS for HypX");
       }
     }
   }
 
-  if (pm_init ()) {
+  if (pm_init () != 0) {
     hyp_log (4u, "Failed to configure PMIC access control");
   }
 
@@ -1688,8 +1610,10 @@ LABEL_123:
   protect_oem_ranges ();
   DCC_HYP_Parser_CheckAndEnable_BlackListing ();
   SMMU_hackVirtualizationImpl ();
-  (*(volatile uint64 *)0x146BFB20ULL) = (char *)g_hyp_el1_spInfo.percore_sp_stg + 1;
-  bHypColdBootComplete                = 1;
+
+  format = QHEE;
+  hyp_config_el1_sp_table_addr (format);
+  bHypColdBootComplete = 1;
 }
 
 // Original: 0x857141b8

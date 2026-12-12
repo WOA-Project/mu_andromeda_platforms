@@ -537,7 +537,343 @@ ElfImage_ctor (
   return elfImage64Ctor (me, ef, base);
 }
 
-// Original: 0x85739f38
+//
+// ELF constants used by the image constructors.
+//
+#define EM_ARM            40    // e_machine: 32-bit ARM
+#define EM_AARCH64        183   // e_machine: AArch64
+#define PT_LOAD           1     // p_type: loadable segment
+#define PT_DYNAMIC        2     // p_type: dynamic linking table
+#define ELF_MAX_RANGES    8     // capacity of ElfImage.ranges[]
+
+#define DT_NEEDED    1          // d_tag values consumed by popRelocInfo32/64
+#define DT_PLTRELSZ  2
+#define DT_HASH      4
+#define DT_STRTAB    5
+#define DT_SYMTAB    6
+#define DT_RELA      7
+#define DT_RELASZ    8
+#define DT_RELAENT   9
+#define DT_STRSZ     10
+#define DT_REL       17
+#define DT_RELSZ     18
+#define DT_RELENT    19
+#define DT_PLTREL    20
+#define DT_JMPREL    23
+
+/**
+  Saturating size_t addition.
+
+  Inlined into ElfImage32_ctor, ElfImage64_ctor and ElfImage_getAddr in stock (no symbol).
+
+  @param[in] a  First operand.
+  @param[in] b  Second operand.
+
+  @return a + b, or SIZE_MAX if the sum overflows.
+**/
+static inline __attribute__ ((always_inline)) size_t
+satAdd (
+  size_t  a,
+  size_t  b
+  )
+{
+  if (a >= ~b) {
+    return (size_t)-1;
+  }
+
+  return a + b;
+}
+
+/**
+  Walk the 64-bit dynamic table of an image and populate the relocation,
+  string, hash and symbol tables of the ElfImage.
+
+  Inlined into ElfImage64_ctor in stock (no symbol).
+
+  @param[in,out] me  Image whose dynTable/dynLen are already set.
+
+  @return ELFFILE_SUCCESS, or ELFFILE_ERROR if a table is malformed or not mapped.
+**/
+static inline __attribute__ ((always_inline)) ElfStatus
+popRelocInfo64 (
+  ElfImage  *me
+  )
+{
+  uint64_t   pltrelsz  = 0;
+  uint64_t   pltrel    = 0;
+  uint64_t   relaent   = 0;
+  uint64_t   relent    = 0;
+  uint64_t   strsz     = 0;
+  uint64_t   relasz    = 0;
+  uint64_t   relsz     = 0;
+  uint64_t   hash      = 0;
+  uint64_t   symtab    = 0;
+  uint64_t   strtab    = 0;
+  uint64_t   rela      = 0;
+  uint64_t   rel       = 0;
+  size_t     nbucket;
+  size_t     nchain;
+  size_t     hashLen;
+  _Bool      isPltRela = 0;
+  Elf64_Dyn  *dyns     = (Elf64_Dyn *)me->dynTable;
+  uint32_t   *hashAddr;
+
+  {
+    uint64_t  i;
+
+    for (i = 0; i < me->dynLen; i++) {
+      uint64_t  val = dyns[i].d_un.d_val;
+
+      switch (dyns[i].d_tag) {
+        case DT_NEEDED:   me->libnum++;
+          break;
+        case DT_PLTRELSZ: pltrelsz = val;
+          break;
+        case DT_HASH:     hash = val;
+          break;
+        case DT_STRTAB:   strtab = val;
+          break;
+        case DT_SYMTAB:   symtab = val;
+          break;
+        case DT_RELA:     rela = val;
+          break;
+        case DT_RELASZ:   relasz = val;
+          break;
+        case DT_RELAENT:  relaent = val;
+          break;
+        case DT_STRSZ:    strsz = val;
+          break;
+        case DT_REL:      rel = val;
+          break;
+        case DT_RELSZ:    relsz = val;
+          break;
+        case DT_RELENT:   relent = val;
+          break;
+        case DT_PLTREL:   isPltRela = (val == DT_RELA);
+          break;
+        case DT_JMPREL:   pltrel = val;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  if (relsz != 0) {
+    if (relent != sizeof (Elf64_Rel)) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relTable = ElfImage_getAddr (me, rel, relsz);
+    if (me->relTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relLen = relsz / sizeof (Elf64_Rel);
+  }
+
+  if (relasz != 0) {
+    if (relaent != sizeof (Elf64_Rela)) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relaTable = ElfImage_getAddr (me, rela, relasz);
+    if (me->relaTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relaLen = relasz / sizeof (Elf64_Rela);
+  }
+
+  if (pltrelsz != 0) {
+    me->isPltRela   = isPltRela;
+    me->pltrelTable = ElfImage_getAddr (me, pltrel, pltrelsz);
+    if (me->pltrelTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->pltrelLen = pltrelsz / (isPltRela ? sizeof (Elf64_Rela) : sizeof (Elf64_Rel));
+  }
+
+  me->stringTable = ElfImage_getAddr (me, strtab, strsz);
+  if ((strsz == 0) || (me->stringTable == NULL) || (me->stringTable[strsz - 1] != '\0')) {
+    return ELFFILE_ERROR;
+  }
+
+  me->stringLen = strsz;
+
+  hashAddr = (uint32_t *)ElfImage_getAddr (me, hash, 2 * sizeof (uint32_t));
+  if (hashAddr == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  nbucket       = hashAddr[0];
+  nchain        = hashAddr[1];
+  hashLen       = satAdd (satAdd (nbucket, nchain), 2);
+  me->hashTable = (uint32_t *)ElfImage_getAddr (me, hash, satMul (hashLen, sizeof (uint32_t)));
+  if (me->hashTable == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  me->hashLen  = hashLen;
+  me->nbucket  = nbucket;
+  me->symTable = ElfImage_getAddr (me, symtab, satMul (nchain, sizeof (Elf64_Sym)));
+  if (me->symTable == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  me->symLen = nchain;
+  return ELFFILE_SUCCESS;
+}
+
+/**
+  Walk the 32-bit dynamic table of an image and populate the relocation,
+  string, hash and symbol tables of the ElfImage.
+
+  Inlined into ElfImage32_ctor in stock (no symbol).
+
+  @param[in,out] me  Image whose dynTable/dynLen are already set.
+
+  @return ELFFILE_SUCCESS, or ELFFILE_ERROR if a table is malformed or not mapped.
+**/
+static inline __attribute__ ((always_inline)) ElfStatus
+popRelocInfo32 (
+  ElfImage  *me
+  )
+{
+  uint32_t   pltrelsz  = 0;
+  uint32_t   pltrel    = 0;
+  uint32_t   relaent   = 0;
+  uint32_t   relent    = 0;
+  uint32_t   strsz     = 0;
+  uint32_t   relasz    = 0;
+  uint32_t   relsz     = 0;
+  uint32_t   hash      = 0;
+  uint32_t   symtab    = 0;
+  uint32_t   strtab    = 0;
+  uint32_t   rela      = 0;
+  uint32_t   rel       = 0;
+  size_t     nbucket;
+  size_t     nchain;
+  size_t     hashLen;
+  _Bool      isPltRela = 0;
+  Elf32_Dyn  *dyns     = (Elf32_Dyn *)me->dynTable;
+  uint32_t   *hashAddr;
+
+  {
+    uint32_t  i;
+
+    for (i = 0; i < me->dynLen; i++) {
+      uint32_t  val = dyns[i].d_un.d_val;
+
+      switch (dyns[i].d_tag) {
+        case DT_NEEDED:   me->libnum++;
+          break;
+        case DT_PLTRELSZ: pltrelsz = val;
+          break;
+        case DT_HASH:     hash = val;
+          break;
+        case DT_STRTAB:   strtab = val;
+          break;
+        case DT_SYMTAB:   symtab = val;
+          break;
+        case DT_RELA:     rela = val;
+          break;
+        case DT_RELASZ:   relasz = val;
+          break;
+        case DT_RELAENT:  relaent = val;
+          break;
+        case DT_STRSZ:    strsz = val;
+          break;
+        case DT_REL:      rel = val;
+          break;
+        case DT_RELSZ:    relsz = val;
+          break;
+        case DT_RELENT:   relent = val;
+          break;
+        case DT_PLTREL:   isPltRela = (val == DT_RELA);
+          break;
+        case DT_JMPREL:   pltrel = val;
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  if (relsz != 0) {
+    if (relent != sizeof (Elf32_Rel)) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relTable = ElfImage_getAddr (me, rel, relsz);
+    if (me->relTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relLen = relsz / sizeof (Elf32_Rel);
+  }
+
+  if (relasz != 0) {
+    if (relaent != sizeof (Elf32_Rela)) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relaTable = ElfImage_getAddr (me, rela, relasz);
+    if (me->relaTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->relaLen = relasz / sizeof (Elf32_Rela);
+  }
+
+  if (pltrelsz != 0) {
+    me->isPltRela   = isPltRela;
+    me->pltrelTable = ElfImage_getAddr (me, pltrel, pltrelsz);
+    if (me->pltrelTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->pltrelLen = pltrelsz / (isPltRela ? sizeof (Elf32_Rela) : sizeof (Elf32_Rel));
+  }
+
+  me->stringTable = ElfImage_getAddr (me, strtab, strsz);
+  if ((strsz == 0) || (me->stringTable == NULL) || (me->stringTable[strsz - 1] != '\0')) {
+    return ELFFILE_ERROR;
+  }
+
+  me->stringLen = strsz;
+
+  hashAddr = (uint32_t *)ElfImage_getAddr (me, hash, 2 * sizeof (uint32_t));
+  if (hashAddr == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  nbucket       = hashAddr[0];
+  nchain        = hashAddr[1];
+  hashLen       = satAdd (satAdd (nbucket, nchain), 2);
+  me->hashTable = (uint32_t *)ElfImage_getAddr (me, hash, satMul (hashLen, sizeof (uint32_t)));
+  if (me->hashTable == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  me->hashLen  = hashLen;
+  me->nbucket  = nbucket;
+  me->symTable = ElfImage_getAddr (me, symtab, satMul (nchain, sizeof (Elf32_Sym)));
+  if (me->symTable == NULL) {
+    return ELFFILE_ERROR;
+  }
+
+  me->symLen = nchain;
+  return ELFFILE_SUCCESS;
+}
+
+/**
+  Construct a 64-bit ElfImage over an already loaded ELF: record the PT_LOAD
+  ranges, map the PT_DYNAMIC table and parse it.
+
+  Original: 0x85739f38
+**/
 ElfStatus
 ElfImage64_ctor (
   ElfImage   *me,
@@ -545,276 +881,66 @@ ElfImage64_ctor (
   uintptr_t  base
   )
 {
-  uint32_t    machine;
-  size_t      phNum;
-  _QWORD      *pht;
-  _QWORD      *ptr;
-  size_t      i;
-  size_t      rangeLen;
-  uintptr_t   start2;
-  int64       value;
-  size_t      rangeLen2;
-  size_t      size;
-  size_t      *Addr;
-  uintptr_t   offset;
-  uintptr_t   offset2;
-  uintptr_t   offset3;
-  size_t      size2;
-  int64       value2;
-  uintptr_t   offset4;
-  bool        isPltRela2;
-  size_t      size3;
-  uintptr_t   offset5;
-  size_t      size4;
-  size_t      size5;
-  size_t      size6;
-  size_t      size7;
-  size_t      size8;
-  size_t      *size9;
-  size_t      size10;
-  size_t      size11;
-  uintptr_t   uintptr;
-  uintptr_t   uintptr2;
-  uintptr_t   uintptr3;
-  bool        flag;
-  size_t      size12;
-  void        *elfImageGetAddr;
-  size_t      size13;
-  void        *elfImageGetAddr2;
-  uintptr_t   offset6;
-  void        *elfImageGetAddr3;
-  size_t      pltrel;
-  const char  *elfImageGetAddr4;
-  ElfStatus   result;
-  uint32      *elfImageGetAddr5;
-  size_t      symLen2;
-  size_t      nbucket2;
-  size_t      hash;
-  uint32_t    *elfImageGetAddr6;
-  void        *elfImageGetAddr7;
-  uintptr_t   uintptr4;
-  size_t      dynSize;
+  const Elf64_Phdr  *dynHdr = NULL;
+  const Elf64_Phdr  *pht;
 
-  machine = ef->machine;
-  if ((machine != 183) && (machine != 40)) {
+  if ((ef->machine != EM_AARCH64) && (ef->machine != EM_ARM)) {
     return ELFFILE_ERROR;
   }
 
-  phNum    = ef->phNum;
   me->base = base;
-  if (!phNum) {
+  if (ef->phNum == 0) {
     return ELFFILE_ERROR;
   }
 
-  pht = ef->pht;
-  ptr = 0;
-  for (i = 0; i < phNum; ++i) {
-    if (*(_DWORD *)pht == 2) {
-      ptr = pht;
-    } else if (*(_DWORD *)pht == 1) {
-      rangeLen = me->rangeLen;
-      if (rangeLen > 7) {
-        return ELFFILE_ERROR;
-      }
+  pht = (const Elf64_Phdr *)ef->pht;
+  {
+    size_t  i;
 
-      start2                     = pht[2];
-      value                      = pht[5];
-      me->ranges[rangeLen].start = start2;
-      rangeLen2                  = me->rangeLen;
-      me->ranges[rangeLen2].end  = value + start2;
-      me->rangeLen               = rangeLen2 + 1;
-    }
+    for (i = 0; i < ef->phNum; i++) {
+      if (pht[i].p_type == PT_DYNAMIC) {
+        dynHdr = &pht[i];
+      } else if (pht[i].p_type == PT_LOAD) {
+        uintptr_t  start;
+        uintptr_t  end;
 
-    pht += 7;
-  }
-
-  if (!ptr) {
-    return ELFFILE_ERROR;
-  }
-
-  size         = ptr[4];
-  Addr         = (size_t *)ElfImage_getAddr (me, ptr[2], size);
-  me->dynTable = Addr;
-  if (!Addr) {
-    return ELFFILE_ERROR;
-  }
-
-  me->dynLen = size >> 4;
-  if (!(size >> 4)) {
-    offset3 = 0;
-    offset6 = 0;
-    offset4 = 0;
-    size6   = 0;
-    goto LABEL_45;
-  }
-
-  offset     = 0;
-  offset2    = 0;
-  offset3    = 0;
-  size2      = 0;
-  value2     = 0;
-  offset4    = 0;
-  isPltRela2 = 0;
-  size3      = 0;
-  offset5    = 0;
-  size4      = 0;
-  size5      = 0;
-  size6      = 0;
-  size7      = 0;
-  size8      = 0;
-  size9      = Addr + 1;
-  do {
-    switch (*(size9 - 1)) {
-      case 1uLL:
-        ++me->libnum;
-        break;
-      case 2uLL:
-        size3 = *size9;
-        break;
-      case 4uLL:
-        offset4 = *size9;
-        break;
-      case 5uLL:
-        offset3 = *size9;
-        break;
-      case 6uLL:
-        size2 = *size9;
-        break;
-      case 7uLL:
-        offset2 = *size9;
-        break;
-      case 8uLL:
-        size7 = *size9;
-        break;
-      case 9uLL:
-        size4 = *size9;
-        break;
-      case 0xAuLL:
-        size6 = *size9;
-        break;
-      case 0x11uLL:
-        offset = *size9;
-        break;
-      case 0x12uLL:
-        size8 = *size9;
-        break;
-      case 0x13uLL:
-        size5 = *size9;
-        break;
-      case 0x14uLL:
-        isPltRela2 = *size9 == 7;
-        break;
-      case 0x17uLL:
-        offset5 = *size9;
-        break;
-      default:
-        break;
-    }
-
-    ++value2;
-    size9 += 2;
-  } while (value2 != size >> 4);
-
-  if (size8) {
-    if (size5 != 16) {
-      return ELFFILE_ERROR;
-    }
-
-    uintptr4        = offset3;
-    dynSize         = size4;
-    size10          = size7;
-    size11          = size3;
-    uintptr         = offset2;
-    uintptr2        = offset5;
-    uintptr3        = offset4;
-    flag            = isPltRela2;
-    size12          = size2;
-    elfImageGetAddr = ElfImage_getAddr (me, offset, size8);
-    me->relTable    = elfImageGetAddr;
-    if (!elfImageGetAddr) {
-      return ELFFILE_ERROR;
-    }
-
-    offset2    = uintptr;
-    me->relLen = size8 >> 4;
-    size3      = size11;
-    size7      = size10;
-    offset3    = uintptr4;
-    size4      = dynSize;
-    size2      = size12;
-    isPltRela2 = flag;
-    offset4    = uintptr3;
-    offset5    = uintptr2;
-  }
-
-  if (size7) {
-    if (size4 != 24) {
-      return ELFFILE_ERROR;
-    }
-
-    size13           = size2;
-    elfImageGetAddr2 = ElfImage_getAddr (me, offset2, size7);
-    me->relaTable    = elfImageGetAddr2;
-    if (!elfImageGetAddr2) {
-      return ELFFILE_ERROR;
-    }
-
-    size2       = size13;
-    me->relaLen = size7 / 0x18;
-  }
-
-  offset6 = size2;
-  if (!size3) {
-    goto LABEL_45;
-  }
-
-  me->isPltRela    = isPltRela2;
-  elfImageGetAddr3 = ElfImage_getAddr (me, offset5, size3);
-  me->pltrelTable  = elfImageGetAddr3;
-  if (!elfImageGetAddr3) {
-    return ELFFILE_ERROR;
-  }
-
-  pltrel = size3 / 0x18;
-  if (!isPltRela2) {
-    pltrel = size3 >> 4;
-  }
-
-  me->pltrelLen = pltrel;
-LABEL_45:
-  elfImageGetAddr4 = (const char *)ElfImage_getAddr (me, offset3, size6);
-  result           = ELFFILE_ERROR;
-  me->stringTable  = elfImageGetAddr4;
-  if (size6 && elfImageGetAddr4) {
-    if (!elfImageGetAddr4[size6 - 1]) {
-      me->stringLen    = size6;
-      elfImageGetAddr5 = (uint32 *)ElfImage_getAddr (me, offset4, 8u);
-      if (elfImageGetAddr5) {
-        nbucket2         = *elfImageGetAddr5;
-        symLen2          = elfImageGetAddr5[1];
-        hash             = nbucket2 + symLen2 + 2;
-        elfImageGetAddr6 = (uint32_t *)ElfImage_getAddr (me, offset4, 4 * hash);
-        me->hashTable    = elfImageGetAddr6;
-        if (elfImageGetAddr6) {
-          me->hashLen      = hash;
-          me->nbucket      = nbucket2;
-          elfImageGetAddr7 = ElfImage_getAddr (me, offset6, 24 * symLen2);
-          me->symTable     = elfImageGetAddr7;
-          if (elfImageGetAddr7) {
-            me->symLen = symLen2;
-            return ELFFILE_SUCCESS;
-          }
+        if (me->rangeLen >= ELF_MAX_RANGES) {
+          return ELFFILE_ERROR;
         }
+
+        start                          = pht[i].p_vaddr;
+        end                            = start + pht[i].p_memsz;
+        me->ranges[me->rangeLen].start = start;
+        me->ranges[me->rangeLen].end   = end;
+        me->rangeLen++;
       }
     }
+  }
 
+  if (dynHdr == NULL) {
     return ELFFILE_ERROR;
   }
 
-  return result;
+  {
+    uint64_t  dynSize = dynHdr->p_filesz;
+
+    me->dynTable = ElfImage_getAddr (me, dynHdr->p_vaddr, dynSize);
+    if (me->dynTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->dynLen = dynSize / sizeof (Elf64_Dyn);
+  }
+
+  return popRelocInfo64 (me);
 }
 
-// Original: 0x8573a2c0
+/**
+  Construct a 32-bit ElfImage over an already loaded ELF: record the PT_LOAD
+  ranges, map the PT_DYNAMIC table and parse it.
+
+  Original: 0x8573a2c0
+**/
 ElfStatus
 ElfImage32_ctor (
   ElfImage   *me,
@@ -822,271 +948,58 @@ ElfImage32_ctor (
   uintptr_t  base
   )
 {
-  uint32_t    machine;
-  size_t      phNum;
-  _DWORD      *pht;
-  _DWORD      *ptr;
-  size_t      i;
-  size_t      rangeLen;
-  uintptr_t   start2;
-  int64       value;
-  size_t      rangeLen2;
-  uint32      size;
-  uint32      *Addr;
-  size_t      dynHdr;
-  int64       value2;
-  uint32      offset;
-  uint32      offset2;
-  uint32      offset3;
-  uint32      value3;
-  uint32      offset4;
-  bool        isPltRela2;
-  uint32      size2;
-  uint32      offset5;
-  uint32      value4;
-  uint32      value5;
-  uint32      size3;
-  uint32      size4;
-  uint32      dynSize;
-  uint32      *ptr2;
-  uint32      value6;
-  uint32      value7;
-  uint32      value8;
-  uint32      value9;
-  bool        flag;
-  uint32      value10;
-  void        *elfImageGetAddr;
-  uint32      value11;
-  void        *elfImageGetAddr2;
-  uint32      offset6;
-  void        *elfImageGetAddr3;
-  size_t      pltrelLen2;
-  const char  *elfImageGetAddr4;
-  ElfStatus   result;
-  uint32      *elfImageGetAddr5;
-  size_t      symLen2;
-  size_t      nbucket2;
-  size_t      hashLen2;
-  uint32_t    *elfImageGetAddr6;
-  void        *elfImageGetAddr7;
-  uint32      value12;
+  const Elf32_Phdr  *dynHdr = NULL;
+  const Elf32_Phdr  *pht;
 
-  machine = ef->machine;
-  if ((machine != 183) && (machine != 40)) {
+  if ((ef->machine != EM_AARCH64) && (ef->machine != EM_ARM)) {
     return ELFFILE_ERROR;
   }
 
-  phNum    = ef->phNum;
   me->base = base;
-  if (!phNum) {
+  if (ef->phNum == 0) {
     return ELFFILE_ERROR;
   }
 
-  pht = ef->pht;
-  ptr = 0;
-  for (i = 0; i < phNum; ++i) {
-    if (*pht == 2) {
-      ptr = pht;
-    } else if (*pht == 1) {
-      rangeLen = me->rangeLen;
-      if (rangeLen > 7) {
-        return ELFFILE_ERROR;
-      }
+  pht = (const Elf32_Phdr *)ef->pht;
+  {
+    size_t  i;
 
-      start2                     = (uint32)pht[2];
-      value                      = (uint32)pht[5];
-      me->ranges[rangeLen].start = start2;
-      rangeLen2                  = me->rangeLen;
-      me->ranges[rangeLen2].end  = value + start2;
-      me->rangeLen               = rangeLen2 + 1;
-    }
+    for (i = 0; i < ef->phNum; i++) {
+      if (pht[i].p_type == PT_DYNAMIC) {
+        dynHdr = &pht[i];
+      } else if (pht[i].p_type == PT_LOAD) {
+        uintptr_t  start;
+        uintptr_t  end;
 
-    pht += 8;
-  }
-
-  if (!ptr) {
-    return ELFFILE_ERROR;
-  }
-
-  size         = ptr[4];
-  Addr         = (uint32 *)ElfImage_getAddr (me, (uint32)ptr[2], size);
-  me->dynTable = Addr;
-  if (!Addr) {
-    return ELFFILE_ERROR;
-  }
-
-  dynHdr     = size >> 3;
-  me->dynLen = dynHdr;
-  if (!(_DWORD)dynHdr) {
-    offset3 = 0;
-    offset6 = 0;
-    offset4 = 0;
-    size3   = 0;
-    goto LABEL_46;
-  }
-
-  value2     = 0;
-  offset     = 0;
-  offset2    = 0;
-  offset3    = 0;
-  value3     = 0;
-  offset4    = 0;
-  isPltRela2 = 0;
-  size2      = 0;
-  offset5    = 0;
-  value4     = 0;
-  value5     = 0;
-  size3      = 0;
-  size4      = 0;
-  dynSize    = 0;
-  ptr2       = Addr + 1;
-  do {
-    switch (*(ptr2 - 1)) {
-      case 1u:
-        ++me->libnum;
-        break;
-      case 2u:
-        size2 = *ptr2;
-        break;
-      case 4u:
-        offset4 = *ptr2;
-        break;
-      case 5u:
-        offset3 = *ptr2;
-        break;
-      case 6u:
-        value3 = *ptr2;
-        break;
-      case 7u:
-        offset2 = *ptr2;
-        break;
-      case 8u:
-        size4 = *ptr2;
-        break;
-      case 9u:
-        value4 = *ptr2;
-        break;
-      case 0xAu:
-        size3 = *ptr2;
-        break;
-      case 0x11u:
-        offset = *ptr2;
-        break;
-      case 0x12u:
-        dynSize = *ptr2;
-        break;
-      case 0x13u:
-        value5 = *ptr2;
-        break;
-      case 0x14u:
-        isPltRela2 = *ptr2 == 7;
-        break;
-      case 0x17u:
-        offset5 = *ptr2;
-        break;
-      default:
-        break;
-    }
-
-    ++value2;
-    ptr2 += 2;
-  } while (value2 != dynHdr);
-
-  if (dynSize) {
-    if (value5 != 8) {
-      return ELFFILE_ERROR;
-    }
-
-    value12         = offset3;
-    value6          = size4;
-    value7          = size2;
-    value8          = value4;
-    value9          = offset4;
-    flag            = isPltRela2;
-    value10         = value3;
-    elfImageGetAddr = ElfImage_getAddr (me, offset, dynSize);
-    me->relTable    = elfImageGetAddr;
-    if (!elfImageGetAddr) {
-      return ELFFILE_ERROR;
-    }
-
-    value4     = value8;
-    me->relLen = dynSize >> 3;
-    size2      = value7;
-    size4      = value6;
-    offset3    = value12;
-    value3     = value10;
-    isPltRela2 = flag;
-    offset4    = value9;
-  }
-
-  if (size4) {
-    if (value4 != 12) {
-      return ELFFILE_ERROR;
-    }
-
-    value11          = value3;
-    elfImageGetAddr2 = ElfImage_getAddr (me, offset2, size4);
-    me->relaTable    = elfImageGetAddr2;
-    if (!elfImageGetAddr2) {
-      return ELFFILE_ERROR;
-    }
-
-    value3      = value11;
-    me->relaLen = size4 / 0xCuLL;
-  }
-
-  offset6 = value3;
-  if (!size2) {
-    goto LABEL_46;
-  }
-
-  me->isPltRela    = isPltRela2;
-  elfImageGetAddr3 = ElfImage_getAddr (me, offset5, size2);
-  me->pltrelTable  = elfImageGetAddr3;
-  if (!elfImageGetAddr3) {
-    return ELFFILE_ERROR;
-  }
-
-  LODWORD (pltrelLen2) = size2 / 0xC;
-  if (isPltRela2) {
-    pltrelLen2 = (uint32)pltrelLen2;
-  } else {
-    pltrelLen2 = size2 >> 3;
-  }
-
-  me->pltrelLen = pltrelLen2;
-LABEL_46:
-  elfImageGetAddr4 = (const char *)ElfImage_getAddr (me, offset3, size3);
-  result           = ELFFILE_ERROR;
-  me->stringTable  = elfImageGetAddr4;
-  if (size3 && elfImageGetAddr4) {
-    if (!elfImageGetAddr4[size3 - 1]) {
-      me->stringLen    = size3;
-      elfImageGetAddr5 = (uint32 *)ElfImage_getAddr (me, offset4, 8u);
-      if (elfImageGetAddr5) {
-        nbucket2         = *elfImageGetAddr5;
-        symLen2          = elfImageGetAddr5[1];
-        hashLen2         = nbucket2 + symLen2 + 2;
-        elfImageGetAddr6 = (uint32_t *)ElfImage_getAddr (me, offset4, 4 * hashLen2);
-        me->hashTable    = elfImageGetAddr6;
-        if (elfImageGetAddr6) {
-          me->hashLen      = hashLen2;
-          me->nbucket      = nbucket2;
-          elfImageGetAddr7 = ElfImage_getAddr (me, offset6, 16 * symLen2);
-          me->symTable     = elfImageGetAddr7;
-          if (elfImageGetAddr7) {
-            me->symLen = symLen2;
-            return ELFFILE_SUCCESS;
-          }
+        if (me->rangeLen >= ELF_MAX_RANGES) {
+          return ELFFILE_ERROR;
         }
+
+        start                          = pht[i].p_vaddr;
+        end                            = start + pht[i].p_memsz;
+        me->ranges[me->rangeLen].start = start;
+        me->ranges[me->rangeLen].end   = end;
+        me->rangeLen++;
       }
     }
+  }
 
+  if (dynHdr == NULL) {
     return ELFFILE_ERROR;
   }
 
-  return result;
+  {
+    uint32_t  dynSize = dynHdr->p_filesz;
+
+    me->dynTable = ElfImage_getAddr (me, dynHdr->p_vaddr, dynSize);
+    if (me->dynTable == NULL) {
+      return ELFFILE_ERROR;
+    }
+
+    me->dynLen = dynSize / sizeof (Elf32_Dyn);
+  }
+
+  return popRelocInfo32 (me);
 }
 
 // Original: 0x8573a648
@@ -1708,7 +1621,12 @@ ElfImage_findSymbol (
   return ELFFILE_ERROR;
 }
 
-// Original: 0x8573aeb8
+/**
+  Translate an image-relative offset into a pointer, provided the whole
+  [offset, offset + size) range lies inside one PT_LOAD range of the image.
+
+  Original: 0x8573aeb8
+**/
 void *
 ElfImage_getAddr (
   ElfImage   *me,
@@ -1716,28 +1634,17 @@ ElfImage_getAddr (
   size_t     size
   )
 {
-  size_t     rangeLen;
-  size_t     size2;
-  int64      value;
-  uintptr_t  *i;
+  uintptr_t  end = satAdd (offset, size);
 
-  rangeLen = me->rangeLen;
-  if (~size <= offset) {
-    size2 = -1;
-  } else {
-    size2 = size + offset;
-  }
+  {
+    size_t  i;
 
-  if (!rangeLen) {
-    return 0;
-  }
-
-  value = 0;
-  for (i = &me->ranges[0].end; *(i - 1) > offset || size2 > *i; i += 2) {
-    if (++value >= rangeLen) {
-      return 0;
+    for (i = 0; i < me->rangeLen; i++) {
+      if ((me->ranges[i].start <= offset) && (end <= me->ranges[i].end)) {
+        return (void *)(me->base + offset);
+      }
     }
   }
 
-  return (void *)(me->base + offset);
+  return NULL;
 }
