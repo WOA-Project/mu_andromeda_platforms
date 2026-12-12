@@ -1683,7 +1683,7 @@ ACSmmuMapAndUpdateListExt (
         mem_info.uSize       = attr.uSize;
         mem_info.uInputAddr  = attr.uInputAddr;
         mem_info.uOutputAddr = attr.uOutputAddr;
-        if (ACAddMemoryInMemoryList (&pHlosROMemoryTableHead, &mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
+        if (ACAddMemoryInMemoryList (&pHlosROMemoryTableHead, mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
           return eRetVal;
         }
       }
@@ -1711,7 +1711,7 @@ ACSmmuMapAndUpdateListExt (
     }
 
     if (pMemoryListHead != NULL) {
-      if (ACAddMemoryInMemoryList (pMemoryListHead, &mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
+      if (ACAddMemoryInMemoryList (pMemoryListHead, mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
         return AC_ERR_ADD_MEMORY_FROM_LIST_FAIL;
       }
     }
@@ -2128,7 +2128,7 @@ LABEL_20:
             memory_info.uOutputAddr = uOutputAddr;
             if ((uint32)ACAddMemoryInMemoryList (
                           &pSharedMemoryTableHead,
-                          &memory_info,
+                          memory_info,
                           uSharedVmMask,
                           Mask,
                           uWriteVmMask,
@@ -2214,7 +2214,7 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   {
     if (ACAddMemoryInMemoryList (
           &pMasterSideMPUProtectedMemoryTableHead,
-          &memory_info,
+          memory_info,
           pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved),
           pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved),
           pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved),
@@ -2231,7 +2231,7 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   {
     if (ACAddMemoryInMemoryList (
           &pSharedVMMemoryTableHead,
-          &memory_info,
+          memory_info,
           pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved),
           pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved),
           pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved),

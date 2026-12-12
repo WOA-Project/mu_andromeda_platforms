@@ -1,70 +1,69 @@
 /** @file
   QHYP port of ssg/securemsm/pil/src/img/hyp/pilsubsys_env.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Hypervisor environment of the PIL subsystem driver: stage 2 ownership
+  moves of subsystem and metadata memory between HLOS, the hypervisor and
+  the subsystem VMs, the PIL calls forwarded to TZ, and the syscall entry
+  points.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
+#define PIL_LOG_ERR(err)  hyp_log (3u, "%s [%lx]\n", __func__, (err))
+
 //
-// Local functions
+// Error codes of this file.
 //
-static int
-protect_metadata (
-  PILMemProtector  *me,
-  uintptr_t        addr,
-  size_t           size,
-  uintptr_t        *vaddr
-  );
+#define PIL_ERR_METADATA_RANGE  0x300038
+#define PIL_ERR_MAP_BAD_VMS     0x300042
+#define PIL_ERR_MAP_NO_MEMORY   0x300043
+#define PIL_ERR_MAP_FAILED      0x300044
+#define PIL_ERR_TZ_INIT_IMAGE   0x300045
+#define PIL_ERR_TZ_MEM_AREA     0x300046
+#define PIL_ERR_TZ_AUTH_RESET   0x300047
+#define PIL_ERR_TZ_UNLOCK       0x300048
+#define PIL_ERR_TZ_SET_STATE    0x300049
 
-static int
-pil_map_or_unmap_subsys_region (
-  PILSubsys                 *subsys,
-  const ACVirtualMachineId  *fromVM,
-  int                       num_from_VM,
-  const ACVirtualMachineId  *toVM,
-  int                       num_to_VM
-  );
+//
+// AC permissions.
+//
+#define AC_PERM_X  0x1
+#define AC_PERM_W  0x2
+#define AC_PERM_R  0x4
 
-static int
-pil_init_image_to_tz (
-  tz_pil_proc_e_type  proc,
-  const void          *fw_metadata
-  );
+//
+// TZ SMC IDs (owner SIP; service 1 = boot, 2 = PIL) and arguments.
+//
+#define TZ_BOOT_SET_REMOTE_STATE_ID  0x0200010A
+#define TZ_PIL_INIT_ID               0x02000201
+#define TZ_PIL_MEM_ID                0x02000202
+#define TZ_PIL_AUTH_RESET_ID         0x02000205
+#define TZ_PIL_UNLOCK_AREA_ID        0x02000206
+#define TZ_PIL_GET_ZERO_REGION_ID    0x0200020E
 
-static int
-pil_set_mem_area_to_tz (
-  tz_pil_proc_e_type  proc,
-  uintnt              start,
-  uintnt              size
-  );
+#define TZ_PIL_GET_ZERO_REGION_PARAM_ID  0x80000001u
+#define TZ_SMC_AVMID                     0x7FFFFFFFu
+#define TZ_SMC_AARCH64                   1u
+#define TZ_SMC_TYPE_STD                  0
 
-static int
-pil_auth_reset_to_tz (
-  tz_pil_proc_e_type  proc
-  );
+#define SMC_PARAM_TYPE_VAL     0
+#define SMC_PARAM_TYPE_BUF_RW  2
 
-static int
-pil_unlock_to_tz (
-  tz_pil_proc_e_type  proc
-  );
-
-static int
-pil_set_state_to_tz (
-  uint32_t            state,
-  tz_pil_proc_e_type  proc
-  );
-
-static int
-pil_zero_peripheral_memory (
-  void
-  );
+#define PIL_PAGE_SIZE  0x1000
 
 //
 // Code
 //
 
-// Original: 0x8572514c
+/**
+  Move [inputAddr, inputAddr + size) from the srcVM to the destVM stage 2
+  tables. Nothing is done when both VM lists are the same. On success the
+  mapped input address is returned in vaddr.
+
+  Original: 0x8572514c
+**/
 int
 pil_map_memory (
   const ACVirtualMachineId  *srcVM,
@@ -74,116 +73,166 @@ pil_map_memory (
   uint64_t                  inputAddr,
   uint64_t                  outputAddr,
   uint64_t                  size,
-  uint32                    permissions,
+  unsigned int              permissions,
   uintptr_t                 *vaddr
   )
 {
-  const ACVirtualMachineId       *acVirtualMachineId;
-  uint32                         ret;
-  uint64                         value;
-  ACVirtualMachineId             *acVirtualMachineId2;
-  const ACVirtualMachineId       *acVirtualMachineId3;
-  ACDestinationVmAndMemAttrType  *buffer;
-  ACDestinationVmAndMemAttrType  *pmem;
-  int64                          value2;
-  ACMemoryAttributesType         *p_eMemAttributes;
-  ACVirtualMachineId             value3;
-  int                            value4;
-  int                            value5;
-  int                            value6;
-  bool                           flag;
-  int                            value7;
-  ACMapAddrType                  mapping;
+  int                            ret;
+  ACDestinationVmAndMemAttrType  *mem_attr;
 
-  acVirtualMachineId = destVM;
-  ret                = 3145794;
-  if (num_src_vm && num_dest_vm) {
-    if (num_src_vm != num_dest_vm) {
-      goto LABEL_10;
-    }
+  ret = PIL_ERR_MAP_BAD_VMS;
 
-    value               = 0;
-    acVirtualMachineId2 = srcVM;
-    acVirtualMachineId3 = destVM;
-    do {
-      if (*acVirtualMachineId2 != *acVirtualMachineId3) {
+  if ((num_src_vm == 0) || (num_dest_vm == 0)) {
+    PIL_LOG_ERR (ret);
+    return ret;
+  }
+
+  if (num_src_vm == num_dest_vm) {
+    size_t  i;
+
+    for (i = 0; i < (size_t)num_src_vm; i++) {
+      if (srcVM[i] != destVM[i]) {
         break;
       }
+    }
 
-      ++acVirtualMachineId3;
-      ++acVirtualMachineId2;
-      ++value;
-    } while (value < num_src_vm);
-
-    if (value == num_src_vm) {
+    if (i == (size_t)num_src_vm) {
       return 0;
-    } else {
-LABEL_10:
-      mapping.uSize       = size;
-      mapping.uInputAddr  = inputAddr;
-      mapping.uOutputAddr = outputAddr;
-      buffer              = (ACDestinationVmAndMemAttrType *)hyp_malloc (32LL * num_dest_vm);
-      pmem                = buffer;
-      if (buffer) {
-        if (num_dest_vm >= 1) {
-          value2           = 0;
-          p_eMemAttributes = &buffer->eMemAttributes;
-          do {
-            value3 = *acVirtualMachineId;
-            ++value2;
-            *(_QWORD *)(p_eMemAttributes + 1) = 0;
-            *((_DWORD *)p_eMemAttributes + 3) = 0;
-            *((_DWORD *)p_eMemAttributes - 3) = value3;
-            *((_DWORD *)p_eMemAttributes - 2) = permissions;
-            value5                            = *acVirtualMachineId++;
-            value4                            = value5;
-            if (value5 == 4) {
-              value6 = 1;
-            } else {
-              value6 = 13;
-            }
+    }
+  }
 
-            flag = value4 == 3;
-            if (value4 == 3) {
-              value7 = 0;
-            } else {
-              value7 = 3;
-            }
+  {
+    ACMapAddrType  mapping;
 
-            if (flag) {
-              value6 = 15;
-            }
+    mapping.uSize       = size;
+    mapping.uInputAddr  = inputAddr;
+    mapping.uOutputAddr = outputAddr;
 
-            *((_DWORD *)p_eMemAttributes - 1) = value7;
-            *p_eMemAttributes                 = value6;
-            p_eMemAttributes                 += 8;
-          } while (value2 != num_dest_vm);
-        }
+    mem_attr = hyp_malloc (num_dest_vm * sizeof (ACDestinationVmAndMemAttrType));
+    if (mem_attr == NULL) {
+      ret = PIL_ERR_MAP_NO_MEMORY;
+      PIL_LOG_ERR (ret);
+      return ret;
+    }
 
-        if (ACMapMemoryRangeExt (buffer, num_dest_vm, srcVM, num_src_vm, &mapping, 1u)) {
-          hyp_log (3u, "%s [%lx]\n", "pil_map_memory", 3145796);
-          ret = 3145796;
+    {
+      int  i;
+
+      for (i = 0; i < num_dest_vm; i++) {
+        mem_attr[i].eDestinationVm = destVM[i];
+        mem_attr[i].uPermissions   = permissions;
+        mem_attr[i].ctx            = 0;
+        mem_attr[i].uCtxSize       = 0;
+        if (destVM[i] == AC_VM_HLOS) {
+          mem_attr[i].eShareability  = AC_MEMORY_SHAREABLE_NONE;
+          mem_attr[i].eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
+        } else if (destVM[i] == AC_VM_HYP) {
+          mem_attr[i].eShareability  = AC_MEMORY_SHAREABLE_INNER;
+          mem_attr[i].eMemAttributes = AC_CACHE_DEVICE_nGnRE;
         } else {
-          ret = 0;
-          if (vaddr) {
-            *vaddr = mapping.uInputAddr;
-          }
+          mem_attr[i].eShareability  = AC_MEMORY_SHAREABLE_INNER;
+          mem_attr[i].eMemAttributes = AC_CACHE_OUTER_WB_INNER_NC;
         }
-
-        hyp_free (pmem);
-      } else {
-        hyp_log (3u, "%s [%lx]\n", "pil_map_memory", 3145795);
-        return 3145795;
       }
     }
-  } else {
-    hyp_log (3u, "%s [%lx]\n", "pil_map_memory", 3145794);
+
+    ret = ACMapMemoryRangeExt (mem_attr, num_dest_vm, srcVM, num_src_vm, &mapping, 1);
+    if (ret != 0) {
+      ret = PIL_ERR_MAP_FAILED;
+      PIL_LOG_ERR (ret);
+    } else {
+      if (vaddr != NULL) {
+        *vaddr = mapping.uInputAddr;
+      }
+
+      ret = 0;
+    }
+
+    hyp_free (mem_attr);
   }
 
   return ret;
 }
 
-// Original: 0x8572533c
+/**
+  Grow the metadata window [me->start, me->end) to cover addr + size: the
+  current window is given back to HLOS, then the page rounded window from
+  me->start is taken read/write into the hypervisor. The hypervisor address
+  of addr is returned in vaddr (as in stock, also on failure).
+
+  Original: 0x85725358
+**/
+static int
+protect_metadata (
+  PILMemProtector  *me,
+  uintptr_t        addr,
+  size_t           size,
+  uintptr_t        *vaddr
+  )
+{
+  int  ret;
+
+  if ((addr < me->start) || (addr > me->end)) {
+    ret = PIL_ERR_METADATA_RANGE;
+    PIL_LOG_ERR (ret);
+    goto out;
+  }
+
+  if (me->end != me->start) {
+    if (addr < me->end) {
+      if ((addr + size) <= me->end) {
+        ret = 0;
+        goto out;
+      }
+
+      size = addr + size - me->end;
+    }
+
+    size = me->end + size - me->start;
+
+    {
+      ACVirtualMachineId  src_vm;
+      ACVirtualMachineId  dest_vm;
+
+      src_vm  = AC_VM_HYP;
+      dest_vm = AC_VM_HLOS;
+      ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X, NULL);
+      if (ret != 0) {
+        goto out;
+      }
+    }
+
+    me->end      = me->start;
+    me->start_va = 0;
+  }
+
+  size = (size + PIL_PAGE_SIZE - 1) & ~(size_t)(PIL_PAGE_SIZE - 1);
+
+  {
+    ACVirtualMachineId  src_vm;
+    ACVirtualMachineId  dest_vm;
+
+    src_vm  = AC_VM_HLOS;
+    dest_vm = AC_VM_HYP;
+    ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, size, AC_PERM_R | AC_PERM_W, &me->start_va);
+    if (ret != 0) {
+      goto out;
+    }
+  }
+
+  me->end = me->start + size;
+
+out:
+  if (vaddr != NULL) {
+    *vaddr = me->start_va + addr - me->start;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x8572533c
+**/
 int
 PILMetadataProtector_ctor (
   PILMemProtector         *me,
@@ -197,102 +246,37 @@ PILMetadataProtector_ctor (
   return 0;
 }
 
-// Original: 0x85725358
-int
-protect_metadata (
-  PILMemProtector  *me,
-  uintptr_t        addr,
-  size_t           size,
-  uintptr_t        *vaddr
-  )
-{
-  size_t              size2;
-  uint64_t            start;
-  uintptr_t           end;
-  int                 pilMapMemory;
-  uint64_t            size3;
-  ACVirtualMachineId  destVM;
-  ACVirtualMachineId  srcVM;
+/**
+  Give the metadata window back to HLOS.
 
-  size2 = size;
-  start = me->start;
-  if ((start > addr) || (end = me->end, (end < addr))) {
-    pilMapMemory = 3145784;
-    hyp_log (3u, "%s [%lx]\n", "protect_metadata", 3145784);
-    goto LABEL_4;
-  }
-
-  if (end == start) {
-    goto LABEL_12;
-  }
-
-  if (end > addr) {
-    size2 = size + addr - end;
-    if (size + addr <= end) {
-      pilMapMemory = 0;
-      if (!vaddr) {
-        return pilMapMemory;
-      }
-
-      goto LABEL_5;
-    }
-  }
-
-  destVM       = AC_VM_HLOS;
-  srcVM        = AC_VM_HYP;
-  pilMapMemory = pil_map_memory (&srcVM, 1, &destVM, 1, start, start, end - start, 7u, 0);
-  if (!pilMapMemory) {
-    me->start_va = 0;
-    size2        = end + size2 - start;
-    start        = me->start;
-    me->end      = start;
-LABEL_12:
-    size3        = (size2 + 4095) & 0xFFFFFFFFFFFFF000LL;
-    destVM       = AC_VM_HYP;
-    srcVM        = AC_VM_HLOS;
-    pilMapMemory = pil_map_memory (&srcVM, 1, &destVM, 1, start, start, size3, 6u, &me->start_va);
-    if (!pilMapMemory) {
-      me->end = me->start + size3;
-      if (!vaddr) {
-        return pilMapMemory;
-      }
-
-      goto LABEL_5;
-    }
-  }
-
-LABEL_4:
-  if (vaddr) {
-LABEL_5:
-    *vaddr = me->start_va + addr - me->start;
-  }
-
-  return pilMapMemory;
-}
-
-// Original: 0x857254e8
+  Original: 0x857254e8
+**/
 int
 PILMetadataProtector_dtor (
   PILMemProtector  *me
   )
 {
-  uint64_t            start;
-  uintptr_t           end;
-  ACVirtualMachineId  destVM;
-  ACVirtualMachineId  src_vm;
+  int  ret;
 
-  start = me->start;
-  end   = me->end;
-  if (end == start) {
+  if (me->end == me->start) {
     return 0;
   }
 
-  src_vm = AC_VM_HYP;
-  destVM = AC_VM_HLOS;
-  return pil_map_memory (&src_vm, 1, &destVM, 1, start, start, end - start, 7u, 0);
+  {
+    ACVirtualMachineId  src_vm;
+    ACVirtualMachineId  dest_vm;
+
+    src_vm  = AC_VM_HYP;
+    dest_vm = AC_VM_HLOS;
+    ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X, NULL);
+  }
+
+  return ret;
 }
 
-// Original: 0x85725568
+/**
+  Original: 0x85725568
+**/
 int
 PILSubsys_envCtor (
   PILSubsys  *me
@@ -301,85 +285,13 @@ PILSubsys_envCtor (
   return 0;
 }
 
-// Original: 0x85725570
-int
-PILSubsys_envMemAssign (
-  PILSubsys        *me,
-  pil_mem_owner_t  to
-  )
-{
-  pil_mem_owner_t           mem_owner;
-  ACVirtualMachineId        value;
-  int                       value2;
-  const ACVirtualMachineId  *p_toVM;
-  int                       num_VMs;
-  const ACVirtualMachineId  *VMs;
-  bool                      flag;
-  ACVirtualMachineId        value3;
-  int                       numToVM;
-  ACVirtualMachineId        value4;
-  int                       value5;
-  ACVirtualMachineId        toVM;
+/**
+  Move the subsystem memory region from the fromVM to the toVM tables:
+  read/write if it goes to the hypervisor alone, else read/write/execute.
 
-  mem_owner = me->state_vars.mem_owner;
-  if ((to != PIL_SUBSYS) && (mem_owner != PIL_SUBSYS)) {
-    if (mem_owner) {
-      value = AC_VM_HYP;
-    } else {
-      value = AC_VM_HLOS;
-    }
-
-    if (to) {
-      value2 = 4;
-    } else {
-      value2 = 3;
-    }
-
-    p_toVM  = &toVM;
-    num_VMs = 1;
-    value5  = value2;
-    toVM    = value;
-    VMs     = (const ACVirtualMachineId *)&value5;
-LABEL_15:
-    numToVM = 1;
-    return pil_map_or_unmap_subsys_region (me, p_toVM, num_VMs, VMs, numToVM);
-  }
-
-  if (mem_owner == PIL_SUBSYS) {
-    flag    = to == PIL_HLOS;
-    p_toVM  = me->cfg.VMs;
-    num_VMs = me->cfg.num_VMs;
-    if (flag) {
-      value3 = AC_VM_HLOS;
-    } else {
-      value3 = AC_VM_HYP;
-    }
-
-    VMs  = &toVM;
-    toVM = value3;
-    goto LABEL_15;
-  }
-
-  if (to == PIL_SUBSYS) {
-    VMs     = me->cfg.VMs;
-    numToVM = me->cfg.num_VMs;
-    if (mem_owner) {
-      value4 = AC_VM_HYP;
-    } else {
-      value4 = AC_VM_HLOS;
-    }
-
-    p_toVM  = &toVM;
-    num_VMs = 1;
-    toVM    = value4;
-    return pil_map_or_unmap_subsys_region (me, p_toVM, num_VMs, VMs, numToVM);
-  }
-
-  return 0;
-}
-
-// Original: 0x85725648
-int
+  Original: 0x85725648
+**/
+static int
 pil_map_or_unmap_subsys_region (
   PILSubsys                 *subsys,
   const ACVirtualMachineId  *fromVM,
@@ -388,32 +300,95 @@ pil_map_or_unmap_subsys_region (
   int                       num_to_VM
   )
 {
-  uint64_t   MemStart;
-  uintptr_t  MemEnd;
-  uint32     permissions;
+  unsigned int  permissions;
+  uintptr_t     start;
+  uintptr_t     end;
 
-  MemStart = PILSubsys_getMemStart (subsys);
-  MemEnd   = PILSubsys_getMemEnd (subsys);
-  if ((num_to_VM == 1) && (*toVM == AC_VM_HYP)) {
-    permissions = 6;
+  start = PILSubsys_getMemStart (subsys);
+  end   = PILSubsys_getMemEnd (subsys);
+
+  if ((num_to_VM == 1) && (toVM[0] == AC_VM_HYP)) {
+    permissions = AC_PERM_R | AC_PERM_W;
   } else {
-    permissions = 7;
+    permissions = AC_PERM_R | AC_PERM_W | AC_PERM_X;
   }
 
-  return pil_map_memory (
-           (ACVirtualMachineId *)fromVM,
-           num_from_VM,
-           toVM,
-           num_to_VM,
-           MemStart,
-           MemStart,
-           MemEnd - MemStart,
-           permissions,
-           0
-           );
+  return pil_map_memory (fromVM, num_from_VM, toVM, num_to_VM, start, start, end - start, permissions, NULL);
 }
 
-// Original: 0x857256e0
+/**
+  Move the subsystem memory from its current owner to "to": HLOS and the
+  image owner (the hypervisor) map to one VM each, the subsystem to the VMs
+  of its configuration.
+
+  Original: 0x85725570
+**/
+int
+PILSubsys_envMemAssign (
+  PILSubsys        *me,
+  pil_mem_owner_t  to
+  )
+{
+  int              ret;
+  pil_mem_owner_t  from;
+
+  from = me->state_vars.mem_owner;
+
+  if ((to != PIL_SUBSYS) && (from != PIL_SUBSYS)) {
+    ACVirtualMachineId  src_vm;
+    ACVirtualMachineId  dest_vm;
+
+    src_vm  = (from == PIL_HLOS) ? AC_VM_HLOS : AC_VM_HYP;
+    dest_vm = (to == PIL_HLOS) ? AC_VM_HLOS : AC_VM_HYP;
+    ret     = pil_map_or_unmap_subsys_region (me, &src_vm, 1, &dest_vm, 1);
+  } else if (from == PIL_SUBSYS) {
+    ACVirtualMachineId  dest_vm;
+
+    dest_vm = (to == PIL_HLOS) ? AC_VM_HLOS : AC_VM_HYP;
+    ret     = pil_map_or_unmap_subsys_region (me, me->cfg.VMs, me->cfg.num_VMs, &dest_vm, 1);
+  } else if (to == PIL_SUBSYS) {
+    ACVirtualMachineId  src_vm;
+
+    src_vm = (from == PIL_HLOS) ? AC_VM_HLOS : AC_VM_HYP;
+    ret    = pil_map_or_unmap_subsys_region (me, &src_vm, 1, me->cfg.VMs, me->cfg.num_VMs);
+  } else {
+    ret = 0;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x8572571c
+**/
+static int
+pil_init_image_to_tz (
+  tz_pil_proc_e_type  proc,
+  const void          *fw_metadata
+  )
+{
+  int  ret;
+
+  ret = hyp_make_smc (
+          TZ_PIL_INIT_ID,
+          hyp_create_smc_param_id (2, SMC_PARAM_TYPE_VAL, SMC_PARAM_TYPE_BUF_RW),
+          TZ_SMC_AVMID,
+          TZ_SMC_AARCH64,
+          TZ_SMC_TYPE_STD,
+          (uint32)proc,
+          fw_metadata
+          );
+  if (ret != 0) {
+    ret = PIL_ERR_TZ_INIT_IMAGE;
+    PIL_LOG_ERR (ret);
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x857256e0
+**/
 int
 PILSubsys_envAuthImage (
   PILSubsys   *me,
@@ -422,356 +397,20 @@ PILSubsys_envAuthImage (
   size_t      hash_seg_sz
   )
 {
-  tz_pil_proc_e_type  ImageID;
+  int  ret;
 
   if (me->cfg.self_auth) {
     return 0;
   }
 
-  ImageID = PILSubsys_getImageID (me);
-  return pil_init_image_to_tz (ImageID, fw_metadata);
-}
+  ret = pil_init_image_to_tz (PILSubsys_getImageID (me), fw_metadata);
 
-// Original: 0x8572571c
-int
-pil_init_image_to_tz (
-  tz_pil_proc_e_type  proc,
-  const void          *fw_metadata
-  )
-{
-  uint32  smc_param_id;
-  int     ret;
-
-  smc_param_id = hyp_create_smc_param_id (2u, 0, 2);
-  if (!hyp_make_smc (0x2000201u, smc_param_id, 0x7FFFFFFFu, 1u, 0, (uint32)proc, fw_metadata)) {
-    return 0;
-  }
-
-  ret = 3145797;
-  hyp_log (3u, "%s [%lx]\n", "pil_init_image_to_tz", 3145797);
-  return ret;
-}
-
-// Original: 0x857257ac
-int
-PILSubsys_envSetMemArea (
-  PILSubsys  *me,
-  uintptr_t  start,
-  uintptr_t  end
-  )
-{
-  tz_pil_proc_e_type  ImageID;
-
-  if (me->cfg.self_auth) {
-    return 0;
-  }
-
-  ImageID = PILSubsys_getImageID (me);
-  return pil_set_mem_area_to_tz (ImageID, start, end - start);
-}
-
-// Original: 0x857257f0
-int
-pil_set_mem_area_to_tz (
-  tz_pil_proc_e_type  proc,
-  uintnt              start,
-  uintnt              size
-  )
-{
-  uint32  smc_param_id;
-  int     ret;
-
-  smc_param_id = hyp_create_smc_param_id (3u, 0, 0, 0);
-  if (!hyp_make_smc (0x2000202u, smc_param_id, 0x7FFFFFFFu, 1u, 0, (uint32)proc, start, size)) {
-    return 0;
-  }
-
-  ret = 3145798;
-  hyp_log (3u, "%s [%lx]\n", "pil_set_mem_area_to_tz", 3145798);
-  return ret;
-}
-
-// Original: 0x85725894
-int
-PILSubsys_envAuthReset (
-  PILSubsys  *me
-  )
-{
-  tz_pil_proc_e_type  ImageID;
-
-  if (me->cfg.self_auth) {
-    return 0;
-  }
-
-  ImageID = PILSubsys_getImageID (me);
-  return pil_auth_reset_to_tz (ImageID);
-}
-
-// Original: 0x857258b8
-int
-pil_auth_reset_to_tz (
-  tz_pil_proc_e_type  proc
-  )
-{
-  uint32  smc_param_id;
-  int     ret;
-
-  smc_param_id = hyp_create_smc_param_id (1u, 0);
-  if (!hyp_make_smc (0x2000205u, smc_param_id, 0x7FFFFFFFu, 1u, 0, (uint32)proc)) {
-    return 0;
-  }
-
-  ret = 3145799;
-  hyp_log (3u, "%s [%lx]\n", "pil_auth_reset_to_tz", 3145799);
-  return ret;
-}
-
-// Original: 0x8572593c
-int
-PILSubsys_envUnlock (
-  PILSubsys  *me
-  )
-{
-  tz_pil_proc_e_type  ImageID;
-
-  if (me->cfg.self_auth) {
-    return 0;
-  }
-
-  ImageID = PILSubsys_getImageID (me);
-  return pil_unlock_to_tz (ImageID);
-}
-
-// Original: 0x85725960
-int
-pil_unlock_to_tz (
-  tz_pil_proc_e_type  proc
-  )
-{
-  uint32  smc_param_id;
-  int     ret;
-
-  smc_param_id = hyp_create_smc_param_id (1u, 0);
-  if (!hyp_make_smc (0x2000206u, smc_param_id, 0x7FFFFFFFu, 1u, 0, (uint32)proc)) {
-    return 0;
-  }
-
-  ret = 3145800;
-  hyp_log (3u, "%s [%lx]\n", "pil_unlock_to_tz", 3145800);
-  return ret;
-}
-
-// Original: 0x857259e4
-int
-PILSubsys_envSetState (
-  PILSubsys           *me,
-  uint32_t            state,
-  tz_pil_proc_e_type  proc
-  )
-{
-  if (me->cfg.self_auth) {
-    return 0;
-  } else {
-    return pil_set_state_to_tz (state, proc);
-  }
-}
-
-// Original: 0x85725a00
-int
-pil_set_state_to_tz (
-  uint32_t            state,
-  tz_pil_proc_e_type  proc
-  )
-{
-  uint32  smc_param_id;
-  int     ret;
-
-  smc_param_id = hyp_create_smc_param_id (2u, 0, 0);
-  if (!hyp_make_smc (0x200010Au, smc_param_id, 0x7FFFFFFFu, 1u, 0, state, (uint32)proc)) {
-    return 0;
-  }
-
-  ret = 3145801;
-  hyp_log (3u, "%s [%lx]\n", "pil_set_state_to_tz", 3145801);
   return ret;
 }
 
 /**
-  Zero every peripheral memory region TZ still has on record.
-
-  TZ hands back one region per call (data[0] = start, data[1] = size) until
-  it returns an error or a zero size. Each region is mapped into the
-  hypervisor stage-1 table, cleared, flushed and unmapped again. A map or
-  unmap failure is logged and ends the walk; the init itself never fails.
-
-  Original: 0x85725a98
+  Original: 0x857257a8
 **/
-int
-PILSubsys_envInit (
-  void
-  )
-{
-  hyp_smc_rsp_t  rsp;
-  VMMapAttr_t    map_attr;
-  uint64         region_start;
-  uint64         region_size;
-
-  rsp.data[0] = 0;
-  rsp.data[1] = 0;
-  rsp.data[2] = 0;
-
-  while (!hyp_make_smc (0x200020Eu, 0x80000001u, 0x7FFFFFFFu, 1u, 0, 0, &rsp)) {
-    region_size = rsp.data[1];
-    if (region_size == 0) {
-      break;
-    }
-
-    region_start = rsp.data[0];
-
-    map_attr.size       = region_size;
-    map_attr.inputAddr  = region_start;
-    map_attr.outputAddr = region_start;
-    map_attr.perm       = VM_PERM_RW;
-    map_attr.shareAttr  = VM_SHARE_INNER;
-    map_attr.cacheAttr  = VM_CACHE_OUTER_WT_INNER_WT;
-    if (VMMap (AC_VM_HYP, &map_attr)) {
-      hyp_log (3u, "%s: Failed to map peripheral memory\n", "pil_zero_peripheral_memory");
-      return 0;
-    }
-
-    secure_memset_dword ((void *)region_start, 0, region_size);
-    cache_d_clean_and_inval_all ();
-
-    if (VMUnmap (AC_VM_HYP, region_start, region_size)) {
-      hyp_log (3u, "%s: Failed to unmap peripheral memory\n", "pil_zero_peripheral_memory");
-      return 0;
-    }
-  }
-
-  return 0;
-}
-
-// Original: 0x85725be4
-int
-pil_init_image_syscall (
-  tz_pil_proc_e_type  proc,
-  const void          *fw_metadata
-  )
-{
-  int  result;
-
-  result = pil_init_image_api_ns (proc, fw_metadata);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c00
-int
-pil_auth_reset_syscall (
-  tz_pil_proc_e_type  proc
-  )
-{
-  int  result;
-
-  result = pil_auth_reset_api_ns (proc);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c1c
-int
-pil_mem_area_syscall (
-  tz_pil_proc_e_type  proc,
-  uintptr_t           start,
-  uintptr_t           size
-  )
-{
-  int  result;
-
-  result = pil_mem_area_api_ns (proc, start, size);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c38
-int
-pil_unlock_area_syscall (
-  tz_pil_proc_e_type  proc
-  )
-{
-  int  result;
-
-  result = pil_unlock_area_api_ns (proc);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c54
-int
-pil_is_subsystem_supported_syscall (
-  tz_pil_proc_e_type  proc
-  )
-{
-  int  result;
-
-  result = pil_is_subsystem_supported (proc);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c70
-int
-pil_is_subsystem_mandated_syscall (
-  tz_pil_proc_e_type  proc
-  )
-{
-  int  result;
-
-  result = pil_is_subsystem_supported (proc);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-// Original: 0x85725c8c
-int
-pil_set_state_syscall (
-  uint32_t            state,
-  tz_pil_proc_e_type  proc
-  )
-{
-  int  result;
-
-  result = pil_set_state_api_ns (state, proc);
-  if (result > 0) {
-    return -result;
-  }
-
-  return result;
-}
-
-//
-// Port: tail-call wrappers the decompiler did not emit (stock: single B).
-//
-
-// Original: 0x857257a8
 int
 pil_init_image_unsupported (
   tz_pil_proc_e_type  proc,
@@ -781,7 +420,60 @@ pil_init_image_unsupported (
   return pil_init_image_to_tz (proc, fw_metadata);
 }
 
-// Original: 0x85725890
+/**
+  Original: 0x857257f0
+**/
+static int
+pil_set_mem_area_to_tz (
+  tz_pil_proc_e_type  proc,
+  uintnt              start,
+  uintnt              size
+  )
+{
+  int  ret;
+
+  ret = hyp_make_smc (
+          TZ_PIL_MEM_ID,
+          hyp_create_smc_param_id (3, SMC_PARAM_TYPE_VAL, SMC_PARAM_TYPE_VAL, SMC_PARAM_TYPE_VAL),
+          TZ_SMC_AVMID,
+          TZ_SMC_AARCH64,
+          TZ_SMC_TYPE_STD,
+          (uint32)proc,
+          start,
+          size
+          );
+  if (ret != 0) {
+    ret = PIL_ERR_TZ_MEM_AREA;
+    PIL_LOG_ERR (ret);
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x857257ac
+**/
+int
+PILSubsys_envSetMemArea (
+  PILSubsys  *me,
+  uintptr_t  start,
+  uintptr_t  end
+  )
+{
+  int  ret;
+
+  if (me->cfg.self_auth) {
+    return 0;
+  }
+
+  ret = pil_set_mem_area_to_tz (PILSubsys_getImageID (me), start, end - start);
+
+  return ret;
+}
+
+/**
+  Original: 0x85725890
+**/
 int
 pil_set_mem_area_unsupported (
   tz_pil_proc_e_type  proc,
@@ -792,7 +484,54 @@ pil_set_mem_area_unsupported (
   return pil_set_mem_area_to_tz (proc, start, size);
 }
 
-// Original: 0x85725938
+/**
+  Original: 0x857258b8
+**/
+static int
+pil_auth_reset_to_tz (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = hyp_make_smc (
+          TZ_PIL_AUTH_RESET_ID,
+          hyp_create_smc_param_id (1, SMC_PARAM_TYPE_VAL),
+          TZ_SMC_AVMID,
+          TZ_SMC_AARCH64,
+          TZ_SMC_TYPE_STD,
+          (uint32)proc
+          );
+  if (ret != 0) {
+    ret = PIL_ERR_TZ_AUTH_RESET;
+    PIL_LOG_ERR (ret);
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725894
+**/
+int
+PILSubsys_envAuthReset (
+  PILSubsys  *me
+  )
+{
+  int  ret;
+
+  if (me->cfg.self_auth) {
+    return 0;
+  }
+
+  ret = pil_auth_reset_to_tz (PILSubsys_getImageID (me));
+
+  return ret;
+}
+
+/**
+  Original: 0x85725938
+**/
 int
 pil_auth_reset_unsupported (
   tz_pil_proc_e_type  proc
@@ -801,7 +540,54 @@ pil_auth_reset_unsupported (
   return pil_auth_reset_to_tz (proc);
 }
 
-// Original: 0x857259e0
+/**
+  Original: 0x85725960
+**/
+static int
+pil_unlock_to_tz (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = hyp_make_smc (
+          TZ_PIL_UNLOCK_AREA_ID,
+          hyp_create_smc_param_id (1, SMC_PARAM_TYPE_VAL),
+          TZ_SMC_AVMID,
+          TZ_SMC_AARCH64,
+          TZ_SMC_TYPE_STD,
+          (uint32)proc
+          );
+  if (ret != 0) {
+    ret = PIL_ERR_TZ_UNLOCK;
+    PIL_LOG_ERR (ret);
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x8572593c
+**/
+int
+PILSubsys_envUnlock (
+  PILSubsys  *me
+  )
+{
+  int  ret;
+
+  if (me->cfg.self_auth) {
+    return 0;
+  }
+
+  ret = pil_unlock_to_tz (PILSubsys_getImageID (me));
+
+  return ret;
+}
+
+/**
+  Original: 0x857259e0
+**/
 int
 pil_unlock_unsupported (
   tz_pil_proc_e_type  proc
@@ -810,7 +596,58 @@ pil_unlock_unsupported (
   return pil_unlock_to_tz (proc);
 }
 
-// Original: 0x85725a8c
+/**
+  Original: 0x85725a00
+**/
+static int
+pil_set_state_to_tz (
+  uint32_t            state,
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = hyp_make_smc (
+          TZ_BOOT_SET_REMOTE_STATE_ID,
+          hyp_create_smc_param_id (2, SMC_PARAM_TYPE_VAL, SMC_PARAM_TYPE_VAL),
+          TZ_SMC_AVMID,
+          TZ_SMC_AARCH64,
+          TZ_SMC_TYPE_STD,
+          state,
+          (uint32)proc
+          );
+  if (ret != 0) {
+    ret = PIL_ERR_TZ_SET_STATE;
+    PIL_LOG_ERR (ret);
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x857259e4
+**/
+int
+PILSubsys_envSetState (
+  PILSubsys           *me,
+  uint32_t            state,
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  if (me->cfg.self_auth) {
+    return 0;
+  }
+
+  ret = pil_set_state_to_tz (state, proc);
+
+  return ret;
+}
+
+/**
+  Original: 0x85725a8c
+**/
 int
 pil_set_state_unsupported (
   uint32_t            state,
@@ -818,4 +655,258 @@ pil_set_state_unsupported (
   )
 {
   return pil_set_state_to_tz (state, proc);
+}
+
+/**
+  As in stock, "mandated" is answered by the "supported" query.
+
+  Inlined into pil_is_subsystem_mandated_syscall in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+pil_is_subsystem_mandated_api_ns (
+  unsigned int  proc
+  )
+{
+  return pil_is_subsystem_supported (proc);
+}
+
+/**
+  Inlined into pil_is_subsystem_supported_syscall in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+pil_is_subsystem_supported_api_ns (
+  unsigned int  proc
+  )
+{
+  return pil_is_subsystem_supported (proc);
+}
+
+/**
+  Zero every peripheral memory region TZ still has on record.
+
+  TZ hands back one region per call (data[0] = start, data[1] = size) until
+  it returns an error or a zero size. Each region is mapped into the
+  hypervisor stage 1 table, cleared, flushed and unmapped again. A map or
+  unmap failure is logged and ends the walk.
+
+  Inlined into PILSubsys_envInit in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+pil_zero_peripheral_memory (
+  void
+  )
+{
+  uint64_t       subsys_start_addr;
+  uint64_t       subsys_size;
+  int            ret;
+  unsigned int   i;
+  hyp_smc_rsp_t  rsp;
+
+  __builtin_memset (&rsp, 0, sizeof (rsp));
+
+  for (i = 0; ; i++) {
+    ret = hyp_make_smc (
+            TZ_PIL_GET_ZERO_REGION_ID,
+            TZ_PIL_GET_ZERO_REGION_PARAM_ID,
+            TZ_SMC_AVMID,
+            TZ_SMC_AARCH64,
+            TZ_SMC_TYPE_STD,
+            0,
+            &rsp
+            );
+    if (ret != 0) {
+      break;
+    }
+
+    subsys_start_addr = rsp.data[0];
+    subsys_size       = rsp.data[1];
+
+    if (subsys_size == 0) {
+      break;
+    }
+
+    {
+      VMMapAttr_t  vm_map_attr;
+
+      vm_map_attr.inputAddr  = subsys_start_addr;
+      vm_map_attr.outputAddr = subsys_start_addr;
+      vm_map_attr.size       = subsys_size;
+      vm_map_attr.perm       = VM_PERM_RW;
+      vm_map_attr.shareAttr  = VM_SHARE_INNER;
+      vm_map_attr.cacheAttr  = VM_CACHE_OUTER_WT_INNER_WT;
+
+      ret = VMMap (AC_VM_HYP, &vm_map_attr);
+      if (ret != 0) {
+        hyp_log (3u, "%s: Failed to map peripheral memory\n", __func__);
+        break;
+      }
+
+      secure_memset_dword ((void *)subsys_start_addr, 0, subsys_size);
+
+      cache_d_clean_and_inval_all ();
+
+      vm_map_attr.perm      = VM_PERM_RWX;
+      vm_map_attr.shareAttr = VM_SHARE_NONE;
+      vm_map_attr.cacheAttr = VM_CACHE_DEFAULT;
+
+      ret = VMUnmap (AC_VM_HYP, subsys_start_addr, subsys_size);
+      if (ret != 0) {
+        hyp_log (3u, "%s: Failed to unmap peripheral memory\n", __func__);
+        break;
+      }
+    }
+  }
+
+  return ret;
+}
+
+/**
+  PIL environment init: scrub the peripheral memory regions TZ reports. The
+  init itself never fails.
+
+  Original: 0x85725a98
+**/
+int
+PILSubsys_envInit (
+  void
+  )
+{
+  int  ret;
+
+  ret = pil_zero_peripheral_memory ();
+  (void)ret;
+
+  return 0;
+}
+
+/**
+  Syscall entry points: positive PIL errors are returned negated.
+
+  Original: 0x85725be4
+**/
+int
+pil_init_image_syscall (
+  tz_pil_proc_e_type  proc,
+  const void          *fw_metadata
+  )
+{
+  int  ret;
+
+  ret = pil_init_image_api_ns (proc, fw_metadata);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c00
+**/
+int
+pil_auth_reset_syscall (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = pil_auth_reset_api_ns (proc);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c1c
+**/
+int
+pil_mem_area_syscall (
+  tz_pil_proc_e_type  proc,
+  uintptr_t           start,
+  uintptr_t           size
+  )
+{
+  int  ret;
+
+  ret = pil_mem_area_api_ns (proc, start, size);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c38
+**/
+int
+pil_unlock_area_syscall (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = pil_unlock_area_api_ns (proc);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c54
+**/
+int
+pil_is_subsystem_supported_syscall (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = pil_is_subsystem_supported_api_ns (proc);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c70
+**/
+int
+pil_is_subsystem_mandated_syscall (
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = pil_is_subsystem_mandated_api_ns (proc);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
+}
+
+/**
+  Original: 0x85725c8c
+**/
+int
+pil_set_state_syscall (
+  uint32_t            state,
+  tz_pil_proc_e_type  proc
+  )
+{
+  int  ret;
+
+  ret = pil_set_state_api_ns (state, proc);
+  if (ret > 0) {
+    ret = -ret;
+  }
+
+  return ret;
 }
