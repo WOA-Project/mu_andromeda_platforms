@@ -1,161 +1,352 @@
 /** @file
   QHYP port of core/pmic/spmi/src/core/hal/hoya/PmicArb.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  PMIC arbiter v5 ("hoya") HAL: the channel cache, built from the arbiter
+  channel/VRM tables, and register reads/writes through the channel
+  (write) and observer (read) command spaces.
+
+  Channel cache: periphMap[periph] is the first channel of a chain of the
+  channels of that peripheral ID (one per slave); each entry's nextIdx
+  links to the next. The last entry's nextIdx is PMIC_ARB_INVALID_IDX |
+  periph.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
+#define PMIC_ARB_INVALID_IDX      0x200
+#define PMIC_ARB_INVALID_SID      0x10
+#define PMIC_ARB_INVALID_OWNER    0x10
+#define PMIC_ARB_INVALID_VRM_ID   0x100
+#define PMIC_ARB_MAX_PERIPHS      256
+
+#define SPMI_MAX_SLAVE_ID         15
+#define SPMI_MAX_TRANSACTION_LEN  8
+#define SPMI_TIMEOUT_USEC         400
+
+//
+// Registers, as offsets from the SPMI base address. Write commands use the
+// channel space (64 KB per channel), reads the observer space of an owner
+// (64 KB per owner, 128 bytes per channel).
+//
+#define SPMI_HWIO_IN(Addr)        (*(volatile uint32 *)(Addr))
+#define SPMI_HWIO_OUT(Addr, Val)  (*(volatile uint32 *)(Addr) = (Val))
+
+#define HWIO_PMIC_ARB_SPMI_PIC_IRQ_STATUS0_ADDR(b)      ((b) + 0x01410000)
+#define HWIO_SPMI_GENI_CTRL_ADDR(b)                     ((b) + 0x0140A028)
+#define HWIO_SPMI_GENI_STATUS_ADDR(b)                   ((b) + 0x0140A02C)
+#define HWIO_SPMI_PERIPHn_2OWNER_TABLE_REG_ADDR(b, n)   ((b) + 0x0140A700 + (4u * (n)))
+#define HWIO_PMIC_ARB_REG_CHNLn_ADDR(b, n)              ((b) + 0x01440900 + (4u * (n)))
+#define HWIO_PMIC_ARB_REG_VRMn_ADDR(b, n)               ((b) + 0x01442300 + (4u * (n)))
+
+#define HWIO_PMIC_ARB_CHNLn_ADDR(b, n)                  ((b) + 0x01600000 + (0x10000u * (n)))
+#define HWIO_PMIC_ARB_OBSq_CHNLn_ADDR(b, q, n)          ((b) + 0x03600000 + (0x10000u * (q)) + (0x80u * (n)))
+
+#define PMIC_ARB_CMD_OFFSET     0x00
+#define PMIC_ARB_STATUS_OFFSET  0x08
+#define PMIC_ARB_WDATA0_OFFSET  0x10
+#define PMIC_ARB_WDATA1_OFFSET  0x14
+#define PMIC_ARB_RDATA0_OFFSET  0x18
+#define PMIC_ARB_RDATA1_OFFSET  0x1C
+
+#define PMIC_ARB_REG_CHNL_IRQ_OWNER_SHFT  24
+#define PMIC_ARB_REG_CHNL_SID(r)          (((r) >> 16) & 0xF)
+#define PMIC_ARB_REG_CHNL_ADDRESS(r)      (((r) >> 8) & 0xFF)
+#define PMIC_ARB_PERIPH_2OWNER_BMSK       0xF
+
+#define PMIC_ARB_STATUS_DONE_BMSK         0x1
+#define PMIC_ARB_STATUS_FAILURE_BMSK      0x2
+#define PMIC_ARB_STATUS_DENIED_BMSK       0x4
+#define PMIC_ARB_STATUS_DROPPED_BMSK      0x8
+
+#define PMIC_ARB_CMD_OPCODE_SHFT          27
+#define PMIC_ARB_CMD_PRIORITY_SHFT        26
+#define PMIC_ARB_CMD_ADDRESS_SHFT         4
+
+#define SPMI_GENI_CTRL_M_GENI_DISABLE_BMSK  0x1
+
 //
 // Code
 //
 
-// Original: 0x8572f77c
-Spmi_Result
-PmicArb_Init (
-  SpmiInfo  *pSpmiInfo
+/**
+  Dummy read of the interrupt status before an arbiter write, when the
+  target needs the status-read workaround.
+  Inlined into PmicArb_ExecuteCommand in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+PmicArb_StatusReadWA (
+  uint8  *base_addr
+  )
+{
+  uint32  irqStatus;
+
+  if (SpmiOs_UseStatusReadWA ()) {
+    irqStatus = SPMI_HWIO_IN (HWIO_PMIC_ARB_SPMI_PIC_IRQ_STATUS0_ADDR (base_addr));
+    (void)irqStatus;
+  }
+}
+
+/**
+  Load up to 8 bytes into WDATA0/WDATA1 of a channel, little-endian.
+  Inlined into PmicArb_ExecuteCommand in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+writeSpmiData (
+  uint8   *base_addr,
+  uint16  channel,
+  uint8   *data,
+  uint32  bytesToWrite
+  )
+{
+  uint32  i;
+  uint32  tmp;
+
+  tmp = 0;
+
+  for (i = 0; (i < sizeof (uint32)) && (bytesToWrite > 0); i++, bytesToWrite--) {
+    ((uint8 *)&tmp)[i] = data[i];
+  }
+
+  PmicArb_StatusReadWA (base_addr);
+  SPMI_HWIO_OUT (HWIO_PMIC_ARB_CHNLn_ADDR (base_addr, channel) + PMIC_ARB_WDATA0_OFFSET, tmp);
+
+  if (bytesToWrite > 0) {
+    tmp = 0;
+
+    for (i = 0; (i < sizeof (uint32)) && (bytesToWrite > 0); i++, bytesToWrite--) {
+      ((uint8 *)&tmp)[i] = data[i + sizeof (uint32)];
+    }
+
+    PmicArb_StatusReadWA (base_addr);
+    SPMI_HWIO_OUT (HWIO_PMIC_ARB_CHNLn_ADDR (base_addr, channel) + PMIC_ARB_WDATA1_OFFSET, tmp);
+  }
+}
+
+/**
+  Unload up to 8 bytes from RDATA0/RDATA1 of an observer channel.
+  Inlined into PmicArb_ExecuteCommand in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+readSpmiData (
+  uint8   *base_addr,
+  uint8   owner,
+  uint16  channel,
+  uint8   *data,
+  uint32  bytesToRead
+  )
+{
+  uint32  i;
+  uint32  spmiData;
+
+  spmiData = SPMI_HWIO_IN (HWIO_PMIC_ARB_OBSq_CHNLn_ADDR (base_addr, owner, channel) + PMIC_ARB_RDATA0_OFFSET);
+
+  for (i = 0; (i < sizeof (uint32)) && (bytesToRead > 0); i++, bytesToRead--) {
+    data[i] = ((uint8 *)&spmiData)[i];
+  }
+
+  if (bytesToRead > 0) {
+    spmiData = SPMI_HWIO_IN (HWIO_PMIC_ARB_OBSq_CHNLn_ADDR (base_addr, owner, channel) + PMIC_ARB_RDATA1_OFFSET);
+
+    for (i = 0; (i < sizeof (uint32)) && (bytesToRead > 0); i++, bytesToRead--) {
+      data[i + sizeof (uint32)] = ((uint8 *)&spmiData)[i];
+    }
+  }
+}
+
+/**
+  Poll the channel status for up to 400 us and decode it.
+  Inlined into PmicArb_ExecuteCommand in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) Spmi_Result
+waitForStatusDone (
+  uint8    *base_addr,
+  uint8    owner,
+  boolean  isObserver,
+  uint16   channel
   )
 {
   Spmi_Result  result;
+  uint32       timeout;
+  uint32       status;
 
-  result = SpmiHal_Init ();
-  if (result == SPMI_SUCCESS) {
-    PmicArb_UpdateCache (pSpmiInfo);
-    return SPMI_SUCCESS;
+  status  = 0;
+  timeout = SPMI_TIMEOUT_USEC;
+  result  = SPMI_SUCCESS;
+
+  while ((status == 0) && (timeout-- > 0)) {
+    SpmiOs_Wait (1);
+
+    if (isObserver) {
+      status = SPMI_HWIO_IN (HWIO_PMIC_ARB_OBSq_CHNLn_ADDR (base_addr, owner, channel) + PMIC_ARB_STATUS_OFFSET);
+    } else {
+      status = SPMI_HWIO_IN (HWIO_PMIC_ARB_CHNLn_ADDR (base_addr, channel) + PMIC_ARB_STATUS_OFFSET);
+    }
+  }
+
+  if (status & PMIC_ARB_STATUS_DROPPED_BMSK) {
+    result = SPMI_FAILURE_TRANSACTION_DROPPED;
+  } else if (status & PMIC_ARB_STATUS_DONE_BMSK) {
+    if (status & PMIC_ARB_STATUS_FAILURE_BMSK) {
+      result = SPMI_FAILURE_TRANSACTION_FAILED;
+    } else if (status & PMIC_ARB_STATUS_DENIED_BMSK) {
+      result = SPMI_FAILURE_TRANSACTION_DENIED;
+    }
+  } else if (SPMI_HWIO_IN (HWIO_SPMI_GENI_CTRL_ADDR (base_addr)) & SPMI_GENI_CTRL_M_GENI_DISABLE_BMSK) {
+    result = SPMI_FAILURE_BUS_DISABLED;
+  } else {
+    result = SPMI_FAILURE_TRANSACTION_TIMEOUT;
   }
 
   return result;
 }
 
-// Original: 0x8572f7ac
+/**
+  Issue a command: reads on the owner's observer channel, writes (with
+  priority) on the channel.
+  Inlined into PmicArb_ExecuteCommand in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+writeCommand (
+  uint8                *base_addr,
+  uint8                owner,
+  boolean              isObserver,
+  PmicArbCmd           cmd,
+  uint16               channel,
+  Spmi_AccessPriority  priority,
+  uint8                regOffset,
+  uint32               len
+  )
+{
+  if (isObserver) {
+    SPMI_HWIO_OUT (
+      HWIO_PMIC_ARB_OBSq_CHNLn_ADDR (base_addr, owner, channel) + PMIC_ARB_CMD_OFFSET,
+      ((uint32)cmd << PMIC_ARB_CMD_OPCODE_SHFT) |
+      ((uint32)regOffset << PMIC_ARB_CMD_ADDRESS_SHFT) |
+      (len - 1)
+      );
+  } else {
+    PmicArb_StatusReadWA (base_addr);
+    SPMI_HWIO_OUT (
+      HWIO_PMIC_ARB_CHNLn_ADDR (base_addr, channel) + PMIC_ARB_CMD_OFFSET,
+      ((uint32)cmd << PMIC_ARB_CMD_OPCODE_SHFT) |
+      ((uint32)priority << PMIC_ARB_CMD_PRIORITY_SHFT) |
+      ((uint32)regOffset << PMIC_ARB_CMD_ADDRESS_SHFT) |
+      (len - 1)
+      );
+  }
+}
+
+/**
+  Original: 0x8572f77c
+**/
 Spmi_Result
-PmicArb_UpdateCache (
+PmicArb_Init (
   SpmiInfo  *pSpmiInfo
   )
 {
-  uint32              value;
-  SpmiDevInfo         *devices;
-  int64               value2;
-  SpmiDevInfo         *pDev;
-  uint8               *baseAddrs;
-  SpmiDeviceGenerics  *pGenerics;
-  SpmiDeviceGenerics  **p_pGenerics;
-  uint16              chan;
-  int                 value3;
-  int                 value4;
-  SpmiDevInfo         *spmiDevInfo;
-  uint16              **p_periphMap;
-  ChannelMapEntry     **p_channelMap;
-  uint32              value5;
-  uint16              value6;
-  int                 hiword;
-  ChannelMapEntry     *entry;
-  short               value7;
+  Spmi_Result  rslt;
 
-  PmicArb_InvalidateCache (pSpmiInfo);
-  if (pSpmiInfo->uNumDevices) {
-    value = 0;
-    do {
-      devices     = pSpmiInfo->devices;
-      value2      = value;
-      pDev        = &devices[value];
-      baseAddrs   = pDev->baseAddrs;
-      p_pGenerics = &pDev->pGenerics;
-      pGenerics   = pDev->pGenerics;
-      if (pGenerics->mNumChannels) {
-        chan = 0;
-        do {
-          value3 = *(_DWORD *)&baseAddrs[4 * chan + 21235968];
-          if (BYTE1 (value3)) {
-            PmicArb_AddCacheEntry (pDev, chan, BYTE2 (value3) & 0xF, BYTE1 (value3));
-            pGenerics = *p_pGenerics;
-          }
-
-          ++chan;
-        } while (chan < (uint32)pGenerics->mNumChannels);
-      }
-
-      if (pGenerics->mNumVrmIds) {
-        value4       = 0;
-        spmiDevInfo  = &devices[value2];
-        p_periphMap  = &spmiDevInfo->periphMap;
-        p_channelMap = &spmiDevInfo->channelMap;
-        do {
-          value5 = *(_DWORD *)&baseAddrs[4 * (uint16)value4 + 21242624];
-          if (BYTE1 (value5)) {
-            value6 = (*p_periphMap)[BYTE1 (value5)];
-            if ((value6 & 0x200) == 0) {
-              hiword = HIWORD (value5) & 0xF;
-              do {
-                entry = *p_channelMap;
-                if (hiword == (*(_BYTE *)&(*p_channelMap)[value6] & 0x1F)) {
-                  *((_WORD *)&entry[value6] + 1) = *((_WORD *)&entry[value6] + 1) & 0xFC00 | value4 & 0x3FF;
-                }
-
-                value7 = *((_WORD *)&entry[value6] + 2);
-                value6 = value7 & 0x7FF;
-              } while ((value7 & 0x200) == 0);
-
-              pGenerics = *p_pGenerics;
-            }
-          }
-
-          ++value4;
-        } while ((uint16)value4 < (uint32)pGenerics->mNumVrmIds);
-      }
-
-      value = value2 + 1;
-    } while ((int)value2 + 1 < (uint32)pSpmiInfo->uNumDevices);
+  rslt = SpmiHal_Init ();
+  if (rslt != SPMI_SUCCESS) {
+    return rslt;
   }
+
+  PmicArb_UpdateCache (pSpmiInfo);
 
   return SPMI_SUCCESS;
 }
 
-// Original: 0x8572f92c
+/**
+  Empty the channel cache of every device.
+
+  Original: 0x8572f92c
+**/
 Spmi_Result
 PmicArb_InvalidateCache (
   SpmiInfo  *pSpmiInfo
   )
 {
-  uint8               uNumDevices;
-  uint32              i;
-  SpmiDevInfo         *devices;
-  int64               value;
-  uint16              *periphMap;
-  SpmiDevInfo         *pDev;
-  SpmiDeviceGenerics  **p_pGenerics;
-  SpmiDeviceGenerics  *pGenerics;
-  uint32              value2;
-  ChannelMapEntry     **p_channelMap;
-  int64               value3;
+  uint32       i;
+  uint32       k;
+  SpmiDevInfo  *pDev;
 
-  uNumDevices = pSpmiInfo->uNumDevices;
-  if (uNumDevices) {
-    for (i = 0; i < uNumDevices; ++i) {
-      devices   = pSpmiInfo->devices;
-      value     = 0;
-      periphMap = devices[i].periphMap;
-      do {
-        ++value;
-        *periphMap++ = 512;
-      } while (value != 256);
+  for (i = 0; i < pSpmiInfo->uNumDevices; i++) {
+    pDev = &pSpmiInfo->devices[i];
 
-      pDev        = &devices[i];
-      pGenerics   = pDev->pGenerics;
-      p_pGenerics = &pDev->pGenerics;
-      if (pGenerics->mNumChannels) {
-        value2       = 0;
-        p_channelMap = &devices[i].channelMap;
-        do {
-          *(_BYTE *)&(*p_channelMap)[value2]        = *(_BYTE *)&(*p_channelMap)[value2] & 0xE0 | 0x10;
-          *((_BYTE *)&(*p_channelMap)[value2] + 1)  = *((_BYTE *)&(*p_channelMap)[value2] + 1) & 0xE0 | 0x10;
-          *((_BYTE *)&(*p_channelMap)[value2] + 1) &= ~0x20u;
-          *((_WORD *)&(*p_channelMap)[value2] + 2)  = *((_WORD *)&(*p_channelMap)[value2] + 2) & 0xF800 | 0x200;
-          value3                                    = (int64)&(*p_channelMap)[value2++];
-          *(_WORD *)(value3 + 2)                    = *(_WORD *)(value3 + 2) & 0xFC00 | 0x100;
-        } while (value2 < (*p_pGenerics)->mNumChannels);
+    for (k = 0; k < PMIC_ARB_MAX_PERIPHS; k++) {
+      pDev->periphMap[k] = PMIC_ARB_INVALID_IDX;
+    }
 
-        uNumDevices = pSpmiInfo->uNumDevices;
+    for (k = 0; k < pDev->pGenerics->mNumChannels; k++) {
+      pDev->channelMap[k].sid          = PMIC_ARB_INVALID_SID;
+      pDev->channelMap[k].owner        = PMIC_ARB_INVALID_OWNER;
+      pDev->channelMap[k].irqOwnerFlag = FALSE;
+      pDev->channelMap[k].nextIdx      = PMIC_ARB_INVALID_IDX;
+      pDev->channelMap[k].vrmId        = PMIC_ARB_INVALID_VRM_ID;
+    }
+  }
+
+  return SPMI_SUCCESS;
+}
+
+/**
+  Rebuild the channel cache from the arbiter channel table, then record
+  the VRM ID of each channel from the VRM table.
+
+  Original: 0x8572f7ac
+**/
+Spmi_Result
+PmicArb_UpdateCache (
+  SpmiInfo  *pSpmiInfo
+  )
+{
+  uint32       bid;
+  SpmiDevInfo  *pDev;
+  uint16       chan;
+  uint32       reg;
+  uint16       vrmIdx;
+  uint8        sid;
+  uint8        periph;
+  uint16       idx;
+
+  PmicArb_InvalidateCache (pSpmiInfo);
+
+  for (bid = 0; bid < pSpmiInfo->uNumDevices; bid++) {
+    uint8  *base_addr;
+
+    pDev      = &pSpmiInfo->devices[bid];
+    base_addr = pDev->baseAddrs;
+
+    for (chan = 0; chan < pDev->pGenerics->mNumChannels; chan++) {
+      reg    = SPMI_HWIO_IN (HWIO_PMIC_ARB_REG_CHNLn_ADDR (base_addr, chan));
+      sid    = PMIC_ARB_REG_CHNL_SID (reg);
+      periph = PMIC_ARB_REG_CHNL_ADDRESS (reg);
+
+      if (periph != 0) {
+        PmicArb_AddCacheEntry (pDev, chan, sid, periph);
+      }
+    }
+
+    for (vrmIdx = 0; vrmIdx < pDev->pGenerics->mNumVrmIds; vrmIdx++) {
+      reg    = SPMI_HWIO_IN (HWIO_PMIC_ARB_REG_VRMn_ADDR (base_addr, vrmIdx));
+      sid    = PMIC_ARB_REG_CHNL_SID (reg);
+      periph = PMIC_ARB_REG_CHNL_ADDRESS (reg);
+
+      if (periph != 0) {
+        idx = pDev->periphMap[periph];
+
+        while (!(idx & PMIC_ARB_INVALID_IDX)) {
+          ChannelMapEntry  *entry;
+
+          entry = &pDev->channelMap[idx];
+          if (entry->sid == sid) {
+            entry->vrmId = vrmIdx;
+          }
+
+          idx = entry->nextIdx;
+        }
       }
     }
   }
@@ -163,7 +354,87 @@ PmicArb_InvalidateCache (
   return SPMI_SUCCESS;
 }
 
-// Original: 0x8572fa30
+/**
+  Remove a channel from the cache.
+
+  Original: 0x8572fb8c
+**/
+Spmi_Result
+PmicArb_RemoveCacheEntry (
+  SpmiDevInfo  *pDev,
+  uint16       chan
+  )
+{
+  uint16           *pMap;
+  ChannelMapEntry  *cMap;
+  ChannelMapEntry  *entry;
+
+  pMap = pDev->periphMap;
+  cMap = pDev->channelMap;
+
+  if (chan >= pDev->pGenerics->mNumChannels) {
+    return SPMI_FAILURE_INVALID_CHAN_NUM;
+  }
+
+  entry = &cMap[chan];
+
+  if (entry->sid == PMIC_ARB_INVALID_SID) {
+    return SPMI_SUCCESS;
+  }
+
+  {
+    uint16  prevIdx;
+    uint8   periph;
+
+    //
+    // The end of the chain holds the peripheral ID.
+    //
+    prevIdx = chan;
+    while (!(cMap[prevIdx].nextIdx & PMIC_ARB_INVALID_IDX)) {
+      prevIdx = cMap[prevIdx].nextIdx;
+    }
+
+    periph = (uint8)cMap[prevIdx].nextIdx;
+
+    //
+    // Find the entry linking to chan.
+    //
+    prevIdx = pMap[periph];
+    while ((prevIdx != chan) &&
+           !(prevIdx & PMIC_ARB_INVALID_IDX) &&
+           (cMap[prevIdx].nextIdx != chan))
+    {
+      prevIdx = cMap[prevIdx].nextIdx;
+    }
+
+    if (prevIdx & PMIC_ARB_INVALID_IDX) {
+      return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
+    }
+
+    if (prevIdx != chan) {
+      cMap[prevIdx].nextIdx = entry->nextIdx;
+    } else {
+      pMap[periph] = entry->nextIdx;
+    }
+  }
+
+  entry->sid          = PMIC_ARB_INVALID_SID;
+  entry->owner        = PMIC_ARB_INVALID_OWNER;
+  entry->irqOwnerFlag = FALSE;
+  entry->nextIdx      = PMIC_ARB_INVALID_IDX;
+  entry->vrmId        = PMIC_ARB_INVALID_VRM_ID;
+
+  return SPMI_SUCCESS;
+}
+
+/**
+  Add channel chan (slave sid, peripheral ID periph) to the cache, with
+  its owner from the arbiter tables. A channel already in the chain only
+  has its SID and owner refreshed. As in stock, periphMap is updated
+  before the entry is found to be in use.
+
+  Original: 0x8572fa30
+**/
 Spmi_Result
 PmicArb_AddCacheEntry (
   SpmiDevInfo  *pDev,
@@ -172,184 +443,105 @@ PmicArb_AddCacheEntry (
   uint8        periph
   )
 {
-  uint8            *baseAddrs;
-  ChannelMapEntry  *channelMap;
-  uint16           *periphMap;
-  Spmi_Result      result;
-  int              value;
-  ChannelMapEntry  *newEntry;
-  int64            value2;
-  uint8            *ptr;
+  uint8            *base_addr;
+  uint16           *pMap;
   ChannelMapEntry  *cMap;
-  ChannelMapEntry  *entry;
-  short            value3;
-  int              value4;
+  ChannelMapEntry  *newEntry;
   uint32           reg;
-  uint8            *ptr2;
-  short            value5;
+  uint8            owner;
+  uint8            irqOwner;
+  uint16           chanIdx;
+  ChannelMapEntry  *entry;
 
-  if (pDev->pGenerics->mNumChannels <= (uint32)chan) {
+  base_addr = pDev->baseAddrs;
+  pMap      = pDev->periphMap;
+  cMap      = pDev->channelMap;
+
+  if (chan >= pDev->pGenerics->mNumChannels) {
     return SPMI_FAILURE_INVALID_CHAN_NUM;
   }
 
-  baseAddrs  = pDev->baseAddrs;
-  periphMap  = pDev->periphMap;
-  channelMap = pDev->channelMap;
   if (pDev->reservedChanEn && (pDev->reservedChan == chan)) {
     return SPMI_FAILURE_CHANNEL_RESERVED;
   }
 
-  value    = periphMap[periph];
-  newEntry = &channelMap[chan];
-  if (value == 512) {
-    value2            = chan;
-    periphMap[periph] = chan;
-LABEL_10:
-    if ((*(_BYTE *)newEntry & 0x1F) != 0x10) {
-      return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
-    }
+  newEntry = &cMap[chan];
 
-    ptr                   = &baseAddrs[4 * chan];
-    cMap                  = &channelMap[value2];
-    result                = SPMI_SUCCESS;
-    entry                 = &channelMap[chan];
-    *((_WORD *)cMap + 2)  = *((_WORD *)cMap + 2) & 0xF800 | chan & 0x7FF;
-    value3                = *((_WORD *)entry + 2) & 0xF800 | periph | 0x200;
-    *(_BYTE *)newEntry    = *(_BYTE *)newEntry & 0xE0 | sid & 0x1F;
-    *((_WORD *)entry + 2) = value3;
-    value4                = *((_DWORD *)ptr + 5253568);
-    reg                   = *((_DWORD *)ptr + 5308992);
+  if (pMap[periph] == PMIC_ARB_INVALID_IDX) {
+    //
+    // First channel of this peripheral: it heads the chain. The link
+    // written below is overwritten by the end marker.
+    //
+    pMap[periph] = chan;
+    entry        = newEntry;
   } else {
+    chanIdx = pMap[periph];
+
     while (1) {
-      value2 = (uint16)value;
-      if ((uint16)value == chan) {
+      uint16  nextIdx;
+
+      entry   = &cMap[chanIdx];
+      nextIdx = entry->nextIdx;
+
+      if (chanIdx == chan) {
+        newEntry->sid = sid;
+        goto update_owner;
+      }
+
+      if (nextIdx & PMIC_ARB_INVALID_IDX) {
         break;
       }
 
-      LOWORD (value) = *((_WORD *)&channelMap[(uint16)value] + 2) & 0x7FF;
-      if ((*((_WORD *)&channelMap[(uint32)value2] + 2) & 0x200) != 0) {
-        goto LABEL_10;
-      }
+      chanIdx = nextIdx;
     }
-
-    ptr2               = &baseAddrs[4 * chan];
-    entry              = &channelMap[chan];
-    *(_BYTE *)newEntry = *(_BYTE *)newEntry & 0xE0 | sid & 0x1F;
-    result             = SPMI_SUCCESS;
-    value4             = *((_DWORD *)ptr2 + 5253568);
-    reg                = *((_DWORD *)ptr2 + 5308992);
   }
 
-  value5                = *((_WORD *)entry + 1) & 0xFC00;
-  *((_BYTE *)entry + 1) = *((_BYTE *)entry + 1) & 0xE0 | value4 & 0xF | (reg >> 19) & 0x20;
-  *((_WORD *)entry + 1) = value5 | 0x100;
-  return result;
+  if (newEntry->sid != PMIC_ARB_INVALID_SID) {
+    return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
+  }
+
+  entry->nextIdx    = chan;
+  newEntry->sid     = sid;
+  newEntry->nextIdx = PMIC_ARB_INVALID_IDX | periph;
+
+update_owner:
+  owner    = SPMI_HWIO_IN (HWIO_SPMI_PERIPHn_2OWNER_TABLE_REG_ADDR (base_addr, chan)) & PMIC_ARB_PERIPH_2OWNER_BMSK;
+  reg      = SPMI_HWIO_IN (HWIO_PMIC_ARB_REG_CHNLn_ADDR (base_addr, chan));
+  irqOwner = (reg >> PMIC_ARB_REG_CHNL_IRQ_OWNER_SHFT) & 1;
+
+  newEntry->owner        = owner;
+  newEntry->irqOwnerFlag = irqOwner;
+  newEntry->vrmId        = PMIC_ARB_INVALID_VRM_ID;
+
+  return SPMI_SUCCESS;
 }
 
-// Original: 0x8572fb8c
-Spmi_Result
-PmicArb_RemoveCacheEntry (
-  SpmiDevInfo  *pDev,
-  uint16       chan
-  )
-{
-  ChannelMapEntry  *channelMap;
-  ChannelMapEntry  *entry;
-  char             byteValue;
-  uint16           *periphMap;
-  uint16           value;
-  short            value2;
-  int64            value3;
-  int              value4;
-  uint16           value5;
-  ChannelMapEntry  *channelMapEntry;
-  _WORD            *pMap;
-  short            value6;
-  uint16           value7;
-  ChannelMapEntry  *channelMapEntry2;
-  char             byteValue2;
-  ChannelMapEntry  *cMap;
-  short            value8;
-
-  if (pDev->pGenerics->mNumChannels <= (uint32)chan) {
-    return SPMI_FAILURE_INVALID_CHAN_NUM;
-  }
-
-  channelMap = pDev->channelMap;
-  entry      = &channelMap[chan];
-  byteValue  = *(_BYTE *)entry;
-  if ((*(_BYTE *)entry & 0x1F) == 0x10) {
-    return SPMI_SUCCESS;
-  }
-
-  periphMap = pDev->periphMap;
-  value     = chan;
-  do {
-    value2 = *((_WORD *)&channelMap[value] + 2);
-    value  = value2 & 0x7FF;
-  } while ((value2 & 0x200) == 0);
-
-  value3 = (uint8)value2;
-  value4 = periphMap[(uint8)value2]; // stock: ldrh (zero-extends)
-  while (1) {
-    value5 = value4;
-    if (((uint16)value4 == chan) || ((value4 & 0x200) != 0)) {
-      break;
-    }
-
-    value4 = *((_WORD *)&channelMap[(uint16)value4] + 2) & 0x7FF;
-    if (value4 == chan) {
-      channelMapEntry = &channelMap[chan];
-      value6          = *((_WORD *)channelMapEntry + 2);
-      pMap            = (_WORD *)((char *)channelMapEntry + 4);
-      value7          = value6 & 0x7FF;
-      goto LABEL_12;
-    }
-  }
-
-  if ((value4 & 0x200) == 0) {
-    cMap   = &channelMap[chan];
-    value8 = *((_WORD *)cMap + 2);
-    pMap   = (_WORD *)((char *)cMap + 4);
-    value7 = value8 & 0x7FF;
-    if (value5 == chan) {
-      periphMap[value3] = value7;
-      byteValue         = *(_BYTE *)entry;
-    } else {
-LABEL_12:
-      *((_WORD *)&channelMap[value5] + 2) = *((_WORD *)&channelMap[value5] + 2) & 0xF800 | value7;
-    }
-
-    channelMapEntry2                 = &channelMap[chan];
-    byteValue2                       = *((_BYTE *)channelMapEntry2 + 1);
-    *(_BYTE *)entry                  = byteValue & 0xE0 | 0x10;
-    *((_BYTE *)channelMapEntry2 + 1) = byteValue2 & 0xC0 | 0x10;
-    *pMap                            = *pMap & 0xF800 | 0x200;
-    *((_WORD *)channelMapEntry2 + 1) = *((_WORD *)channelMapEntry2 + 1) & 0xFC00 | 0x100;
-    return SPMI_SUCCESS;
-  }
-
-  return SPMI_FAILURE_FUNCTIONALITY_NOT_SUPPORTED;
-}
-
-// Original: 0x8572fccc
+/**
+  Original: 0x8572fccc
+**/
 void
 PmicArb_GetHwStatus (
   SpmiDevInfo      *pDev,
   PmicArbHwStatus  *status
   )
 {
-  uint8  *baseAddrs;
+  uint8  *base_addr;
 
-  if (status) {
-    baseAddrs          = pDev->baseAddrs;
-    status->irqStatus  = *((_DWORD *)pDev->baseAddrs + 5259264);
-    status->geniStatus = *((_DWORD *)baseAddrs + 5253131);
-    status->geniCtrl   = *((_DWORD *)baseAddrs + 5253130);
+  base_addr = pDev->baseAddrs;
+
+  if (status != NULL) {
+    status->irqStatus  = SPMI_HWIO_IN (HWIO_PMIC_ARB_SPMI_PIC_IRQ_STATUS0_ADDR (base_addr));
+    status->geniStatus = SPMI_HWIO_IN (HWIO_SPMI_GENI_STATUS_ADDR (base_addr));
+    status->geniCtrl   = SPMI_HWIO_IN (HWIO_SPMI_GENI_CTRL_ADDR (base_addr));
   }
 }
 
-// Original: 0x8572fd04
+/**
+  Channel of peripheral slaveId/periph, preferably the one of owner;
+  otherwise the last one found for the slave.
+
+  Original: 0x8572fd04
+**/
 Spmi_Result
 PmicArb_FindChannel (
   SpmiDevInfo  *pDev,
@@ -359,35 +551,36 @@ PmicArb_FindChannel (
   uint16       *channel
   )
 {
-  uint16           idx;
-  ChannelMapEntry  *channelMap;
-  Spmi_Result      result;
-  short            value;
+  Spmi_Result  rslt;
+  uint16       idx;
 
-  idx = pDev->periphMap[periph];
-  if ((idx & 0x200) != 0) {
-    return SPMI_FAILURE_CHANNEL_NOT_FOUND;
-  }
+  rslt = SPMI_FAILURE_CHANNEL_NOT_FOUND;
+  idx  = pDev->periphMap[periph];
 
-  channelMap = pDev->channelMap;
-  result     = SPMI_FAILURE_CHANNEL_NOT_FOUND;
-  do {
-    if ((*(_BYTE *)&channelMap[idx] & 0x1F) == slaveId) {
+  while (!(idx & PMIC_ARB_INVALID_IDX)) {
+    ChannelMapEntry  *entry;
+
+    entry = &pDev->channelMap[idx];
+    if (entry->sid == slaveId) {
       *channel = idx;
-      result   = SPMI_SUCCESS;
-      if ((*((_BYTE *)&channelMap[idx] + 1) & 0x1F) == owner) {
+      rslt     = SPMI_SUCCESS;
+
+      if (entry->owner == owner) {
         break;
       }
     }
 
-    value = *((_WORD *)&channelMap[idx] + 2);
-    idx   = value & 0x7FF;
-  } while ((value & 0x200) == 0);
+    idx = entry->nextIdx;
+  }
 
-  return result;
+  return rslt;
 }
 
-// Original: 0x8572fd78
+/**
+  Slave and peripheral ID of a channel.
+
+  Original: 0x8572fd78
+**/
 Spmi_Result
 PmicArb_FindPeriph (
   SpmiDevInfo  *pDev,
@@ -396,98 +589,50 @@ PmicArb_FindPeriph (
   uint8        *periph
   )
 {
-  Spmi_Result      result;
-  ChannelMapEntry  *channelMap;
-  int              value;
-  short            lastIdx;
+  int16            lastIdx;
+  ChannelMapEntry  *cMap;
 
-  result = SPMI_FAILURE_INVALID_PARAMETER;
-  if (pDev && slaveId && periph) {
-    if (pDev->pGenerics->mNumChannels <= (uint32)channel) {
-      return SPMI_FAILURE_INVALID_CHAN_NUM;
-    } else {
-      channelMap = pDev->channelMap;
-      value      = *(_BYTE *)&channelMap[channel] & 0x1F;
-      if (value == 16) {
-        return SPMI_FAILURE_INVALID_SLAVE_ID;
-      } else {
-        *slaveId = value;
-        do {
-          lastIdx = *((_WORD *)&channelMap[(short)channel] + 2);
-          channel = lastIdx & 0x7FF;
-        } while ((lastIdx & 0x200) == 0);
-
-        *periph = lastIdx;
-        return SPMI_SUCCESS;
-      }
-    }
+  if ((pDev == NULL) || (slaveId == NULL) || (periph == NULL)) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
   }
 
-  return result;
+  if (channel >= pDev->pGenerics->mNumChannels) {
+    return SPMI_FAILURE_INVALID_CHAN_NUM;
+  }
+
+  cMap = pDev->channelMap;
+
+  if (cMap[channel].sid == PMIC_ARB_INVALID_SID) {
+    return SPMI_FAILURE_INVALID_SLAVE_ID;
+  }
+
+  *slaveId = cMap[channel].sid;
+
+  lastIdx = channel;
+  while (!(cMap[lastIdx].nextIdx & PMIC_ARB_INVALID_IDX)) {
+    lastIdx = cMap[lastIdx].nextIdx;
+  }
+
+  *periph = (uint8)cMap[lastIdx].nextIdx;
+
+  return SPMI_SUCCESS;
 }
 
-//
-// PMIC arbiter v5 ("hoya") register map used by PmicArb_ExecuteCommand.
-//
-// Writes go through the channel ("core") space, one 64 KB page per channel.
-// Reads go through the observer space, one 64 KB page per owner (EE) and
-// 128 bytes per channel inside it. Both use the same register layout.
-//
-#define PMIC_ARB_CHNL_BASE        0x1600000u
-#define PMIC_ARB_CHNL_SHIFT       16
-#define PMIC_ARB_OBSRVR_BASE      0x3600000u
-#define PMIC_ARB_OBSRVR_EE_SHIFT  16
-#define PMIC_ARB_OBSRVR_CH_SHIFT  7
-
-#define PMIC_ARB_CMD_OFFSET     0x00u
-#define PMIC_ARB_STATUS_OFFSET  0x08u
-#define PMIC_ARB_WDATA0_OFFSET  0x10u
-#define PMIC_ARB_WDATA1_OFFSET  0x14u
-#define PMIC_ARB_RDATA0_OFFSET  0x18u
-#define PMIC_ARB_RDATA1_OFFSET  0x1Cu
-
-//
-// SPMI GENI control register: bit 0 is set when the bus is disabled.
-//
-#define PMIC_ARB_GENI_CTRL_OFFSET  0x140A028u
-
-#define PMIC_ARB_STATUS_DONE     (1u << 0)
-#define PMIC_ARB_STATUS_FAILURE  (1u << 1)
-#define PMIC_ARB_STATUS_DENIED   (1u << 2)
-#define PMIC_ARB_STATUS_DROPPED  (1u << 3)
-
-//
-// Read before each data or command write when SpmiOs_UseStatusReadWA asks
-// for the status-read workaround; the value is discarded.
-//
-#define PMIC_ARB_WA_DUMMY_READ_OFFSET  0x1410000u
-
-#define PMIC_ARB_MAX_BYTES_PER_CMD  8
-#define PMIC_ARB_STATUS_POLL_COUNT  400
-
-#define PMIC_ARB_REG(Addr)  (*(volatile uint32 *)(Addr))
-
 /**
-  Run one extended-register read or write on a PMIC arbiter channel.
+  Run an extended-register read or write in commands of up to 8 bytes.
+  Each command needs the channel idle (status DONE) first. Reads go
+  through the observer channel of owner, writes through the channel.
 
-  The transfer is split into commands of up to 8 bytes. Writes are issued on
-  the channel space with the requested priority; reads are issued on the
-  observer space of the given owner. Before each command, the channel status
-  must report DONE, otherwise the bus is busy. When SpmiOs_UseStatusReadWA
-  returns TRUE, a dummy register read precedes every WDATA and CMD write.
-
-  @param[in]  pDev             SPMI device (arbiter base address).
-  @param[in]  cmd              PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG or
-                               PMIC_ARB_CMD_EXTENDED_REG_READ_LONG.
-  @param[in]  priority         Arbitration priority (writes only).
-  @param[in]  owner            Owner (EE) whose observer space reads use.
-  @param[in]  channel          Arbiter channel of the peripheral.
-  @param[in]  offset           Register offset inside the peripheral.
-  @param[in,out] data          Data to write, or buffer to read into.
-  @param[in]  dataLen          Number of bytes to transfer.
-  @param[out] bytesTransacted  Optional: number of bytes transferred.
-
-  @return An Spmi_Result code.
+  @param[in]      pDev             SPMI device.
+  @param[in]      cmd              PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG or
+                                   PMIC_ARB_CMD_EXTENDED_REG_READ_LONG.
+  @param[in]      priority         Arbitration priority (writes).
+  @param[in]      owner            Owner (EE) of the observer channel (reads).
+  @param[in]      channel          Arbiter channel of the peripheral.
+  @param[in]      offset           Register offset in the peripheral.
+  @param[in,out]  data             Data to write, or buffer to read into.
+  @param[in]      dataLen          Number of bytes.
+  @param[out]     bytesTransacted  Optional: number of bytes transferred.
 
   Original: 0x8572fdf4
 **/
@@ -504,224 +649,118 @@ PmicArb_ExecuteCommand (
   uint32               *bytesTransacted
   )
 {
-  uint8    *base_addr;
-  uint8    *chanRegs;
-  uint8    *cmdReg;
-  uint32   *pDone;
   uint32   tmp;
+  boolean  doRead;
   boolean  doWrite;
-  uint32   remaining;
-  uint32   len;
-  uint32   left;
-  uint32   done;
-  uint32   cmdWord;
-  uint32   status;
-  uint32   pollCount;
-  uint32   i;
+  uint8    *base_addr;
 
-  union {
-    uint32    word;
-    uint8     byte[4];
-  } buf;
+  doRead    = FALSE;
+  doWrite   = FALSE;
+  base_addr = pDev->baseAddrs;
 
   if ((data == NULL) || (dataLen == 0)) {
     return SPMI_FAILURE_INVALID_BUFFER;
   }
 
-  base_addr = pDev->baseAddrs;
-
-  //
-  // Count transferred bytes in a local when the caller does not want them.
-  //
-  pDone  = (bytesTransacted != NULL) ? bytesTransacted : &tmp;
-  *pDone = 0;
-
-  if (cmd == PMIC_ARB_CMD_EXTENDED_REG_READ_LONG) {
-    doWrite = 0;
-  } else if (cmd == PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG) {
-    doWrite = 1;
-  } else {
-    return SPMI_FAILURE_COMMAND_NOT_SUPPORTED;
+  if (bytesTransacted == NULL) {
+    bytesTransacted = &tmp;
   }
 
-  if (doWrite) {
-    chanRegs = base_addr + PMIC_ARB_CHNL_BASE + ((uint64)channel << PMIC_ARB_CHNL_SHIFT);
-  } else {
-    chanRegs = base_addr + PMIC_ARB_OBSRVR_BASE
-               + ((uint64)owner << PMIC_ARB_OBSRVR_EE_SHIFT)
-               + ((uint64)channel << PMIC_ARB_OBSRVR_CH_SHIFT);
+  *bytesTransacted = 0;
+
+  switch (cmd) {
+    case PMIC_ARB_CMD_EXTENDED_REG_WRITE_LONG:
+      doWrite = TRUE;
+      break;
+
+    case PMIC_ARB_CMD_EXTENDED_REG_READ_LONG:
+      doRead = TRUE;
+      break;
+
+    default:
+      return SPMI_FAILURE_COMMAND_NOT_SUPPORTED;
   }
 
-  //
-  // Stock indexes the command register with a 32-bit stride * channel product
-  // masked to 128-byte alignment; the same address as chanRegs for every
-  // 16-bit channel.
-  //
-  cmdReg = chanRegs;
+  while (dataLen > 0) {
+    uint32       len;
+    Spmi_Result  result;
 
-  remaining = dataLen;
-  done      = 0;
-  do {
-    if ((PMIC_ARB_REG (chanRegs + PMIC_ARB_STATUS_OFFSET) & PMIC_ARB_STATUS_DONE) == 0) {
+    if (!((doRead ?
+           SPMI_HWIO_IN (HWIO_PMIC_ARB_OBSq_CHNLn_ADDR (base_addr, owner, channel) + PMIC_ARB_STATUS_OFFSET) :
+           SPMI_HWIO_IN (HWIO_PMIC_ARB_CHNLn_ADDR (base_addr, channel) + PMIC_ARB_STATUS_OFFSET)) &
+          PMIC_ARB_STATUS_DONE_BMSK))
+    {
       return SPMI_FAILURE_BUS_BUSY;
     }
 
-    len = (remaining < PMIC_ARB_MAX_BYTES_PER_CMD) ? remaining : PMIC_ARB_MAX_BYTES_PER_CMD;
+    len = (dataLen < SPMI_MAX_TRANSACTION_LEN) ? dataLen : SPMI_MAX_TRANSACTION_LEN;
 
-    //
-    // Load the write data through a 4-byte stack buffer, little-endian.
-    //
     if (doWrite) {
-      buf.word = 0;
-      left     = len;
-      i        = 0;
-      do {
-        buf.byte[i] = data[done + i];
-        left--;
-        i++;
-      } while ((i <= 3) && (left != 0));
-
-      if (SpmiOs_UseStatusReadWA ()) {
-        (void)PMIC_ARB_REG (base_addr + PMIC_ARB_WA_DUMMY_READ_OFFSET);
-      }
-
-      PMIC_ARB_REG (chanRegs + PMIC_ARB_WDATA0_OFFSET) = buf.word;
-
-      if (left != 0) {
-        buf.word = 0;
-        i        = 0;
-        do {
-          buf.byte[i] = data[done + 4 + i];
-          i++;
-          left--;
-        } while ((i <= 3) && (left != 0));
-
-        if (SpmiOs_UseStatusReadWA ()) {
-          (void)PMIC_ARB_REG (base_addr + PMIC_ARB_WA_DUMMY_READ_OFFSET);
-        }
-
-        PMIC_ARB_REG (chanRegs + PMIC_ARB_WDATA1_OFFSET) = buf.word;
-      }
-
-      done = *pDone;
+      writeSpmiData (base_addr, channel, data + *bytesTransacted, len);
     }
 
-    //
-    // CMD: opcode [31:27], priority [26] (writes only), address [11:4],
-    // byte count - 1 [2:0].
-    //
-    if (doWrite) {
-      if (SpmiOs_UseStatusReadWA ()) {
-        (void)PMIC_ARB_REG (base_addr + PMIC_ARB_WA_DUMMY_READ_OFFSET);
-      }
+    writeCommand (base_addr, owner, doRead, cmd, channel, priority, (uint8)(offset + *bytesTransacted), len);
 
-      cmdWord = ((uint32)cmd << 27) | ((uint32)priority << 26);
-    } else {
-      cmdWord = (uint32)cmd << 27;
+    result = waitForStatusDone (base_addr, owner, doRead, channel);
+    if (result != SPMI_SUCCESS) {
+      return result;
     }
 
-    cmdWord                                    |= ((uint32)(uint8)(done + offset) << 4) | (len - 1);
-    PMIC_ARB_REG (cmdReg + PMIC_ARB_CMD_OFFSET) = cmdWord;
-
-    //
-    // Wait for the command to complete: up to 400 one-microsecond waits.
-    //
-    pollCount = PMIC_ARB_STATUS_POLL_COUNT;
-    do {
-      if (pollCount == 0) {
-        status = 0;
-        break;
-      }
-
-      pollCount--;
-      SpmiOs_Wait (1u);
-      status = PMIC_ARB_REG (chanRegs + PMIC_ARB_STATUS_OFFSET);
-    } while (status == 0);
-
-    if ((status & PMIC_ARB_STATUS_DROPPED) != 0) {
-      return SPMI_FAILURE_TRANSACTION_DROPPED;
+    if (doRead) {
+      readSpmiData (base_addr, owner, channel, data + *bytesTransacted, len);
     }
 
-    if ((status & PMIC_ARB_STATUS_DONE) == 0) {
-      if ((PMIC_ARB_REG (base_addr + PMIC_ARB_GENI_CTRL_OFFSET) & 1) != 0) {
-        return SPMI_FAILURE_BUS_DISABLED;
-      }
-
-      return SPMI_FAILURE_TRANSACTION_TIMEOUT;
-    }
-
-    if ((status & PMIC_ARB_STATUS_FAILURE) != 0) {
-      return SPMI_FAILURE_TRANSACTION_FAILED;
-    }
-
-    if ((status & PMIC_ARB_STATUS_DENIED) != 0) {
-      return SPMI_FAILURE_TRANSACTION_DENIED;
-    }
-
-    //
-    // Unload the read data through the same buffer. RDATA1 is only read when
-    // more than 4 bytes were requested.
-    //
-    if (!doWrite) {
-      done     = *pDone;
-      buf.word = PMIC_ARB_REG (chanRegs + PMIC_ARB_RDATA0_OFFSET);
-      for (i = 0; (i < 4) && (i < len); i++) {
-        data[done + i] = buf.byte[i];
-      }
-
-      if (len > 4) {
-        buf.word = PMIC_ARB_REG (chanRegs + PMIC_ARB_RDATA1_OFFSET);
-        for (i = 4; i < len; i++) {
-          data[done + i] = buf.byte[i - 4];
-        }
-      }
-    }
-
-    remaining -= len;
-    done       = *pDone + len;
-    *pDone     = done;
-  } while (remaining != 0);
+    dataLen          -= len;
+    *bytesTransacted += len;
+  }
 
   return SPMI_SUCCESS;
 }
 
-#undef PMIC_ARB_REG
+/**
+  Decode an access fault in the channel command space. The result of the
+  lookup is only returned (no logging in this build).
 
-// Original: 0x85730230
+  Original: 0x85730230
+**/
 Spmi_Result
 PmicArb_LogAccessViolation (
   SpmiDevInfo  *pDev,
   uint64       faultAddress
   )
 {
-  Spmi_Result  ret;
-  int64        mNumChannels;
-  uint8        *ptr;
-  uint8        periph[4];
-  uint8        slaveId[4];
+  Spmi_Result  rslt;
+  uint64       pmicArbCmdBaseAddr;
+  uint8        slaveId;
+  uint16       channel;
+  uint64       pmicArbCmdOffset;
+  uint8        periph;
+  uint64       pmicArbCmdMaxAddr;
+  uint16       numChannels;
 
-  ret          = SPMI_SUCCESS;
-  mNumChannels = pDev->pGenerics->mNumChannels;
-  ptr          = pDev->baseAddrs + 23068672;
-  slaveId[0]   = 0;
-  periph[0]    = 0;
-  if ((uint64)ptr <= faultAddress) {
-    if ((uint64)&ptr[0x10000 * mNumChannels] <= faultAddress) {
-      return SPMI_SUCCESS;
-    } else {
-      return PmicArb_FindPeriph (
-               pDev,
-               (mNumChannels - 1) & ((uint32)(faultAddress - (_DWORD)ptr) >> 16),
-               slaveId,
-               periph
-               );
-    }
+  rslt               = SPMI_SUCCESS;
+  numChannels        = pDev->pGenerics->mNumChannels;
+  pmicArbCmdBaseAddr = (uint64)HWIO_PMIC_ARB_CHNLn_ADDR (pDev->baseAddrs, 0);
+  pmicArbCmdMaxAddr  = pmicArbCmdBaseAddr + ((uint64)numChannels << 16);
+  slaveId            = 0;
+  periph             = 0;
+
+  if ((faultAddress >= pmicArbCmdBaseAddr) && (faultAddress < pmicArbCmdMaxAddr)) {
+    pmicArbCmdOffset = (faultAddress - pmicArbCmdBaseAddr) >> 16;
+    channel          = (uint16)(pmicArbCmdOffset & (numChannels - 1));
+
+    rslt = PmicArb_FindPeriph (pDev, channel, &slaveId, &periph);
   }
 
-  return ret;
+  return rslt;
 }
 
-// Original: 0x857302d0
+/**
+  Owner masks of peripheral slaveId/periphId: periphOwnerMask gets the
+  owners of all its channels ORed in, irqOwnerMask the interrupt owner.
+
+  Original: 0x857302d0
+**/
 Spmi_Result
 PmicArb_GetPeriphInfo (
   SpmiDevInfo  *pDev,
@@ -731,69 +770,54 @@ PmicArb_GetPeriphInfo (
   uint16       *periphOwnerMask
   )
 {
-  Spmi_Result      ret;
-  uint16           value;
-  ChannelMapEntry  *channelMap;
-  ChannelMapEntry  *entry;
-  char             *str;
-  char             byteValue;
-  uint8            byteValue2;
-  uint16           *ownerMaskMap;
-  char             byteValue3;
-  uint16           value2;
-  short            value3;
+  Spmi_Result  rslt;
+  uint16       idx;
 
-  ret = SPMI_FAILURE_INVALID_PARAMETER;
-  if (pDev && irqOwnerMask && periphOwnerMask) {
-    if (slaveId <= 0xFu) {
-      if (periphId) {
-        value = pDev->periphMap[periphId];
-        if ((value & 0x200) == 0) {
-          channelMap = pDev->channelMap;
-          ret        = SPMI_FAILURE_CHANNEL_NOT_FOUND;
-          while (1) {
-            if ((*(_BYTE *)&channelMap[value] & 0x1F) == slaveId) {
-              entry      = &channelMap[value];
-              byteValue  = *((_BYTE *)entry + 1);
-              str        = (char *)entry + 1;
-              byteValue2 = byteValue & 0x1F;
-              if ((byteValue & 0x1Fu) >= pDev->pGenerics->mNumMasters) {
-                return SPMI_FAILURE_INVALID_OWNER;
-              }
-
-              ownerMaskMap      = pDev->ownerMaskMap;
-              *periphOwnerMask |= ownerMaskMap[byteValue2];
-              byteValue3        = *str;
-              if ((byteValue3 & 0x20) != 0) {
-                value2        = ownerMaskMap[byteValue3 & 0x1F];
-                ret           = SPMI_SUCCESS;
-                *irqOwnerMask = value2;
-              } else {
-                ret = SPMI_SUCCESS;
-              }
-            }
-
-            value3 = *((_WORD *)&channelMap[value] + 2);
-            value  = value3 & 0x7FF;
-            if ((value3 & 0x200) != 0) {
-              return ret;
-            }
-          }
-        }
-
-        return SPMI_FAILURE_CHANNEL_NOT_FOUND;
-      } else {
-        return SPMI_FAILURE_INVALID_PERIPH_ID;
-      }
-    } else {
-      return SPMI_FAILURE_INVALID_SLAVE_ID;
-    }
+  if ((pDev == NULL) || (irqOwnerMask == NULL) || (periphOwnerMask == NULL)) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
   }
 
-  return ret;
+  if (slaveId > SPMI_MAX_SLAVE_ID) {
+    return SPMI_FAILURE_INVALID_SLAVE_ID;
+  }
+
+  if (periphId == 0) {
+    return SPMI_FAILURE_INVALID_PERIPH_ID;
+  }
+
+  rslt = SPMI_FAILURE_CHANNEL_NOT_FOUND;
+  idx  = pDev->periphMap[periphId];
+
+  while (!(idx & PMIC_ARB_INVALID_IDX)) {
+    ChannelMapEntry  *entry;
+
+    entry = &pDev->channelMap[idx];
+    if (entry->sid == slaveId) {
+      if (entry->owner >= pDev->pGenerics->mNumMasters) {
+        return SPMI_FAILURE_INVALID_OWNER;
+      }
+
+      *periphOwnerMask |= pDev->ownerMaskMap[entry->owner];
+
+      if (entry->irqOwnerFlag) {
+        *irqOwnerMask = pDev->ownerMaskMap[entry->owner];
+      }
+
+      rslt = SPMI_SUCCESS;
+    }
+
+    idx = entry->nextIdx;
+  }
+
+  return rslt;
 }
 
-// Original: 0x857303b0
+/**
+  Slave, peripheral ID and owner masks of a channel. irqOwnerMask is the
+  channel owner's mask if it owns the interrupt, else 0.
+
+  Original: 0x857303b0
+**/
 Spmi_Result
 PmicArb_GetChannelInfo (
   SpmiDevInfo  *pDev,
@@ -804,37 +828,34 @@ PmicArb_GetChannelInfo (
   uint16       *periphOwnerMask
   )
 {
-  Spmi_Result      result;
+  Spmi_Result      rslt;
   ChannelMapEntry  *cMap;
-  _BYTE            *ptr;
-  char             byteValue;
-  uint32           value;
 
-  result = SPMI_FAILURE_INVALID_PARAMETER;
-  if (pDev) {
-    if (irqOwnerMask) {
-      if (periphOwnerMask) {
-        result = PmicArb_FindPeriph (pDev, channel, slaveId, periphId);
-        if (result == SPMI_SUCCESS) {
-          cMap      = &pDev->channelMap[channel];
-          byteValue = *((_BYTE *)cMap + 1);
-          ptr       = (char *)cMap + 1;
-          value     = byteValue & 0x1F;
-          if (value >= pDev->pGenerics->mNumMasters) {
-            return SPMI_FAILURE_INVALID_OWNER;
-          } else {
-            result           = SPMI_SUCCESS;
-            *periphOwnerMask = pDev->ownerMaskMap[(uint8)value];
-            *irqOwnerMask    = 0;
-            if ((*ptr & 0x20) != 0) {
-              *irqOwnerMask = *periphOwnerMask;
-              return SPMI_SUCCESS;
-            }
-          }
-        }
-      }
-    }
+  if (pDev == NULL) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
   }
 
-  return result;
+  if ((irqOwnerMask == NULL) || (periphOwnerMask == NULL)) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
+  }
+
+  rslt = PmicArb_FindPeriph (pDev, channel, slaveId, periphId);
+  if (rslt != SPMI_SUCCESS) {
+    return rslt;
+  }
+
+  cMap = &pDev->channelMap[channel];
+
+  if (cMap->owner >= pDev->pGenerics->mNumMasters) {
+    return SPMI_FAILURE_INVALID_OWNER;
+  }
+
+  *periphOwnerMask = pDev->ownerMaskMap[cMap->owner];
+  *irqOwnerMask    = 0;
+
+  if (cMap->irqOwnerFlag) {
+    *irqOwnerMask = *periphOwnerMask;
+  }
+
+  return rslt;
 }
