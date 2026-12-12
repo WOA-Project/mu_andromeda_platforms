@@ -431,7 +431,8 @@ PmicArb_RemoveCacheEntry (
   Add channel chan (slave sid, peripheral ID periph) to the cache, with
   its owner from the arbiter tables. A channel already in the chain only
   has its SID and owner refreshed. As in stock, periphMap is updated
-  before the entry is found to be in use.
+  before the entry is found to be in use, and the interrupt owner flag is
+  never cleared.
 
   Original: 0x8572fa30
 **/
@@ -509,9 +510,17 @@ update_owner:
   reg      = SPMI_HWIO_IN (HWIO_PMIC_ARB_REG_CHNLn_ADDR (base_addr, chan));
   irqOwner = (reg >> PMIC_ARB_REG_CHNL_IRQ_OWNER_SHFT) & 1;
 
-  newEntry->owner        = owner;
-  newEntry->irqOwnerFlag = irqOwner;
-  newEntry->vrmId        = PMIC_ARB_INVALID_VRM_ID;
+  newEntry->owner = owner;
+
+  //
+  // As in stock, the interrupt owner flag is only ever set here, never
+  // cleared (a refreshed entry keeps it).
+  //
+  if (irqOwner) {
+    newEntry->irqOwnerFlag = TRUE;
+  }
+
+  newEntry->vrmId = PMIC_ARB_INVALID_VRM_ID;
 
   return SPMI_SUCCESS;
 }
