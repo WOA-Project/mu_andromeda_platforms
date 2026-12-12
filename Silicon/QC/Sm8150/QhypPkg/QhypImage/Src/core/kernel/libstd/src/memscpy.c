@@ -1,0 +1,32 @@
+/** @file
+  QHYP port of core/kernel/libstd/src/memscpy.c (SC8180X hyp.elf, TZ.XF.5.7).
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+//
+// Code
+//
+
+// Original: 0x85726e64
+size_t
+memscpy (
+  void        *dst,
+  size_t      dst_size,
+  const void  *src,
+  size_t      src_size
+  )
+{
+  size_t  n;
+
+  if (dst_size > src_size) {
+    n = src_size;
+  } else {
+    n = dst_size;
+  }
+
+  memcpy ((int64)dst, (int64)src, n);
+  return n;
+}

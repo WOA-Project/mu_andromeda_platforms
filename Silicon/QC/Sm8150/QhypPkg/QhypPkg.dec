@@ -1,0 +1,23 @@
+## @file
+#  Qhyp: portable C reimplementation of the SC8180X Qualcomm hypervisor
+#  (hyp.elf, TZ.XF.5.7) that runs at EL2 underneath UEFI on SM8150.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = QhypPkg
+  PACKAGE_GUID                   = 7ed55ac6-d7f6-4525-ab4f-00e836794e4d
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[LibraryClasses]
+  ##  @libraryclass  Chipset-specific tables and drivers of the hypervisor.
+  QhypTargetLib|Include/Library/QhypTargetLib.h
+
+[Guids]
+  ## FFS file name of QhypImage (matches QhypImage.inf FILE_GUID)
+  gQhypImageFileGuid = { 0x0b8255db, 0x82e8, 0x48c8, { 0xb1, 0xe6, 0xae, 0xda, 0xf1, 0xb5, 0xc0, 0xfa } }

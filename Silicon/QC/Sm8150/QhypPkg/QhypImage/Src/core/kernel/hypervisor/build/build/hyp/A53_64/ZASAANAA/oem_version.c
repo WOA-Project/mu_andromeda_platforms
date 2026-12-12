@@ -1,0 +1,13 @@
+/** @file
+  QHYP port of core/kernel/hypervisor/build/build/hyp/A53_64/ZASAANAA/oem_version.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+/* 0x8575ac9e HYP_RW */
+char  IMAGE_VARIANT_STRING_AUTO_UPDATED[31] = "IMAGE_VARIANT_STRING=ZASAANAAA";
+
+/* 0x8575acbd HYP_RW */
+char  OEM_IMAGE_VERSION_STRING_AUTO_UPDATED[29] = "OEM_IMAGE_VERSION_STRING=CRM";

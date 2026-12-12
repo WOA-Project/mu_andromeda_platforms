@@ -1,0 +1,62 @@
+/** @file
+  QHYP port of core/peripherals/src/spss/sdm1000/spss.c (SC8180X hyp.elf, TZ.XF.5.7).
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+//
+// Code
+//
+
+// Original: 0x85720afc
+int
+spss_bring_up (
+  PILSubsys  *subsys
+  )
+{
+  uint64_t   entry;
+  ptrdiff_t  MemOffset;
+  int        ImageRange;
+
+  entry      = PILSubsys_getELF (subsys)->entry;
+  MemOffset  = PILSubsys_getMemOffset (subsys);
+  ImageRange = PILSubsys_getImageRange (subsys);
+  if (Clock_SetupProcessor (CLOCK_PROCESSOR_SPSS)) {
+    if (hyp_make_smc (0x2000C02u, 2u, 0x7FFFFFFFu, 1u, 0, 33, 0)) {
+      hyp_log (3u, "%s PIL_EC_RESTORE_SEC_STATE_FAIL", "spss_bring_up");
+    } else {
+      ((volatile uint32 *)0x163008ULL)[6060030] = MemOffset + entry;
+      ((volatile uint32 *)0x163008ULL)[6060031] = (uint16)((MemOffset + entry) >> 32);
+      ((volatile uint32 *)0x163008ULL)[6060032] = ImageRange & 0xFFFFF;
+      ((volatile uint32 *)0x163008ULL)[6060033] = MemOffset + entry;
+      ((volatile uint32 *)0x163008ULL)[6060034] = ((volatile uint32 *)0x163008ULL)[6060031];
+      ((volatile uint32 *)0x163008ULL)[6060035] = ImageRange & 0xFFFFF;
+      __dsb (0xFu);
+      if (Clock_EnableProcessor (CLOCK_PROCESSOR_SPSS)) {
+        return 0;
+      }
+
+      hyp_log (3u, "%s ClockEnable failed", "spss_bring_up");
+    }
+  } else {
+    hyp_log (3u, "%s ClockSetup failed", "spss_bring_up");
+  }
+
+  return 1;
+}
+
+// Original: 0x85720c0c
+int
+spss_tear_down (
+  PILSubsys  *subsys
+  )
+{
+  if (Clock_ResetProcessor (CLOCK_PROCESSOR_SPSS)) {
+    return 0;
+  }
+
+  hyp_log (3u, "%s ClockReset failed", "spss_tear_down");
+  return 1;
+}
