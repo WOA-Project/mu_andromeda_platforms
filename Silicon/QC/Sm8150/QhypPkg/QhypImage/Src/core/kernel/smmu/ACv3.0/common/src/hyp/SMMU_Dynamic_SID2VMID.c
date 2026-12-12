@@ -1,10 +1,26 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_Dynamic_SID2VMID.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Dynamic SID to VM assignment: programs (or removes) non-secure stream
+  matching entries at the top of the SMR table, pointing them at the S2
+  context bank of the destination VM. Every change is logged in
+  hyp_dynamic_sid_log_buf.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// Local definitions
+//
+#define HYP_LOG_INFO  3u
+
+#define HYP_DYNAMIC_LOG_SIZE    100
+#define HYP_QTIMER_CNTPCT_ADDR  0x17C23000u /* QTimer frame physical count */
+#define SMMU_INVALID_CB_INDEX   0xFFFFFFFFu
+
+#define SMMU_S2CR_TYPE_TRANSLATION  0u
 
 //
 // Data
@@ -29,7 +45,11 @@ hyp_mutex_t  hyp_dynamic_log_mutex;
 // Code
 //
 
-// Original: 0x8571d7dc
+/**
+  Appends an entry to the dynamic SID log (a ring of HYP_DYNAMIC_LOG_SIZE).
+
+  Original: 0x8571d7dc
+**/
 void
 add_hyp_dynamic_entry (
   SMMUDeviceId_t      smmuDeviceId,
@@ -40,31 +60,33 @@ add_hyp_dynamic_entry (
   uint32              smr_index
   )
 {
-  int64            hyp_dynamic_log_index2;
-  uint32           value;
-  hyp_dynamic_log  *hyp_dynamic_log2;
+  uint32  index;
 
-  hyp_mutex_lock ((uint32 *)&hyp_dynamic_log_mutex.lock);
-  hyp_dynamic_log_index2 = hyp_dynamic_log_index;
-  if (hyp_dynamic_log_index + 1 <= 0x63) {
-    value = hyp_dynamic_log_index + 1;
+  hyp_mutex_lock (&hyp_dynamic_log_mutex.lock);
+  index = hyp_dynamic_log_index;
+  if (index + 1 < HYP_DYNAMIC_LOG_SIZE) {
+    hyp_dynamic_log_index = index + 1;
   } else {
-    value = 0;
+    hyp_dynamic_log_index = 0;
   }
 
-  hyp_dynamic_log_index = value;
-  hyp_mutex_unlock ((uint32 *)&hyp_dynamic_log_mutex.lock);
-  hyp_dynamic_log2                = &hyp_dynamic_sid_log_buf[hyp_dynamic_log_index2];
-  hyp_dynamic_log2->is_program    = is_program;
-  hyp_dynamic_log2->smmu_instance = smmuDeviceId;
-  hyp_dynamic_log2->SID           = sid;
-  hyp_dynamic_log2->CB            = cb;
-  hyp_dynamic_log2->VMID          = dest_vmid;
-  hyp_dynamic_log2->index         = smr_index;
-  hyp_dynamic_log2->timestamp     = (*(volatile uint64 *)0x17C23000ULL);
+  hyp_mutex_unlock (&hyp_dynamic_log_mutex.lock);
+
+  hyp_dynamic_sid_log_buf[index].smmu_instance = smmuDeviceId;
+  hyp_dynamic_sid_log_buf[index].is_program    = is_program;
+  hyp_dynamic_sid_log_buf[index].SID           = sid;
+  hyp_dynamic_sid_log_buf[index].CB            = cb;
+  hyp_dynamic_sid_log_buf[index].VMID          = dest_vmid;
+  hyp_dynamic_sid_log_buf[index].index         = smr_index;
+  hyp_dynamic_sid_log_buf[index].timestamp     = *(volatile uint64 *)(uintptr_t)HYP_QTIMER_CNTPCT_ADDR;
 }
 
-// Original: 0x8571d884
+/**
+  Returns the S2 context bank owned by dest_vmid, or SMMU_INVALID_CB_INDEX.
+
+  Original: 0x8571d884. Also inlined into program_ns_entries in stock.
+**/
+__attribute__ ((always_inline))
 uint32
 get_ns_cb_index (
   SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry,
@@ -72,29 +94,24 @@ get_ns_cb_index (
   uint32                   total_ns_cb
   )
 {
-  uint64           ret;
-  SMMUCtxBankType  *p_eCBType;
-  uint32           result;
+  uint32  cb_index;
 
-  if (!total_ns_cb) {
-    return -1;
-  }
-
-  ret       = 0;
-  p_eCBType = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[0].eCBType;
-  result    = -1;
-  while (*((_DWORD *)p_eCBType - 2) != dest_vmid || *p_eCBType) {
-    ++ret;
-    p_eCBType += 36;
-    if (ret >= total_ns_cb) {
-      return result;
+  for (cb_index = 0; cb_index < total_ns_cb; cb_index++) {
+    if ((pSMMUDeviceConfigEntry->ctxBankConfigEntry[cb_index].eCBType == SMMU_CB_S2_CTX) &&
+        (pSMMUDeviceConfigEntry->ctxBankConfigEntry[cb_index].clientVMID == dest_vmid))
+    {
+      return cb_index;
     }
   }
 
-  return ret;
+  return SMMU_INVALID_CB_INDEX;
 }
 
-// Original: 0x8571d8d0
+/**
+  Clears every NS stream-matching entry that matches a SID of sid_list.
+
+  Original: 0x8571d8d0
+**/
 IxErrnoType
 remove_ns_entries (
   const uint32        *sid_list,
@@ -104,55 +121,58 @@ remove_ns_entries (
   SMMUDeviceId_t      smmuDeviceId
   )
 {
-  signed int              nested_sids;
-  signed int              index;
-  IxErrnoType             ret;
-  const uint32            *ptr;
-  int64                   value;
-  uint32                  value2;
-  uint32                  raw_low;
-  SMMU_HAL_Secure_IDR1_t  SecureIdr1;
-  SMMU_HAL_Secure_IDR0_t  SecureIdr0;
-  SMMU_HAL_S2CRn_t        s2cr;
-  SMMU_HAL_SMRn_t         smr;
+  uint32                  end_sec_smr;
+  uint32                  sid_counter;
+  int32                   n_index;
+  IxErrnoType             ret = E_FAILURE;
+  int32                   last_S2_index;
+  SMMU_HAL_Secure_IDR0_t  sec_idr0;
+  SMMU_HAL_Secure_IDR1_t  sec_idr1;
+  SMMU_HAL_SMRn_t         smr_reg;
+  SMMU_HAL_SMRn_t         target_sid;
+  SMMU_HAL_S2CRn_t        s2cr_reg;
+  uint32                  cb_index;
 
-  nested_sids = get_nested_sids (smmuDeviceId);
-  SMMUHAL_GetSecureIDR0 (baseVirtAddr, &SecureIdr0);
-  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &SecureIdr1);
-  if (LOBYTE (SecureIdr0.raw) <= nested_sids) {
-    return E_FAILURE;
-  }
+  last_S2_index = get_nested_sids (smmuDeviceId);
+  SMMUHAL_GetSecureIDR0 (baseVirtAddr, &sec_idr0);
+  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &sec_idr1);
 
-  index = LOBYTE (SecureIdr0.raw) - 1;
-  ret   = E_FAILURE;
-  do {
-    SMMUHAL_GetSMRn (baseVirtAddr, index, &smr);
-    if (num_entries) {
-      ptr   = sid_list;
-      value = 0;
-      do {
-        value2 = smr.raw ^ *ptr;
-        if (((value2 & 0x7FFF) == 0) && ((smr.raw & 0x80000000) != 0) && ((value2 & 0x7FFF0000) == 0)) {
-          SMMUHAL_GetS2CRn (baseVirtAddr, index, &s2cr);
-          raw_low  = LOBYTE (s2cr.raw);
-          smr.raw  = 0;
-          s2cr.raw = 0;
-          SMMUHAL_SetSMRn_raw (baseVirtAddr, index, (SMMU_HAL_SMRn_t) { .raw = 0 });
-          SMMUHAL_SetS2CRn (baseVirtAddr, index, s2cr);
-          add_hyp_dynamic_entry (smmuDeviceId, 0, *ptr, raw_low, dest_vmid, index);
-          ret = E_SUCCESS;
-        }
+  end_sec_smr = sec_idr0.formatted.NUMSMRG;
 
-        ++value;
-        ++ptr;
-      } while (value != num_entries);
+  for (n_index = end_sec_smr - 1; n_index >= last_S2_index; n_index--) {
+    SMMUHAL_GetSMRn (baseVirtAddr, n_index, &smr_reg);
+
+    for (sid_counter = 0; sid_counter < num_entries; sid_counter++) {
+      target_sid.raw = sid_list[sid_counter];
+
+      if ((smr_reg.formatted.smr_type.type_exid0.ID == target_sid.formatted.smr_type.type_exid0.ID) &&
+          (smr_reg.formatted.smr_type.type_exid0.VALID == 1) &&
+          (smr_reg.formatted.smr_type.type_exid0.MASK == target_sid.formatted.smr_type.type_exid0.MASK))
+      {
+        SMMUHAL_GetS2CRn (baseVirtAddr, n_index, &s2cr_reg);
+        cb_index = s2cr_reg.formatted.FIELD;
+
+        smr_reg.raw  = 0;
+        s2cr_reg.raw = 0;
+
+        SMMUHAL_SetSMRn_raw (baseVirtAddr, n_index, smr_reg);
+        SMMUHAL_SetS2CRn (baseVirtAddr, n_index, s2cr_reg);
+
+        add_hyp_dynamic_entry (smmuDeviceId, FALSE, sid_list[sid_counter], cb_index, dest_vmid, n_index);
+        ret = E_SUCCESS;
+      }
     }
-  } while (index-- > nested_sids);
+  }
 
   return ret;
 }
 
-// Original: 0x8571da48
+/**
+  Programs each SID of sid_list into a free NS stream-matching entry, routed
+  to the S2 context bank of dest_vmid.
+
+  Original: 0x8571da48
+**/
 IxErrnoType
 program_ns_entries (
   const uint32             *sid_list,
@@ -163,67 +183,69 @@ program_ns_entries (
   SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry
   )
 {
-  signed int              nested_sids;
-  uint64                  raw_low;
-  SMMUCtxBankType         *p_eCBType;
-  signed int              index;
-  uint32                  value;
-  SMMUCtxBankType         *smmuCtxBank;
-  uint64                  cb;
-  SMMUCtxBankType         *smmuCtxBank2;
-  SMMU_HAL_Secure_IDR1_t  SecureIdr1;
-  SMMU_HAL_Secure_IDR0_t  SecureIdr0;
-  SMMU_HAL_S2CRn_t        s2cr;
-  SMMU_HAL_SMRn_t         smr;
+  uint32                  end_sec_smr;
+  uint32                  sid_counter = 0;
+  int32                   n_index;
+  int32                   last_S2_index;
+  SMMU_HAL_Secure_IDR0_t  sec_idr0;
+  SMMU_HAL_Secure_IDR1_t  sec_idr1;
+  SMMU_HAL_SMRn_t         smr_reg;
+  SMMU_HAL_SMRn_t         target_sid;
+  uint32                  cb_index;
+  SMMU_HAL_S2CRn_t        s2cr_reg;
+  SMMU_HAL_SMRn_t         new_smr_reg;
+  SMMU_HAL_S2CRn_t        new_s2cr_reg;
+  uint32                  total_ns_cb;
 
-  nested_sids = get_nested_sids (smmuDeviceId);
-  SMMUHAL_GetSecureIDR0 (baseVirtAddr, &SecureIdr0);
-  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &SecureIdr1);
-  raw_low      = LOBYTE (SecureIdr1.raw);
-  p_eCBType    = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[0].eCBType;
-  index        = LOBYTE (SecureIdr0.raw);
-  value        = 0;
-  smmuCtxBank2 = p_eCBType;
-  while (index > nested_sids) {
-    SMMUHAL_GetSMRn (baseVirtAddr, --index, &smr);
-    if ((value < num_entries) && ((smr.raw & 0x80000000) == 0)) {
-      smr.raw = sid_list[value] & 0x7FFF7FFF | 0x80000000;
-      SMMUHAL_SetSMRn_raw (baseVirtAddr, index, smr);
-      if ((_DWORD)raw_low) {
-        smmuCtxBank = smmuCtxBank2;
-        cb          = 0;
-        while (*((_DWORD *)smmuCtxBank - 2) != dest_vmid || *smmuCtxBank) {
-          ++cb;
-          smmuCtxBank += 36;
-          if (cb >= raw_low) {
-            goto LABEL_9;
-          }
-        }
-      } else {
-LABEL_9:
-        LODWORD (cb) = -1;
-      }
+  last_S2_index = get_nested_sids (smmuDeviceId);
+  SMMUHAL_GetSecureIDR0 (baseVirtAddr, &sec_idr0);
+  SMMUHAL_GetSecureIDR1 (baseVirtAddr, &sec_idr1);
 
-      SMMUHAL_GetS2CRn (baseVirtAddr, index, &s2cr);
-      s2cr.raw = s2cr.raw & 0xFFFCFF00 | (uint8)cb;
-      SMMUHAL_SetS2CRn (baseVirtAddr, index, s2cr);
-      add_hyp_dynamic_entry (smmuDeviceId, 1u, sid_list[value++], cb, dest_vmid, index);
+  total_ns_cb = sec_idr1.formatted.NUMCB;
+  end_sec_smr = sec_idr0.formatted.NUMSMRG;
+
+  for (n_index = end_sec_smr - 1; n_index >= last_S2_index; n_index--) {
+    SMMUHAL_GetSMRn (baseVirtAddr, n_index, &smr_reg);
+
+    if ((sid_counter < num_entries) && (smr_reg.formatted.smr_type.type_exid0.VALID == 0)) {
+      target_sid.raw = sid_list[sid_counter];
+
+      new_smr_reg.raw                                 = 0;
+      new_smr_reg.formatted.smr_type.type_exid0.ID    = target_sid.formatted.smr_type.type_exid0.ID;
+      new_smr_reg.formatted.smr_type.type_exid0.MASK  = target_sid.formatted.smr_type.type_exid0.MASK;
+      new_smr_reg.formatted.smr_type.type_exid0.VALID = 1;
+      SMMUHAL_SetSMRn_raw (baseVirtAddr, n_index, new_smr_reg);
+
+      cb_index = get_ns_cb_index (pSMMUDeviceConfigEntry, dest_vmid, total_ns_cb);
+
+      SMMUHAL_GetS2CRn (baseVirtAddr, n_index, &s2cr_reg);
+      new_s2cr_reg                 = s2cr_reg;
+      new_s2cr_reg.formatted.FIELD = cb_index;
+      new_s2cr_reg.formatted.TYPE  = SMMU_S2CR_TYPE_TRANSLATION;
+      SMMUHAL_SetS2CRn (baseVirtAddr, n_index, new_s2cr_reg);
+
+      add_hyp_dynamic_entry (smmuDeviceId, TRUE, sid_list[sid_counter], cb_index, dest_vmid, n_index);
+      sid_counter++;
     }
   }
 
-  if (value == num_entries) {
-    return E_SUCCESS;
+  if (sid_counter != num_entries) {
+    hyp_log (
+      HYP_LOG_INFO,
+      "SMMU Dynamic SID Error: Failed to program NS SID, insufficient space, log index %d",
+      hyp_dynamic_log_index
+      );
+    return E_NO_MEMORY;
   }
 
-  hyp_log (
-    3u,
-    "SMMU Dynamic SID Error: Failed to program NS SID, insufficient space, log index %d",
-    hyp_dynamic_log_index
-    );
-  return E_NO_MEMORY;
+  return E_SUCCESS;
 }
 
-// Original: 0x8571dc10
+/**
+  Assigns (or, for AC_VM_UNMAPPED, removes) the SIDs of sid_list.
+
+  Original: 0x8571dc10
+**/
 uint64
 SMMU_SetDynamicSID2VMID (
   SMMU_Instance_e_type  esmmu_instance,
@@ -232,46 +254,49 @@ SMMU_SetDynamicSID2VMID (
   ACVirtualMachineId    dest_vmid
   )
 {
-  uint64                   result;
   SMMUDeviceId_t           smmuDeviceId;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
   SMMUAddr_t               baseVirtAddr;
-  IxErrnoType              status;
-  IxErrnoType              ret;
+  IxErrnoType              errno;
 
-  result = 16;
-  if (sid_list && num_entries) {
-    smmuDeviceId = SMMU_map_tzDev_to_smmuDev ((tz_device_e_type)esmmu_instance);
-    if ((uint32)smmuDeviceId <= SMMU_MMSS_OXILI) {
-      DeviceConfigEntry = SMMU_GetDeviceConfigEntry (smmuDeviceId);
-      baseVirtAddr      = DeviceConfigEntry->baseVirtAddr;
-      if (SMMU_enable_clock (smmuDeviceId)) {
-        return 3;
-      } else {
-        SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceId, 0, 0);
-        if (dest_vmid == AC_VM_UNMAPPED) {
-          status = remove_ns_entries (sid_list, num_entries, baseVirtAddr, AC_VM_UNMAPPED, smmuDeviceId);
-        } else {
-          status = program_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId, DeviceConfigEntry);
-        }
-
-        ret = status;
-        SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceId, 0, 0);
-        if (SMMU_disable_clock (smmuDeviceId)) {
-          return 3;
-        } else {
-          return (uint32)ret;
-        }
-      }
-    } else {
-      return 16;
-    }
+  if ((sid_list == NULL) || (num_entries == 0)) {
+    return E_INVALID_ARG;
   }
 
-  return result;
+  smmuDeviceId = SMMU_map_tzDev_to_smmuDev ((tz_device_e_type)esmmu_instance);
+  if ((uint32)smmuDeviceId >= SMMU_MASTER_DEV_ID_COUNT) {
+    return E_INVALID_ARG;
+  }
+
+  pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry (smmuDeviceId);
+  baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+  if (SMMU_enable_clock (smmuDeviceId) != 0) {
+    return E_NOT_AVAILABLE;
+  }
+
+  SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceId, 0, 0);
+
+  if (dest_vmid == AC_VM_UNMAPPED) {
+    errno = remove_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId);
+  } else {
+    errno = program_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId, pSMMUDeviceConfigEntry);
+  }
+
+  SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceId, 0, 0);
+
+  if (SMMU_disable_clock (smmuDeviceId) != 0) {
+    return E_NOT_AVAILABLE;
+  }
+
+  return (uint32)errno;
 }
 
-// Original: 0x8571dd14
+/**
+  As SMMU_SetDynamicSID2VMID, for callers that already hold the HWIO mutex.
+
+  Original: 0x8571dd14
+**/
 uint64
 SMMU_SetDynamicSID2VMID_Lockless (
   SMMU_Instance_e_type  esmmu_instance,
@@ -280,39 +305,36 @@ SMMU_SetDynamicSID2VMID_Lockless (
   ACVirtualMachineId    dest_vmid
   )
 {
-  uint64                   result;
   SMMUDeviceId_t           smmuDeviceId;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
   SMMUAddr_t               baseVirtAddr;
-  IxErrnoType              status;
-  IxErrnoType              ret;
+  IxErrnoType              errno;
 
-  result = 16;
-  if (sid_list && num_entries) {
-    smmuDeviceId = SMMU_map_tzDev_to_smmuDev ((tz_device_e_type)esmmu_instance);
-    if ((uint32)smmuDeviceId <= SMMU_MMSS_OXILI) {
-      DeviceConfigEntry = SMMU_GetDeviceConfigEntry (smmuDeviceId);
-      baseVirtAddr      = DeviceConfigEntry->baseVirtAddr;
-      if (SMMU_enable_clock (smmuDeviceId)) {
-        return 3;
-      } else {
-        if (dest_vmid == AC_VM_UNMAPPED) {
-          status = remove_ns_entries (sid_list, num_entries, baseVirtAddr, AC_VM_UNMAPPED, smmuDeviceId);
-        } else {
-          status = program_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId, DeviceConfigEntry);
-        }
-
-        ret = status;
-        if (SMMU_disable_clock (smmuDeviceId)) {
-          return 3;
-        } else {
-          return (uint32)ret;
-        }
-      }
-    } else {
-      return 16;
-    }
+  if ((sid_list == NULL) || (num_entries == 0)) {
+    return E_INVALID_ARG;
   }
 
-  return result;
+  smmuDeviceId = SMMU_map_tzDev_to_smmuDev ((tz_device_e_type)esmmu_instance);
+  if ((uint32)smmuDeviceId >= SMMU_MASTER_DEV_ID_COUNT) {
+    return E_INVALID_ARG;
+  }
+
+  pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry (smmuDeviceId);
+  baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+  if (SMMU_enable_clock (smmuDeviceId) != 0) {
+    return E_NOT_AVAILABLE;
+  }
+
+  if (dest_vmid == AC_VM_UNMAPPED) {
+    errno = remove_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId);
+  } else {
+    errno = program_ns_entries (sid_list, num_entries, baseVirtAddr, dest_vmid, smmuDeviceId, pSMMUDeviceConfigEntry);
+  }
+
+  if (SMMU_disable_clock (smmuDeviceId) != 0) {
+    return E_NOT_AVAILABLE;
+  }
+
+  return (uint32)errno;
 }
