@@ -1,33 +1,243 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/common/ACMemProtect.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Locked regions: ranges whose VM permissions were pinned by ACLockRegion.
+  Later permission changes are checked against them with
+  ACLockedRegionsPermissionsAllowed / ACLockedRegionsModificationAllowed.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
 
 //
-// Local functions
+// IAccessControl_vmidPermission.perm values (stock names not in the DWARF).
 //
-static AC_ERROR_CODE
-ACMatchWithLockedRegion (
-  const ACMemoryVmInfo  *srcVMInfo,
-  const ACLockedRegion  *lockedRegion
-  );
+#define AC_LOCK_PERM_READ                  1
+#define AC_LOCK_PERM_READ_WRITE_DONT_CARE  2
+#define AC_LOCK_PERM_READ_WRITE            3
+
+//
+// ACLockRegion validationType values (stock names not in the DWARF). The
+// "_CURRENT" variants lock the intersection with the current permissions.
+//
+#define AC_LOCK_VALIDATE_EXACT             0
+#define AC_LOCK_VALIDATE_EXACT_CURRENT     1
+#define AC_LOCK_VALIDATE_SUBSET            2
+#define AC_LOCK_VALIDATE_SUBSET_CURRENT    3
+
+#define AC_LOCK_MAX_VM_INFO                15
+
+#define AC_VM_BIT(Vm)  (1ULL << (Vm))
+
+//
+// TRUE if [Start1, Start1 + Size1) and [Start2, Start2 + Size2) overlap.
+//
+#define AC_REGIONS_OVERLAP(Start1, Size1, Start2, Size2)           \
+  ((((Start1) < (Start2)) ? (Start2) : (Start1)) <                 \
+   ((((Start2) + (Size2)) < ((Start1) + (Size1))) ?                \
+    ((Start2) + (Size2)) : ((Start1) + (Size1))))
+
+//
+// qlist.h
+//
+#define QLIST_FOR_ALL(pList, pNode) \
+  for ((pNode) = (pList)->n.pNext; (pNode) != &(pList)->n; (pNode) = (pNode)->pNext)
 
 //
 // Data
 //
-static QList  qlLockedRegions;
 
 /* 0x85774940 HYP_RW */
-static QList  qlLockedRegions = { .n = { .pNext = &qlLockedRegions, .pPrev = &qlLockedRegions } };
+static QList  qlLockedRegions = { .n = { .pNext = &qlLockedRegions.n, .pPrev = &qlLockedRegions.n } };
 
 //
 // Code
 //
 
-// Original: 0x857387a4
+/**
+  Insert pn before me.
+  qlist.h; inlined into ACLockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+QNode_insPrev (
+  QNode  *me,
+  QNode  *pn
+  )
+{
+  QNode  *pPrev;
+
+  pPrev        = me->pPrev;
+  pn->pNext    = me;
+  pn->pPrev    = pPrev;
+  pPrev->pNext = pn;
+  me->pPrev    = pn;
+}
+
+/**
+  Unlink me and clear its links.
+  qlist.h; inlined into ACUnlockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+QNode_dequeue (
+  QNode  *me
+  )
+{
+  QNode  *pNext;
+  QNode  *pPrev;
+
+  pNext        = me->pNext;
+  pPrev        = me->pPrev;
+  pPrev->pNext = pNext;
+  pNext->pPrev = pPrev;
+  me->pNext    = me->pPrev = NULL;
+}
+
+/**
+  qlist.h; inlined into ACLockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+QNode_construct (
+  QNode  *me
+  )
+{
+  me->pNext = me->pPrev = NULL;
+}
+
+/**
+  qlist.h; inlined into ACUnlockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+QNode_isQueued (
+  QNode  *me
+  )
+{
+  return (me->pNext != NULL);
+}
+
+/**
+  qlist.h; inlined into ACLockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+QList_appendNode (
+  QList  *me,
+  QNode  *pn
+  )
+{
+  QNode_insPrev (&me->n, pn);
+}
+
+/**
+  Inlined into ACLockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) AC_ERROR_CODE
+ACLockedRegionsAdd (
+  ACLockedRegion  *pRegion
+  )
+{
+  QNode_construct (&pRegion->qn);
+  QList_appendNode (&qlLockedRegions, &pRegion->qn);
+
+  return AC_SUCCESS;
+}
+
+/**
+  Unlink and free a locked region.
+  Inlined into ACUnlockRegion in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) AC_ERROR_CODE
+ACLockedRegionsRemove (
+  ACLockedRegion  *pRegion
+  )
+{
+  AC_ERROR_CODE  eRetVal;
+
+  eRetVal = AC_FAILURE;
+  if (QNode_isQueued (&pRegion->qn)) {
+    QNode_dequeue (&pRegion->qn);
+    ACFreeMemory (pRegion, sizeof (ACLockedRegion));
+    eRetVal = AC_SUCCESS;
+  }
+
+  return eRetVal;
+}
+
+/**
+  AC_SUCCESS if the permissions in srcVMInfo satisfy lockedRegion under
+  its validation type. TZ is ignored when the SHM bridge is enabled.
+
+  Original: 0x85738a64
+**/
+static AC_ERROR_CODE
+ACMatchWithLockedRegion (
+  const ACMemoryVmInfo  *srcVMInfo,
+  const ACLockedRegion  *lockedRegion
+  )
+{
+  AC_ERROR_CODE  eRetVal;
+  uint64_t       uSrcReadVmMask;
+  uint64_t       uSrcWriteVmMask;
+  uint64_t       uWriteVmMask;
+  uint64_t       uReadVmMask;
+
+  eRetVal         = AC_FAILURE;
+  uSrcReadVmMask  = srcVMInfo->uReadVmMask;
+  uSrcWriteVmMask = srcVMInfo->uWriteVmMask;
+  uWriteVmMask    = lockedRegion->uWriteVmMask;
+  uReadVmMask     = lockedRegion->uReadVmMask;
+
+  if (ACIsSHMBridgeEnabled ()) {
+    uSrcReadVmMask  &= ~AC_VM_BIT (AC_VM_TZ);
+    uSrcWriteVmMask &= ~AC_VM_BIT (AC_VM_TZ);
+    uReadVmMask     &= ~AC_VM_BIT (AC_VM_TZ);
+    uWriteVmMask    &= ~AC_VM_BIT (AC_VM_TZ);
+  }
+
+  uSrcWriteVmMask &= lockedRegion->uWriteDCVmMask;
+
+  switch (lockedRegion->uValidationType) {
+    case AC_LOCK_VALIDATE_EXACT:
+      if ((uSrcReadVmMask == uReadVmMask) && (uSrcWriteVmMask == uWriteVmMask)) {
+        eRetVal = AC_SUCCESS;
+      }
+
+      break;
+
+    case AC_LOCK_VALIDATE_EXACT_CURRENT:
+      if (((uReadVmMask & uSrcReadVmMask) == uReadVmMask) &&
+          ((uSrcWriteVmMask & uWriteVmMask) == uWriteVmMask) &&
+          ((uSrcReadVmMask & ~uReadVmMask) == 0) &&
+          ((uSrcWriteVmMask & ~uWriteVmMask) == 0))
+      {
+        eRetVal = AC_SUCCESS;
+      }
+
+      break;
+
+    case AC_LOCK_VALIDATE_SUBSET:
+    case AC_LOCK_VALIDATE_SUBSET_CURRENT:
+      if (((uReadVmMask & uSrcReadVmMask) == uReadVmMask) &&
+          ((uSrcWriteVmMask & uWriteVmMask) == uWriteVmMask))
+      {
+        eRetVal = AC_SUCCESS;
+      }
+
+      break;
+
+    default:
+      break;
+  }
+
+  return eRetVal;
+}
+
+/**
+  Lock the VM permissions of [uStart, uStart + uSize): later changes that
+  do not match them under validationType are refused. *pLockedRegionRef
+  receives the handle for ACUnlockRegion.
+
+  Original: 0x857387a4
+**/
 AC_ERROR_CODE
 ACLockRegion (
   const ACVmidPermissionType  *vmidPermissions_ptr,
@@ -38,245 +248,185 @@ ACLockRegion (
   uintptr_t                   *pLockedRegionRef
   )
 {
-  AC_ERROR_CODE   acValidateParams;
-  size_t          size;
-  bool32          checkTzMemoryList;
-  int64           value;
-  uint64_t        value2;
-  int64           value3;
-  uint32          value4;
-  uint32_t        vmid;
-  uint32_t        perm;
-  uint64_t        uWriteVmMask2;
-  uint32          value5;
-  uint64_t        uReadVmMask2;
-  ACMemoryVmInfo  *srcVMInfo;
-  uint64          value6;
-  QNode           *acAllocateMemory;
-  QNode           *pNext2;
-  QNode           *pPrev;
+  ACMemoryVmInfo  VMInfo[AC_LOCK_MAX_VM_INFO];
+  uint64_t        uWriteDCVmMask;
+  uint64_t        uWriteVmMask;
+  uint64_t        uReadVmMask;
+  AC_ERROR_CODE   eRetVal;
+  uint32          checkTzMemoryList;
+  uint32_t        i;
+  uint32_t        uVmId;
   ACLockedRegion  lockedRegion;
-  ACMemoryVmInfo  pVMInfo[15];
 
-  memset (pVMInfo, 0, sizeof (pVMInfo));
+  memset (VMInfo, 0, sizeof (VMInfo));
   memset (&lockedRegion, 0, sizeof (lockedRegion));
-  if (!pLockedRegionRef) {
+
+  if (pLockedRegionRef == NULL) {
     return AC_ERR_NULL_POINTER;
   }
 
-  if (!vmidPermissions_ptr) {
+  if (vmidPermissions_ptr == NULL) {
     return AC_ERR_SRC_LIST_NULL;
   }
 
-  if (vmidPermissions_len - 1 <= 0x2F) {
-    *pLockedRegionRef = 0;
-    acValidateParams  = ACValidateParams (uStart, uSize, 0);
-    if (acValidateParams) {
-      return acValidateParams;
+  if ((vmidPermissions_len == 0) || (vmidPermissions_len > AC_VM_LAST)) {
+    return AC_ERR_SRC_NUM_INVALID;
+  }
+
+  *pLockedRegionRef = 0;
+
+  eRetVal = ACValidateParams (uStart, uSize, 0);
+  if (eRetVal != AC_SUCCESS) {
+    return eRetVal;
+  }
+
+  uWriteDCVmMask    = 0;
+  uWriteVmMask      = 0;
+  uReadVmMask       = 0;
+  checkTzMemoryList = FALSE;
+
+  for (i = 0; i < vmidPermissions_len; i++) {
+    uVmId = vmidPermissions_ptr[i].vmid;
+    if ((uVmId < AC_VM_TZ) || (uVmId >= AC_VM_LAST)) {
+      return AC_ERR_INCORRECT_VM;
     }
 
-    size              = 0;
-    checkTzMemoryList = 0;
-    value             = 0;
-    value2            = 0;
-    value3            = 0;
-    acValidateParams  = AC_ERR_INCORRECT_VM;
-    value4            = 1;
-    do {
-      vmid = vmidPermissions_ptr[size].vmid;
-      if (vmid - 1 > 0x2E) {
-        return acValidateParams;
-      }
-
-      if (vmid == 1) {
-        checkTzMemoryList = 1;
-      }
-
-      if ((vmid == 1) && ((vmidPermissions_len != 1) || (validationType != 0))) {
+    //
+    // TZ memory can only be locked alone, with exact validation.
+    //
+    if (uVmId == AC_VM_TZ) {
+      checkTzMemoryList = TRUE;
+      if ((vmidPermissions_len != 1) || (validationType != AC_LOCK_VALIDATE_EXACT)) {
         return AC_ERR_USECASE_NOT_SUPPORTED;
       }
-
-      perm = vmidPermissions_ptr[size].perm;
-      switch (perm) {
-        case 3u:
-          value2 |= 1LL << vmid;
-          break;
-        case 2u:
-          value3 |= 1LL << vmid;
-          value  |= 1LL << vmid;
-          break;
-        case 1u:
-          value3 |= 1LL << vmid;
-          break;
-        default:
-          return AC_ERR_INVALID_PERM_TYPE;
-      }
-
-      size = value4++;
-    } while (size < vmidPermissions_len);
-
-    uWriteVmMask2 = value2;
-    if (ACRWMutexLockCommon ()) {
-      return AC_ERR_MUTEX_ACQUIRE_FAIL;
     }
 
-    acValidateParams = ACGetMemoryPermCommon (uStart, uSize, pVMInfo, 0xFu, checkTzMemoryList);
-    if (acValidateParams) {
-LABEL_39:
-      if (ACRWMutexUnlockCommon ()) {
-        return AC_ERR_MUTEX_RELEASE_FAIL;
-      }
+    switch (vmidPermissions_ptr[i].perm) {
+      case AC_LOCK_PERM_READ:
+        uReadVmMask |= AC_VM_BIT (uVmId);
+        break;
 
-      return acValidateParams;
+      case AC_LOCK_PERM_READ_WRITE_DONT_CARE:
+        uReadVmMask    |= AC_VM_BIT (uVmId);
+        uWriteDCVmMask |= AC_VM_BIT (uVmId);
+        break;
+
+      case AC_LOCK_PERM_READ_WRITE:
+        uWriteVmMask |= AC_VM_BIT (uVmId);
+        break;
+
+      default:
+        return AC_ERR_INVALID_PERM_TYPE;
     }
-
-    value5 = pVMInfo[0].uSize;
-    if (pVMInfo[0].uSize) {
-      if ((validationType | 2) == 3) {
-        uWriteVmMask2 &= pVMInfo[0].uWriteVmMask;
-        uReadVmMask2   = pVMInfo[0].uReadVmMask & value3 | uWriteVmMask2;
-        if (!uReadVmMask2) {
-          goto LABEL_29;
-        }
-      } else {
-        uReadVmMask2 = uWriteVmMask2 | value3;
-      }
-
-      lockedRegion.pAddr           = uStart;
-      lockedRegion.uSize           = uSize;
-      lockedRegion.uValidationType = validationType;
-      srcVMInfo                    = pVMInfo;
-      value6                       = 1;
-      lockedRegion.uReadVmMask     = uReadVmMask2;
-      lockedRegion.uWriteVmMask    = uWriteVmMask2;
-      lockedRegion.uWriteDCVmMask  = ~value;
-      while (1) {
-        if (value5) {
-          acValidateParams = ACMatchWithLockedRegion (srcVMInfo, &lockedRegion);
-          if (acValidateParams) {
-            goto LABEL_39;
-          }
-        }
-
-        if (value6 > 0xE) {
-          acAllocateMemory = (QNode *)ACAllocateMemory (0x40u);
-          pNext2           = acAllocateMemory;
-          if (acAllocateMemory) {
-            memcpy ((int64)acAllocateMemory, (int64)&lockedRegion, 64);
-            pNext2->pPrev           = 0;
-            acValidateParams        = AC_SUCCESS;
-            pPrev                   = qlLockedRegions.n.pPrev;
-            pNext2->pNext           = (QNode *)&qlLockedRegions;
-            pNext2->pPrev           = pPrev;
-            pPrev->pNext            = pNext2;
-            qlLockedRegions.n.pPrev = pNext2;
-            *pLockedRegionRef       = (uintptr_t)pNext2;
-          } else {
-            acValidateParams = AC_ERR_MALLOC_FAILED;
-          }
-
-          goto LABEL_39;
-        }
-
-        value5 = srcVMInfo[1].uSize;
-        ++srcVMInfo;
-        ++value6;
-      }
-    }
-
-LABEL_29:
-    acValidateParams = AC_FAILURE;
-    goto LABEL_39;
   }
 
-  return AC_ERR_SRC_NUM_INVALID;
-}
-
-// Original: 0x85738a64
-AC_ERROR_CODE
-ACMatchWithLockedRegion (
-  const ACMemoryVmInfo  *srcVMInfo,
-  const ACLockedRegion  *lockedRegion
-  )
-{
-  uint64    uReadVmMask;
-  uint64    uWriteVmMask;
-  uint64_t  uSrcWriteVmMask;
-  uint64_t  uSrcReadVmMask;
-  uint32_t  uValidationType;
-  uint64_t  value;
-
-  uReadVmMask     = srcVMInfo->uReadVmMask;
-  uWriteVmMask    = srcVMInfo->uWriteVmMask;
-  uSrcReadVmMask  = lockedRegion->uReadVmMask;
-  uSrcWriteVmMask = lockedRegion->uWriteVmMask;
-  if (ACIsSHMBridgeEnabled ()) {
-    uReadVmMask     &= ~2uLL;
-    uWriteVmMask    &= ~2uLL;
-    uSrcReadVmMask  &= ~2uLL;
-    uSrcWriteVmMask &= ~2uLL;
+  if (ACRWMutexLockCommon () != 0) {
+    return AC_ERR_MUTEX_ACQUIRE_FAIL;
   }
 
-  uValidationType = lockedRegion->uValidationType;
-  value           = lockedRegion->uWriteDCVmMask & uWriteVmMask;
-  if (uValidationType - 2 < 2) {
-    if ((uSrcReadVmMask & uReadVmMask) != uSrcReadVmMask) {
-      return AC_FAILURE;
-    }
+  eRetVal = ACGetMemoryPermCommon (uStart, uSize, VMInfo, AC_LOCK_MAX_VM_INFO, checkTzMemoryList);
+  if (eRetVal != AC_SUCCESS) {
+    goto exit;
+  }
 
-    value &= uSrcWriteVmMask;
+  if (VMInfo[0].uSize == 0) {
+    eRetVal = AC_FAILURE;
+    goto exit;
+  }
+
+  if ((validationType == AC_LOCK_VALIDATE_EXACT_CURRENT) ||
+      (validationType == AC_LOCK_VALIDATE_SUBSET_CURRENT))
+  {
+    //
+    // Lock only what the VMs have now. Write implies read.
+    //
+    uWriteVmMask &= VMInfo[0].uWriteVmMask;
+    uReadVmMask   = (uReadVmMask & VMInfo[0].uReadVmMask) | uWriteVmMask;
+
+    if (uReadVmMask == 0) {
+      eRetVal = AC_FAILURE;
+      goto exit;
+    }
   } else {
-    if (uValidationType == 1) {
-      return (uSrcReadVmMask & uReadVmMask) != uSrcReadVmMask || (value & uSrcWriteVmMask) != uSrcWriteVmMask || (uReadVmMask & ~uSrcReadVmMask) != 0 || (value & ~uSrcWriteVmMask) != 0;
-    }
+    uReadVmMask |= uWriteVmMask;
+  }
 
-    if (uValidationType || (uReadVmMask != uSrcReadVmMask)) {
-      return AC_FAILURE;
+  lockedRegion.pAddr           = uStart;
+  lockedRegion.uSize           = uSize;
+  lockedRegion.uValidationType = validationType;
+  lockedRegion.uReadVmMask     = uReadVmMask;
+  lockedRegion.uWriteVmMask    = uWriteVmMask;
+  lockedRegion.uWriteDCVmMask  = ~uWriteDCVmMask;
+
+  //
+  // The current permissions of the range must already match the lock.
+  //
+  for (i = 0; i < AC_LOCK_MAX_VM_INFO; i++) {
+    if (VMInfo[i].uSize != 0) {
+      eRetVal = ACMatchWithLockedRegion (&VMInfo[i], &lockedRegion);
+      if (eRetVal != AC_SUCCESS) {
+        goto exit;
+      }
     }
   }
 
-  return value != uSrcWriteVmMask;
+  {
+    ACLockedRegion  *newLockedRegion;
+
+    newLockedRegion = (ACLockedRegion *)ACAllocateMemory (sizeof (ACLockedRegion));
+    if (newLockedRegion == NULL) {
+      eRetVal = AC_ERR_MALLOC_FAILED;
+      goto exit;
+    }
+
+    memcpy (newLockedRegion, &lockedRegion, sizeof (ACLockedRegion));
+    eRetVal           = ACLockedRegionsAdd (newLockedRegion);
+    *pLockedRegionRef = (uintptr_t)newLockedRegion;
+  }
+
+exit:
+  if (ACRWMutexUnlockCommon () != 0) {
+    return AC_ERR_MUTEX_RELEASE_FAIL;
+  }
+
+  return eRetVal;
 }
 
-// Original: 0x85738b2c
+/**
+  Remove a lock made by ACLockRegion.
+
+  Original: 0x85738b2c
+**/
 AC_ERROR_CODE
 ACUnlockRegion (
   uintptr_t  pLockedRegionRef
   )
 {
-  AC_ERROR_CODE  ret;
-  int64          value;
-  _QWORD         *ptr;
+  AC_ERROR_CODE  eRetVal;
 
-  if (!pLockedRegionRef) {
+  if (pLockedRegionRef == 0) {
     return AC_ERR_NULL_POINTER;
   }
 
-  if (ACRWMutexLockCommon ()) {
+  if (ACRWMutexLockCommon () != 0) {
     return AC_ERR_MUTEX_ACQUIRE_FAIL;
   }
 
-  value = *(_QWORD *)pLockedRegionRef;
-  if (*(_QWORD *)pLockedRegionRef) {
-    ptr                               = *(_QWORD **)(pLockedRegionRef + 8);
-    *ptr                              = value;
-    *(_QWORD *)(value + 8)            = ptr;
-    *(_QWORD *)pLockedRegionRef       = 0;
-    *(_QWORD *)(pLockedRegionRef + 8) = 0;
-    ACFreeMemory ((void *)pLockedRegionRef, 0x40u);
-    ret = AC_SUCCESS;
-  } else {
-    ret = AC_FAILURE;
-  }
+  eRetVal = ACLockedRegionsRemove ((ACLockedRegion *)pLockedRegionRef);
 
-  if (ACRWMutexUnlockCommon ()) {
+  if (ACRWMutexUnlockCommon () != 0) {
     return AC_ERR_MUTEX_RELEASE_FAIL;
   }
 
-  return ret;
+  return eRetVal;
 }
 
-// Original: 0x85738ba4
+/**
+  AC_SUCCESS unless giving [uStart, uStart + uSize) these read/write VM
+  masks would break a locked region it overlaps.
+
+  Original: 0x85738ba4
+**/
 AC_ERROR_CODE
 ACLockedRegionsPermissionsAllowed (
   uint64_t  uStart,
@@ -285,89 +435,63 @@ ACLockedRegionsPermissionsAllowed (
   uint64_t  uWriteVMPerm
   )
 {
-  const ACLockedRegion  *pNext;
-  uint64_t              value;
-  AC_ERROR_CODE         ret;
-  uint64_t              pAddr;
-  size_t                size;
-  ACMemoryVmInfo        VMInfo;
+  AC_ERROR_CODE   eRetVal;
+  QNode           *pqn;
+  ACMemoryVmInfo  VMInfo;
 
-  pNext               = (const ACLockedRegion *)qlLockedRegions.n.pNext;
+  eRetVal = AC_SUCCESS;
+
+  //
+  // As in stock, uSize is truncated to 32 bits in VMInfo but not in the
+  // overlap check.
+  //
   VMInfo.uStart       = uStart;
   VMInfo.uSize        = uSize;
   VMInfo.uReadVmMask  = uReadVMPerm;
   VMInfo.uWriteVmMask = uWriteVMPerm;
   VMInfo.uTzPerm      = 0;
-  if ((QList *)qlLockedRegions.n.pNext == &qlLockedRegions) {
-    return AC_SUCCESS;
-  }
 
-  value = uSize + uStart;
-  ret   = AC_ERR_MEMORY_IS_LOCKED;
-  while (1) {
-    pAddr = pNext->pAddr;
-    size  = pNext->uSize + pAddr;
-    if (pAddr < uStart) {
-      pAddr = uStart;
-    }
+  QLIST_FOR_ALL (&qlLockedRegions, pqn) {
+    ACLockedRegion  *pRegion;
 
-    if (value < size) {
-      size = value;
-    }
-
-    if ((pAddr < size) && ACMatchWithLockedRegion (&VMInfo, pNext)) {
-      break;
-    }
-
-    pNext = (const ACLockedRegion *)pNext->qn.pNext;
-    if (pNext == (const ACLockedRegion *)&qlLockedRegions) {
-      return AC_SUCCESS;
+    pRegion = (ACLockedRegion *)pqn;
+    if (AC_REGIONS_OVERLAP (pRegion->pAddr, pRegion->uSize, uStart, uSize)) {
+      eRetVal = ACMatchWithLockedRegion (&VMInfo, pRegion);
+      if (eRetVal != AC_SUCCESS) {
+        eRetVal = AC_ERR_MEMORY_IS_LOCKED;
+        break;
+      }
     }
   }
 
-  return ret;
+  return eRetVal;
 }
 
-// Original: 0x85738c6c
+/**
+  AC_SUCCESS unless [uStart, uStart + uSize) overlaps a locked region.
+
+  Original: 0x85738c6c
+**/
 AC_ERROR_CODE
 ACLockedRegionsModificationAllowed (
   uint64_t  uStart,
   uint64_t  uSize
   )
 {
-  QList          *pNext;
-  uint64_t       value;
-  AC_ERROR_CODE  result;
-  uint64_t       value2;
-  uint64_t       value3;
+  AC_ERROR_CODE  eRetVal;
+  QNode          *pqn;
 
-  pNext = (QList *)qlLockedRegions.n.pNext;
-  if ((QList *)qlLockedRegions.n.pNext == &qlLockedRegions) {
-    return AC_SUCCESS;
-  }
+  eRetVal = AC_SUCCESS;
 
-  value  = uSize + uStart;
-  result = AC_ERR_MEMORY_IS_LOCKED;
-  while (1) {
-    value2 = (uint64_t)pNext[1].n.pNext;
-    value3 = (uint64_t)pNext[1].n.pPrev + value2;
-    if (value2 < uStart) {
-      value2 = uStart;
-    }
+  QLIST_FOR_ALL (&qlLockedRegions, pqn) {
+    ACLockedRegion  *pRegion;
 
-    if (value < value3) {
-      value3 = uSize + uStart;
-    }
-
-    if (value2 < value3) {
+    pRegion = (ACLockedRegion *)pqn;
+    if (AC_REGIONS_OVERLAP (pRegion->pAddr, pRegion->uSize, uStart, uSize)) {
+      eRetVal = AC_ERR_MEMORY_IS_LOCKED;
       break;
     }
-
-    pNext = (QList *)pNext->n.pNext;
-    if (pNext == &qlLockedRegions) {
-      return AC_SUCCESS;
-    }
   }
 
-  return result;
+  return eRetVal;
 }
