@@ -1,10 +1,69 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/common/src/hyp/SMMUTranslation.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Context bank translation setup, TLB maintenance callbacks run after stage 2
+  page table updates, and the SMMU_Reconfigure service that hands a free
+  stage 2 context bank (nested under a stage 1 bank) to a set of masters.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+//
+// TCSR_SOC_HW_VERSION: platform (family) [31:28], chip id [27:16], major
+// [15:8], minor [7:0].
+//
+#define HWIO_TCSR_SOC_HW_VERSION_ADDR  0x01FC8000ULL
+#define HWIO_TCSR_SOC_HW_VERSION_IN    (*(volatile uint32 *)HWIO_TCSR_SOC_HW_VERSION_ADDR)
+
+//
+// SoC revision that needs the TLB invalidate software workaround.
+//
+#define SMMU_SW_WA_PLATFORM_ID    3
+#define SMMU_SW_WA_CHIP_ID        0
+#define SMMU_SW_WA_MAJOR_VERSION  1
+
+//
+// CBn_TCR2.PASIZE / CBn_TTBCR.PASIZE encodings.
+//
+#define SMMU_PASIZE_32BIT  0
+#define SMMU_PASIZE_36BIT  1
+#define SMMU_PASIZE_48BIT  5
+
+//
+// CBn_MAIR0/1 for stage 1 context banks.
+//
+#define SMMU_CB_MAIR0_VAL  0xBB440400u
+#define SMMU_CB_MAIR1_VAL  0xEEDDFFAAu
+
+//
+// Values programmed into the CBn_* register fields.
+//
+#define SMMU_TCR2_SEP_UPSTREAM         7
+#define SMMU_TTBCR_ORGN_WB_WA          3
+#define SMMU_SCTLR_SHCFG_NSH           3
+#define SMMU_SCTLR_S1_MEMATTR          5
+#define SMMU_SCTLR_S2_MEMATTR          0xF
+#define SMMU_SCTLR_NSCFG_SECURE        2
+#define SMMU_SCTLR_NSCFG_NON_SECURE    3
+
+//
+// smmu_dev_cb_info[] list terminator and the "taken" marker of a cb_info.
+//
+#define SMMU_CB_IDX_INVALID  0x80
+#define CB_NOT_AVAIL         0
+
+//
+// Bit 31 of a masked SID marks it as owned by the context bank holding it.
+//
+#define SMMU_SID_OWNED_MASK  0x7FFFFFFFu
+
+//
+// SMMU_Reconfigure return codes.
+//
+#define SMMU_RECONF_ERR_INTERNAL  1
+#define SMMU_RECONF_ERR_FAILED    3
 
 //
 // Data
@@ -20,7 +79,41 @@ uint32  g_SMMU_GPU_Power_Down;
 // Code
 //
 
-// Original: 0x85728920
+/**
+  Map a page table output address size in bits to its PASIZE encoding.
+
+  Inlined into SMMU_ConfigCBTranslation in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32_t
+convert_output_size (
+  uint32_t  output_bit_size
+  )
+{
+  uint32_t  pasize;
+
+  switch (output_bit_size) {
+    case 36:
+      pasize = SMMU_PASIZE_36BIT;
+      break;
+    case 48:
+      pasize = SMMU_PASIZE_48BIT;
+      break;
+    default:
+      pasize = SMMU_PASIZE_32BIT;
+      break;
+  }
+
+  return pasize;
+}
+
+/**
+  Program the translation registers of a context bank: the TLB is flushed
+  first if the SMMU is powered, then MAIR/TCR2 (stage 1 only), TTBCR, TTBR0
+  (stage 2 only), FSR, ACTLR and finally SCTLR, which enables or disables
+  translation.
+
+  Original: 0x85728920
+**/
 SMMUResult_t
 SMMU_ConfigCBTranslation (
   ACVirtualMachineId    vmid,
@@ -31,364 +124,613 @@ SMMU_ConfigCBTranslation (
   const LPAE_PT_attr_t  *pt_attr
   )
 {
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
-  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
-  char                     *str;
-  uint32                   value;
-  uint32                   baseVirtAddr;
-  uint32                   *ptr;
-  SMMUResult_t             result;
-  SMMUResult_t             rc;
-  uint32_t                 output_bit_size;
-  int                      value2;
-  uint32_t                 value3;
-  uint32                   value4;
-  uint32_t                 outputBitSize;
-  int                      value5;
-  uint32_t                 raw2;
-  uint32                   raw3;
-  int                      secure;
-  uint32                   value6;
-  uint32                   value7;
-  int                      value8;
-  uint64_t                 ttbr0Val;
-  uint32                   value9;
-  uint32                   raw4;
-  int                      value10;
-  SMMU_HAL_CBn_TCR2_t      tcr2;
-  SMMU_HAL_CBn_SCTLR_t     sctlr;
-  SMMU_HAL_CBn_ACTLR_t     actlr;
-  SMMU_HAL_CBn_TTBCR_t     ttbcr;
+  uint32                    mairVal;
+  uint64                    ttbr0Val;
+  SMMUResult_t              rc;
+  SMMUDeviceConfigEntry_t   *pSMMUDeviceConfigEntry;
+  SMMUAddr_t                baseVirtAddr;
+  SMMU_HAL_CBn_TCR2_t       tcr2;
+  SMMU_HAL_CBn_TTBCR_t      ttbcr;
+  SMMU_HAL_CBn_FSR_t        fsr;
+  SMMU_HAL_CBn_ACTLR_t      actlr;
+  SMMU_HAL_CBn_SCTLR_t      sctlr;
+  SMMUCtxBankConfigEntry_t  *pSMMUCtxBankConfigEntry;
 
-  DeviceConfigEntry      = SMMU_GetDeviceConfigEntry (smmuDeviceID);
-  pSMMUDeviceConfigEntry = DeviceConfigEntry;
-  str                    = (char *)DeviceConfigEntry + 144 * ctxBankNumber;
-  value                  = *((_DWORD *)str + 67);
-  if (value > 1) {
+  pSMMUDeviceConfigEntry  = SMMU_GetDeviceConfigEntry (smmuDeviceID);
+  pSMMUCtxBankConfigEntry = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[ctxBankNumber];
+  baseVirtAddr            = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+  if (  (pSMMUCtxBankConfigEntry->eCBType != SMMU_CB_S2_CTX)
+     && (pSMMUCtxBankConfigEntry->eCBType != SMMU_CB_S1_CTX_S2_BYPASS))
+  {
     return SMMU_ERR_INVALID_PARAM;
   }
 
-  baseVirtAddr = DeviceConfigEntry->baseVirtAddr;
-  ptr          = (uint32 *)(str + 268);
-  if (bClkPwrDomainOn == 1) {
-    if (value == 1) {
+  if (bClkPwrDomainOn == TRUE) {
+    if (pSMMUCtxBankConfigEntry->eCBType == SMMU_CB_S1_CTX_S2_BYPASS) {
       SMMUHAL_InvalidateCBTLBAll (baseVirtAddr, ctxBankNumber);
     } else {
       SMMUHAL_GlobalInvalidateNonSecureTLBVMID (baseVirtAddr, vmid);
     }
 
     SMMU_memory_barrier ();
-    value = *ptr;
   }
 
-  if (value != 1) {
-    goto LABEL_48;
-  }
+  if (pSMMUCtxBankConfigEntry->eCBType == SMMU_CB_S1_CTX_S2_BYPASS) {
+    mairVal = SMMU_CB_MAIR0_VAL;
+    rc      = SMMUHAL_SetMAIR0 (baseVirtAddr, ctxBankNumber, mairVal);
+    mairVal = SMMU_CB_MAIR1_VAL;
+    rc     |= SMMUHAL_SetMAIR1 (baseVirtAddr, ctxBankNumber, mairVal);
+    if (rc != SMMU_ERR_OK) {
+      return rc;
+    }
 
-  rc     = SMMUHAL_SetMAIR0 (baseVirtAddr, ctxBankNumber, 0xBB440400);
-  result = SMMUHAL_SetMAIR1 (baseVirtAddr, ctxBankNumber, 0xEEDDFFAA) | rc;
-  if (result == SMMU_ERR_OK) {
     tcr2.raw = 0;
-    result   = SMMUHAL_GetTCR2 (baseVirtAddr, ctxBankNumber, &tcr2);
-    if (result == SMMU_ERR_OK) {
-      output_bit_size = pt_attr->output_bit_size;
-      value2          = output_bit_size == 48 ? 5 : output_bit_size == 36;
-      tcr2.raw        = value2 | tcr2.raw & 0xFFFC7F98 | 0x38000;
-      result          = (uint32)SMMUHAL_SetTCR2 (baseVirtAddr, ctxBankNumber, tcr2);
-      if (result == SMMU_ERR_OK) {
-LABEL_48:
-        ttbcr.raw = 0;
-        result    = SMMUHAL_GetTTBCR (baseVirtAddr, ctxBankNumber, &ttbcr);
-        if (result == SMMU_ERR_OK) {
-          if (*ptr == 1) {
-            value3 = 0x800000;
-            value4 = ttbcr.raw & 0xFF00007F;
-          } else {
-            outputBitSize = pt_attr->output_bit_size;
-            value5        = (outputBitSize == 36) << 16;
-            if (outputBitSize == 48) {
-              value5 = 327680;
-            }
+    rc       = SMMUHAL_GetTCR2 (baseVirtAddr, ctxBankNumber, &tcr2);
+    if (rc != SMMU_ERR_OK) {
+      return rc;
+    }
 
-            raw2      = ((pt_attr->granule_size & 3) << 14) | value5 | ttbcr.raw & 0xFFF800FF | 0xC00;
-            value4    = raw2 & 0xFFFDCC3F;
-            value3    = (pt_attr->start_level & 3) << 6;
-            ttbcr.raw = raw2;
-          }
-
-          ttbcr.raw = -pt_attr->input_bit_size & 0x3F | value4 & 0xFFFDCC40 | value3;
-          result    = (uint32)SMMUHAL_SetTTBCR (baseVirtAddr, ctxBankNumber, ttbcr);
-          if (result == SMMU_ERR_OK) {
-            if (  *ptr
-               || (ttbr0Val = PT_VA2PA ((uint64_t)pt_attr->pt_base),
-                   ((result = SMMUHAL_SetTTBR0 (baseVirtAddr, ctxBankNumber, ttbr0Val)) == SMMU_ERR_OK)))
-            {
-              SMMU_memory_barrier ();
-              result = (uint32)SMMUHAL_SetFSRRestore (baseVirtAddr, ctxBankNumber, (SMMU_HAL_CBn_FSR_t) { .raw = 0 });
-              if (result == SMMU_ERR_OK) {
-                actlr.raw = 0;
-                result    = SMMUHAL_GetACTLR (baseVirtAddr, ctxBankNumber, &actlr);
-                if (result == SMMU_ERR_OK) {
-                  actlr.raw &= 0x8FFFFCFF;
-                  result     = (uint32)SMMUHAL_SetACTLR (baseVirtAddr, ctxBankNumber, actlr);
-                  if (result == SMMU_ERR_OK) {
-                    sctlr.raw = 0;
-                    result    = SMMUHAL_GetSCTLR (baseVirtAddr, ctxBankNumber, &sctlr);
-                    if (result == SMMU_ERR_OK) {
-                      if (*ptr == 1) {
-                        if (enable) {
-                          raw3 = sctlr.raw | 1;
-                        } else {
-                          raw3 = sctlr.raw & 0xF02F3FFE | 0xC00000;
-                        }
-
-                        secure    = pSMMUDeviceConfigEntry->ctxBankConfigEntry[ctxBankNumber].secure;
-                        sctlr.raw = raw3;
-                        if (secure) {
-                          value6 = raw3 & 0xCFF0E80F | 0x20000000;
-                        } else {
-                          value6 = raw3 | 0x30000000;
-                        }
-
-                        value7 = value6 & 0xFFF0E80F;
-                        value8 = 327904;
-                      } else {
-                        if (enable) {
-                          value9 = sctlr.raw | 1;
-                        } else {
-                          value9     = sctlr.raw & 0xF03FFFFE | 0xC00000;
-                          sctlr.raw &= 0xF0FFFFFE;
-                        }
-
-                        raw4 = value9 & 0xFFD01FFF | 0xF0000;
-                        if (vmid == AC_VM_VIDEO_FW) {
-                          value10 = 256;
-                        } else {
-                          value10 = 128;
-                        }
-
-                        sctlr.raw = raw4;
-                        value7    = raw4 & 0xFFDF1E0F | value10;
-                        value8    = 96;
-                      }
-
-                      sctlr.raw = value7 & 0xFFFFFF97 | value8;
-                      result    = (uint32)SMMUHAL_SetSCTLR (baseVirtAddr, ctxBankNumber, sctlr);
-                      if (result == SMMU_ERR_OK) {
-                        SMMU_memory_barrier ();
-                        return SMMU_ERR_OK;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+    tcr2.formatted.TBI0   = 0;
+    tcr2.formatted.TBI1   = 0;
+    tcr2.formatted.SEP    = SMMU_TCR2_SEP_UPSTREAM;
+    tcr2.formatted.PASIZE = convert_output_size (pt_attr->output_bit_size);
+    rc                    = SMMUHAL_SetTCR2 (baseVirtAddr, ctxBankNumber, tcr2);
+    if (rc != SMMU_ERR_OK) {
+      return rc;
     }
   }
 
-  return result;
+  ttbcr.raw = 0;
+  rc        = SMMUHAL_GetTTBCR (baseVirtAddr, ctxBankNumber, &ttbcr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  if (pSMMUCtxBankConfigEntry->eCBType == SMMU_CB_S1_CTX_S2_BYPASS) {
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.EPD1  = 1;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.EPD0  = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.IRGN0 = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.ORGN0 = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.SH0   = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.TG0   = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.T1SZ  = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.A1    = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s1.T0SZ  = 64 - pt_attr->input_bit_size;
+  } else {
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.PASIZE = convert_output_size (pt_attr->output_bit_size);
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.TG0    = pt_attr->granule_size;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.ORGN0  = SMMU_TTBCR_ORGN_WB_WA;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.IRGN0  = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.SH0    = 0;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.SL0    = pt_attr->start_level;
+    ttbcr.formatted.va64_type.va64_1.translation_stage.s2.T0SZ   = 64 - pt_attr->input_bit_size;
+  }
+
+  rc = SMMUHAL_SetTTBCR (baseVirtAddr, ctxBankNumber, ttbcr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  if (pSMMUCtxBankConfigEntry->eCBType == SMMU_CB_S2_CTX) {
+    ttbr0Val = PT_VA2PA ((uint64)pt_attr->pt_base);
+    rc       = SMMUHAL_SetTTBR0 (baseVirtAddr, ctxBankNumber, ttbr0Val);
+    if (rc != SMMU_ERR_OK) {
+      return rc;
+    }
+  }
+
+  SMMU_memory_barrier ();
+
+  fsr.raw = 0;
+  rc      = SMMUHAL_SetFSRRestore (baseVirtAddr, ctxBankNumber, fsr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  actlr.raw = 0;
+  rc        = SMMUHAL_GetACTLR (baseVirtAddr, ctxBankNumber, &actlr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  actlr.formatted.PRIVCFG = 0;
+  actlr.formatted.BPRCOSH = 0;
+  actlr.formatted.BPRCISH = 0;
+  actlr.formatted.BPRCNSH = 0;
+  rc                      = SMMUHAL_SetACTLR (baseVirtAddr, ctxBankNumber, actlr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  sctlr.raw = 0;
+  rc        = SMMUHAL_GetSCTLR (baseVirtAddr, ctxBankNumber, &sctlr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  if (pSMMUCtxBankConfigEntry->eCBType == SMMU_CB_S1_CTX_S2_BYPASS) {
+    if (enable) {
+      sctlr.formatted.translation_stage.s1.M = 1;
+    } else {
+      sctlr.formatted.translation_stage.s1.M            = 0;
+      sctlr.formatted.translation_stage.s1.RACFG        = 0;
+      sctlr.formatted.translation_stage.s1.WACFG        = 0;
+      sctlr.formatted.translation_stage.s1.TRANSIENTCFG = 0;
+      sctlr.formatted.translation_stage.s1.MTCFG        = 0;
+      sctlr.formatted.translation_stage.s1.SHCFG        = SMMU_SCTLR_SHCFG_NSH;
+    }
+
+    if (pSMMUCtxBankConfigEntry->secure) {
+      sctlr.formatted.translation_stage.s1.NSCFG = SMMU_SCTLR_NSCFG_SECURE;
+    } else {
+      sctlr.formatted.translation_stage.s1.NSCFG = SMMU_SCTLR_NSCFG_NON_SECURE;
+    }
+
+    sctlr.formatted.translation_stage.s1.E       = 0;
+    sctlr.formatted.translation_stage.s1.HUPCF   = 0;
+    sctlr.formatted.translation_stage.s1.WXN     = 0;
+    sctlr.formatted.translation_stage.s1.UWXN    = 0;
+    sctlr.formatted.translation_stage.s1.ASIDPNE = 0;
+    sctlr.formatted.translation_stage.s1.MEMATTR = SMMU_SCTLR_S1_MEMATTR;
+    sctlr.formatted.translation_stage.s1.CFCFG   = 1;
+    sctlr.formatted.translation_stage.s1.AFFD    = 0;
+    sctlr.formatted.translation_stage.s1.CFRE    = 1;
+    sctlr.formatted.translation_stage.s1.CFIE    = 1;
+  } else {
+    if (enable) {
+      sctlr.formatted.translation_stage.s2.M = 1;
+    } else {
+      sctlr.formatted.translation_stage.s2.M     = 0;
+      sctlr.formatted.translation_stage.s2.RACFG = 0;
+      sctlr.formatted.translation_stage.s2.WACFG = 0;
+      sctlr.formatted.translation_stage.s2.SHCFG = SMMU_SCTLR_SHCFG_NSH;
+    }
+
+    sctlr.formatted.translation_stage.s2.PTW     = 0;
+    sctlr.formatted.translation_stage.s2.BSU     = 0;
+    sctlr.formatted.translation_stage.s2.FB      = 0;
+    sctlr.formatted.translation_stage.s2.MEMATTR = SMMU_SCTLR_S2_MEMATTR;
+    if (vmid == AC_VM_VIDEO_FW) {
+      sctlr.formatted.translation_stage.s2.HUPCF = 1;
+      sctlr.formatted.translation_stage.s2.CFCFG = 0;
+    } else {
+      sctlr.formatted.translation_stage.s2.HUPCF = 0;
+      sctlr.formatted.translation_stage.s2.CFCFG = 1;
+    }
+
+    sctlr.formatted.translation_stage.s2.E    = 0;
+    sctlr.formatted.translation_stage.s2.AFFD = 0;
+    sctlr.formatted.translation_stage.s2.CFRE = 1;
+    sctlr.formatted.translation_stage.s2.CFIE = 1;
+  }
+
+  rc = SMMUHAL_SetSCTLR (baseVirtAddr, ctxBankNumber, sctlr);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  SMMU_memory_barrier ();
+
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x85728ccc
+/**
+  TRUE on the SoC revision that needs the TLB invalidate software workaround
+  (TCSR_SOC_HW_VERSION platform 3, chip 0, major 1).
+
+  Inlined into SMMU_PostUpdateCallback and SMMU_PostUpdateCallbackEco in stock
+  (no symbol).
+**/
+static inline __attribute__ ((always_inline)) boolean
+SMMU_APPLY_SW_WA (
+  void
+  )
+{
+  soc_hw_version_type  socHWInfo;
+
+  socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+  return (socHWInfo.formatted.uPlatformId == SMMU_SW_WA_PLATFORM_ID)
+         && (socHWInfo.formatted.uChipId == SMMU_SW_WA_CHIP_ID)
+         && (socHWInfo.formatted.uMajorVersion == SMMU_SW_WA_MAJOR_VERSION);
+}
+
+/**
+  Invalidate the stage 2 TLB entries of an IPA in every context bank of a VM
+  MMU context. Skipped entirely when DVM broadcast handles the invalidation.
+
+  Original: 0x85728ccc
+**/
 void
 SMMU_TLBInvalidateByAddrCallback (
   uint64_t  ipaAddr,
   void      *mmu_ctxt
   )
 {
-  int                      value;
-  uint32                   value2;
+  boolean                  bClkPwrDomainOn;
   uint32                   cb;
-  SMMUDeviceId_t           devId;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
-  boolean                  bClkPwrDomainOn[4];
+  uint32                   devId;
+  uint32                   i;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  SMMU_MMUContext_t        *ctxt;
 
-  value              = *(_DWORD *)mmu_ctxt;
-  bClkPwrDomainOn[0] = 0;
-  if (value) {
-    value2 = 0;
-    do {
-      if (!hyp_enable_dvm) {
-        cb                = *((_DWORD *)mmu_ctxt + value2 + 2);
-        devId             = HIWORD (cb);
-        DeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)HIWORD (cb));
-        if ((HIWORD (cb) != 1) || !g_SMMU_GPU_Power_Down) {
-          if (SMMU_IsClockPowerDomainOn (devId, bClkPwrDomainOn)) {
-            hyp_log (4u, "SMMU_TLBInvalidateByAddrCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
-          }
+  ctxt            = (SMMU_MMUContext_t *)mmu_ctxt;
+  bClkPwrDomainOn = FALSE;
 
-          if (bClkPwrDomainOn[0]) {
-            if (SMMU_enable_clock (devId)) {
-              break;
-            }
+  for (i = 0; i < ctxt->uNumCtxt; i++) {
+    devId = ctxt->aCtxtList[i] >> 16;
+    cb    = ctxt->aCtxtList[i] & 0xFFFF;
 
-            SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBIPA, devId, (uint16)cb, 0);
-            SMMUHAL_InvalidateCBTLBIPAS2 (DeviceConfigEntry->baseVirtAddr, (uint16)cb, ipaAddr);
-            SMMU_memory_barrier ();
-            SMMU_mutex_unlock (SMMU_MUTEX_TYPE_TLBIPA, devId, (uint16)cb, 0);
-            if (SMMU_disable_clock (devId)) {
-              break;
-            }
-          }
-        }
-      }
+    if (hyp_enable_dvm) {
+      continue;
+    }
 
-      ++value2;
-    } while (value2 < *(_DWORD *)mmu_ctxt);
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+
+    if ((devId == SMMU_MMSS_OXILI) && g_SMMU_GPU_Power_Down) {
+      continue;
+    }
+
+    if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
+      hyp_log (4, "SMMU_TLBInvalidateByAddrCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+    }
+
+    //
+    // As in stock, bClkPwrDomainOn is not reset between iterations.
+    //
+    if (!bClkPwrDomainOn) {
+      continue;
+    }
+
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
+
+    SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBIPA, (SMMUDeviceId_t)devId, cb, 0);
+    SMMUHAL_InvalidateCBTLBIPAS2 (pSMMUDeviceConfigEntry->baseVirtAddr, cb, ipaAddr);
+    SMMU_memory_barrier ();
+    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_TLBIPA, (SMMUDeviceId_t)devId, cb, 0);
+
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
   }
 }
 
-// Original: 0x85728e18
+/**
+  Flush the TLB of every SMMU a VM MMU context uses after its stage 2 page
+  table changed: by VMID, or the whole non-secure non-hyp TLB on the SoC
+  revision that needs the workaround. The VMID is the index of mmu_ctxt in
+  aSMMU_MMUContext.
+
+  Original: 0x85728e18
+**/
 void
 SMMU_PostUpdateCallback (
   void  *mmu_ctxt
   )
 {
-  int              value;
-  uint32           value2;
-  uint64           uvmid;
-  SMMUDeviceId_t   dev_id;
-  SMMUAddr_t       baseVirtAddr;
-  SMMU_mutex_type  e_type;
-  SMMUDeviceId_t   devId;
-  uint32           uvmid2;
-  boolean          bClkPwrDomainOn[4];
+  boolean                  bClkPwrDomainOn;
+  uint32                   devId;
+  uint32                   uVMID;
+  uint32                   i;
+  SMMUAddr_t               baseVirtAddr;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  SMMU_MMUContext_t        *ctxt;
 
-  value              = *(_DWORD *)mmu_ctxt;
-  bClkPwrDomainOn[0] = 0;
-  if (value) {
-    value2 = 0;
-    uvmid  = ((_BYTE *)mmu_ctxt - (_BYTE *)aSMMU_MMUContext) / 0x208uLL;
-    do {
-      dev_id = HIWORD (*((_DWORD *)mmu_ctxt + value2 + 2));
-      if ((dev_id != SMMU_MMSS_OXILI) || (g_SMMU_GPU_Power_Down == 0)) {
-        baseVirtAddr = SMMU_GetDeviceConfigEntry (dev_id)->baseVirtAddr;
-        if (SMMU_IsClockPowerDomainOn (dev_id, bClkPwrDomainOn)) {
-          hyp_log (4u, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", dev_id);
-        }
+  ctxt            = (SMMU_MMUContext_t *)mmu_ctxt;
+  bClkPwrDomainOn = FALSE;
+  uVMID           = (uint32)(((uintptr_t)ctxt - (uintptr_t)aSMMU_MMUContext) / sizeof (SMMU_MMUContext_t));
 
-        if (bClkPwrDomainOn[0]) {
-          if (SMMU_enable_clock (dev_id)) {
-            break;
-          }
+  for (i = 0; i < ctxt->uNumCtxt; i++) {
+    devId = ctxt->aCtxtList[i] >> 16;
 
-          if ((*(volatile _DWORD *)0x1FC8000ULL) >> 8 == 3145729) {
-            SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, dev_id, 0, 0);
-            SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (baseVirtAddr);
-            SMMU_memory_barrier ();
-            e_type = SMMU_MUTEX_TYPE_HWIO;
-            devId  = dev_id;
-            uvmid2 = 0;
-          } else {
-            SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBVMID, dev_id, 0, uvmid);
-            SMMUHAL_GlobalInvalidateNonSecureTLBVMID (baseVirtAddr, uvmid);
-            SMMU_memory_barrier ();
-            e_type = SMMU_MUTEX_TYPE_TLBVMID;
-            devId  = dev_id;
-            uvmid2 = uvmid;
-          }
+    if ((devId == SMMU_MMSS_OXILI) && g_SMMU_GPU_Power_Down) {
+      continue;
+    }
 
-          SMMU_mutex_unlock (e_type, devId, 0, uvmid2);
-          if (SMMU_disable_clock (dev_id)) {
-            break;
-          }
-        }
-      }
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
 
-      ++value2;
-    } while (value2 < *(_DWORD *)mmu_ctxt);
+    if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
+      hyp_log (4, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+    }
+
+    if (!bClkPwrDomainOn) {
+      continue;
+    }
+
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
+
+    if (SMMU_APPLY_SW_WA ()) {
+      SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+      SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (baseVirtAddr);
+      SMMU_memory_barrier ();
+      SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    } else {
+      SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBVMID, (SMMUDeviceId_t)devId, 0, uVMID);
+      SMMUHAL_GlobalInvalidateNonSecureTLBVMID (baseVirtAddr, uVMID);
+      SMMU_memory_barrier ();
+      SMMU_mutex_unlock (SMMU_MUTEX_TYPE_TLBVMID, (SMMUDeviceId_t)devId, 0, uVMID);
+    }
+
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
   }
 }
 
-// Original: 0x85728fc4
+/**
+  SMMU_PostUpdateCallback for a VM given by id. Entries on the APPS TCU
+  (device 0) are skipped as well.
+
+  Original: 0x85728fc4
+**/
 void
 SMMU_PostUpdateCallbackEco (
   ACVirtualMachineId  vmid
   )
 {
-  SMMU_MMUContext_t   *smmuMMUContext;
-  SMMU_MMUContext_t   *smmuMMUContext2;
-  uint32              devId;
-  SMMUDeviceId_t      devID;
-  SMMUAddr_t          baseVirtAddr;
-  SMMU_mutex_type     eType;
-  SMMUDeviceId_t      eDev;
-  ACVirtualMachineId  uvmid;
-  boolean             bClkPwrDomainOn[4];
+  boolean                  bClkPwrDomainOn;
+  uint32                   devId;
+  uint32                   i;
+  SMMUAddr_t               baseVirtAddr;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
+  SMMU_MMUContext_t        *ctxt;
 
-  smmuMMUContext     = &aSMMU_MMUContext[vmid];
-  bClkPwrDomainOn[0] = 0;
-  if (smmuMMUContext->uNumCtxt) {
-    smmuMMUContext2 = &aSMMU_MMUContext[vmid];
-    devId           = 0;
-    do {
-      devID = HIWORD (smmuMMUContext2->aCtxtList[devId]);
-      if (devID && ((devID != SMMU_MMSS_OXILI) || (g_SMMU_GPU_Power_Down == 0))) {
-        baseVirtAddr = SMMU_GetDeviceConfigEntry (devID)->baseVirtAddr;
-        if (SMMU_IsClockPowerDomainOn (devID, bClkPwrDomainOn)) {
-          hyp_log (4u, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devID);
-        }
+  ctxt            = &aSMMU_MMUContext[vmid];
+  bClkPwrDomainOn = FALSE;
 
-        if (bClkPwrDomainOn[0]) {
-          if (SMMU_enable_clock (devID)) {
-            break;
-          }
+  for (i = 0; i < ctxt->uNumCtxt; i++) {
+    devId = ctxt->aCtxtList[i] >> 16;
 
-          if ((*(volatile _DWORD *)0x1FC8000ULL) >> 8 == 3145729) {
-            SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
-            SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (baseVirtAddr);
-            SMMU_memory_barrier ();
-            eType = SMMU_MUTEX_TYPE_HWIO;
-            eDev  = devID;
-            uvmid = AC_VM_NONE;
-          } else {
-            SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBVMID, devID, 0, vmid);
-            SMMUHAL_GlobalInvalidateNonSecureTLBVMID (baseVirtAddr, vmid);
-            SMMU_memory_barrier ();
-            eType = SMMU_MUTEX_TYPE_TLBVMID;
-            eDev  = devID;
-            uvmid = vmid;
-          }
+    if ((devId == SMMU_APPS_TCU) || ((devId == SMMU_MMSS_OXILI) && g_SMMU_GPU_Power_Down)) {
+      continue;
+    }
 
-          SMMU_mutex_unlock (eType, eDev, 0, uvmid);
-          if (SMMU_disable_clock (devID)) {
-            break;
-          }
-        }
-      }
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
 
-      ++devId;
-    } while (devId < smmuMMUContext->uNumCtxt);
+    if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
+      hyp_log (4, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+    }
+
+    if (!bClkPwrDomainOn) {
+      continue;
+    }
+
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
+
+    if (SMMU_APPLY_SW_WA ()) {
+      SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+      SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (baseVirtAddr);
+      SMMU_memory_barrier ();
+      SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+    } else {
+      SMMU_mutex_lock (SMMU_MUTEX_TYPE_TLBVMID, (SMMUDeviceId_t)devId, 0, vmid);
+      SMMUHAL_GlobalInvalidateNonSecureTLBVMID (baseVirtAddr, vmid);
+      SMMU_memory_barrier ();
+      SMMU_mutex_unlock (SMMU_MUTEX_TYPE_TLBVMID, (SMMUDeviceId_t)devId, 0, vmid);
+    }
+
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return;
+    }
   }
 }
 
-// Original: 0x8572917c
-smmu_master_sid_info_t *
+/**
+  Virtualization hack hook. As in stock, the body is compiled out.
+
+  Original: 0x85729178
+**/
+void
+SMMU_hackVirtualizationImpl (
+  void
+  )
+{
+}
+
+/**
+  Look up the stream ID info of a master in smmu_master_sid_info[], which is
+  terminated by SMMU_MASTER_INVALID.
+
+  Also inlined into SMMU_Reconfigure in stock.
+
+  Original: 0x8572917c
+**/
+__attribute__ ((always_inline)) smmu_master_sid_info_t *
 smmu_get_master_sid_info (
   master_id_t  masterId
   )
 {
-  int                     i;
-  smmu_master_sid_info_t  *ret;
+  uint32_t                i;
+  smmu_master_sid_info_t  *p_sid_info;
 
-  for (i = 0; ; ++i) {
-    ret = &smmu_master_sid_info[i];
-    if (ret->masterId == masterId) {
-      break;
+  for (i = 0; ; i++) {
+    p_sid_info = &smmu_master_sid_info[i];
+    if (p_sid_info->masterId == masterId) {
+      return p_sid_info;
     }
 
-    if (ret->masterId == SMMU_MASTER_INVALID) {
-      return 0;
+    if (p_sid_info->masterId == SMMU_MASTER_INVALID) {
+      break;
     }
   }
 
-  return ret;
+  return NULL;
 }
 
-// Original: 0x857291ac
+/**
+  Claim the first available context bank of a device from smmu_dev_cb_info[].
+
+  Inlined into SMMU_Reconfigure in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) smmu_cb_info_t *
+find_available_cb (
+  SMMUDeviceId_t  devid
+  )
+{
+  uint32_t            i;
+  uint32_t            cb_idx;
+  smmu_cb_info_t      *p_entry_tmp;
+  smmu_dev_cb_info_t  *p_dev_list;
+  smmu_cb_info_t      *p_entry;
+
+  p_dev_list = &smmu_dev_cb_info[devid];
+  p_entry    = NULL;
+
+  for (i = 0; (cb_idx = p_dev_list->cb_info[i].cb_idx) != SMMU_CB_IDX_INVALID; i++) {
+    p_entry_tmp = &p_dev_list->cb_info[i];
+    if (p_entry_tmp->available == CB_AVAIL) {
+      p_entry_tmp->available = CB_NOT_AVAIL;
+      p_entry                = p_entry_tmp;
+      break;
+    }
+  }
+
+  return p_entry;
+}
+
+/**
+  Set up the new stage 2 context bank and a free stage 1 bank nested on it,
+  then move the stream IDs of every master from the bank that owns them to
+  the new stage 1 bank (the old bank's copy loses its owned bit).
+
+  Inlined into SMMU_Reconfigure in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) boolean
+smmu_update_stream_ids (
+  SMMUDeviceId_t            smmuDeviceID,
+  master_id_t               *masterId,
+  uint32_t                  num_master_ids,
+  smmu_cb_info_t            *p_cb_info,
+  SMMUCtxBankConfigEntry_t  *p_new_s2_entry,
+  const smmu_cfg_t          *cfg
+  )
+{
+  SMMUCtxBankConfigEntry_t  *p_s1_entry;
+  uint32_t                  i;
+  uint32_t                  sid_idx;
+  boolean                   found;
+  master_id_t               master;
+  smmu_master_sid_info_t    *p_sid_info;
+  SMMUCtxBankConfigEntry_t  *p_old_cb_entry;
+
+  p_s1_entry = SMMU_findUnusedS1CBConfigEntry (smmuDeviceID);
+  if (p_s1_entry == NULL) {
+    hyp_log (3, "SMMU reconf. failed: No available S1 CB.");
+    return FALSE;
+  }
+
+  p_new_s2_entry->clientVMID   = cfg->vmid;
+  p_new_s2_entry->uIPABitWidth = cfg->pa_size;
+
+  p_s1_entry->clientVMID       = cfg->vmid;
+  p_s1_entry->Valid            = TRUE;
+  p_s1_entry->eCBType          = SMMU_CB_S1_CTX_S2_NESTED;
+  p_s1_entry->uS2NestedCBIndex = p_cb_info->cb_idx;
+  p_s1_entry->uIPABitWidth     = cfg->pa_size;
+
+  for (i = 0; i < num_master_ids; i++) {
+    found  = FALSE;
+    master = masterId[i];
+
+    //
+    // As in stock, an unknown master is not checked for (NULL dereference).
+    //
+    p_sid_info     = smmu_get_master_sid_info (master);
+    p_old_cb_entry = SMMU_GetCBConfigEntry (p_sid_info->devid, p_sid_info->current_owner_cb_idx);
+    if (p_old_cb_entry == NULL) {
+      hyp_log (3, "SMMU reconf. failed: Could not find CB.");
+      return FALSE;
+    }
+
+    for (sid_idx = 0; sid_idx < p_old_cb_entry->uNumCfgSIDs; sid_idx++) {
+      if (p_old_cb_entry->uMaskedSIDs[sid_idx] == p_sid_info->uMaskedSID) {
+        p_old_cb_entry->uMaskedSIDs[sid_idx] &= SMMU_SID_OWNED_MASK;
+        p_s1_entry->uMaskedSIDs[p_s1_entry->uNumCfgSIDs++] = p_sid_info->uMaskedSID;
+        found = TRUE;
+        break;
+      }
+    }
+
+    if (!found) {
+      hyp_log (3, "SMMU reconf. failed: SID not found: 0x%x", p_sid_info->uMaskedSID);
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+/**
+  Initialize a context bank and program its translation, with the SMMU
+  clocked and the HWIO mutex held.
+
+  Inlined into SMMU_Reconfigure in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) SMMUResult_t
+SMMU_CBReconfigure (
+  SMMUDeviceId_t            smmuDeviceID,
+  SMMUCtxBankConfigEntry_t  *pSMMUCtxBankConfigEntry,
+  uint32_t                  cb_idx,
+  const LPAE_PT_attr_t      *pt_attr
+  )
+{
+  boolean       bClkPwrDomainOn;
+  SMMUResult_t  rc;
+  SMMUResult_t  rc2;
+
+  bClkPwrDomainOn = FALSE;
+
+  rc = SMMU_enable_clock (smmuDeviceID);
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceID, 0, 0);
+  SMMU_memory_barrier ();
+  rc = SMMU_ContextBankInit (smmuDeviceID, pSMMUCtxBankConfigEntry, TRUE, cb_idx);
+  SMMU_memory_barrier ();
+
+  //
+  // As in stock, the mutex and the clock are left held on this error path.
+  //
+  if (rc != SMMU_ERR_OK) {
+    return rc;
+  }
+
+  rc = SMMU_IsClockPowerDomainOn (smmuDeviceID, &bClkPwrDomainOn);
+  if (rc != SMMU_ERR_OK) {
+    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceID, 0, 0);
+    SMMU_disable_clock (smmuDeviceID);
+    return rc;
+  }
+
+  rc = SMMU_ConfigCBTranslation (AC_VM_HLOS, smmuDeviceID, cb_idx, TRUE, bClkPwrDomainOn, pt_attr);
+  SMMU_memory_barrier ();
+  SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceID, 0, 0);
+
+  rc2 = SMMU_disable_clock (smmuDeviceID);
+  if ((rc == SMMU_ERR_OK) && (rc2 != SMMU_ERR_OK)) {
+    return rc2;
+  }
+
+  return rc;
+}
+
+/**
+  Give the masters a fresh stage 2 context bank of devid, described by cfg,
+  with a stage 1 bank nested on it. The bank index is returned in
+  ctxBankNumber.
+
+  Original: 0x857291ac
+**/
 uint32_t
 SMMU_Reconfigure (
   SMMUDeviceId_t    devid,
@@ -398,178 +740,56 @@ SMMU_Reconfigure (
   const smmu_cfg_t  *cfg
   )
 {
-  uint32                    value;
-  smmu_dev_cb_info_t        *p_cb_info;
-  uint32_t                  cb_idx;
+  SMMUCtxBankConfigEntry_t  *p_new_s2_cb_entry;
+  SMMUResult_t              result;
   uint32_t                  ret;
-  SMMUCtxBankConfigEntry_t  *CBConfigEntry;
-  SMMUCtxBankConfigEntry_t  *UnusedS1CBConfigEntry;
-  SMMUCtxBankConfigEntry_t  *pSMMUCtxBankConfigEntry;
-  uint32_t                  vmid;
-  uint8                     pa_size;
-  uint32_t                  uS2NestedCBIndex2;
-  uint64                    value2;
-  int                       value3;
-  int                       value4;
-  int                       value5;
-  smmu_master_sid_info_t    *p_sid_info;
-  SMMUCtxBankConfigEntry_t  *p_s1_entry;
-  uint32_t                  uMaskedSID;
-  uint32                    value6;
-  uint32                    *uMaskedSIDs;
-  int64                     uNumCfgSIDs;
-  uint32_t                  sid_idx;
-  void                      *ptPA2VA;
-  uint32_t                  va_size;
-  uint32_t                  paSize;
-  uint32_t                  start_level;
-  GranuleSize               granule_size;
-  uint32                    ctxBankNumber2;
-  int                       IsClockPowerDomainOn;
-  SMMUResult_t              status;
-  LPAE_PT_attr_t            pt_attr;
-  boolean                   bClkPwrDomainOn[4];
+  smmu_cb_info_t            *p_cb_info;
+  boolean                   bret;
 
-  if (smmu_dev_cb_info[devid].cb_info[0].cb_idx == 128) {
-    goto LABEL_8;
+  p_cb_info = find_available_cb (devid);
+  if (p_cb_info != NULL) {
+    *ctxBankNumber = p_cb_info->cb_idx;
   }
 
-  value     = 1;
-  p_cb_info = &smmu_dev_cb_info[devid];
-  while (p_cb_info->cb_info[0].available != CB_AVAIL) {
-    p_cb_info = (smmu_dev_cb_info_t *)((char *)&smmu_dev_cb_info[devid] + 8 * value++);
-    if (p_cb_info->cb_info[0].cb_idx == 128) {
-      goto LABEL_8;
-    }
+  if ((p_cb_info == NULL) || (*ctxBankNumber == SMMU_CB_IDX_INVALID)) {
+    hyp_log (3, "SMMU reconf. failed: Oh, noes, CB resource exhaustion!");
+    ret = SMMU_RECONF_ERR_FAILED;
+    goto exit;
   }
 
-  p_cb_info->cb_info[0].available = 0;
-  if (!p_cb_info || (cb_idx = p_cb_info->cb_info[0].cb_idx, *ctxBankNumber = cb_idx, (cb_idx == 128))) {
-LABEL_8:
-    ret = 3;
-    hyp_log (3u, "SMMU reconf. failed: Oh, noes, CB resource exhaustion!");
-    return ret;
+  p_new_s2_cb_entry = SMMU_GetCBConfigEntry (devid, *ctxBankNumber);
+  if (p_new_s2_cb_entry == NULL) {
+    hyp_log (3, "SMMU reconf. failed: Ooops, internal error.");
+    ret = SMMU_RECONF_ERR_INTERNAL;
+    goto exit;
   }
 
-  CBConfigEntry = SMMU_GetCBConfigEntry (devid, cb_idx);
-  if (!CBConfigEntry) {
-    hyp_log (3u, "SMMU reconf. failed: Ooops, internal error.");
-    return 1;
+  bret = smmu_update_stream_ids (devid, masterId, num_master_ids, p_cb_info, p_new_s2_cb_entry, cfg);
+  if (!bret) {
+    ret = SMMU_RECONF_ERR_INTERNAL;
+    goto exit;
   }
 
-  UnusedS1CBConfigEntry   = SMMU_findUnusedS1CBConfigEntry (devid);
-  pSMMUCtxBankConfigEntry = UnusedS1CBConfigEntry;
-  if (!UnusedS1CBConfigEntry) {
-    hyp_log (3u, "SMMU reconf. failed: No available S1 CB.");
-    return 1;
+  {
+    LPAE_PT_attr_t  pt_attr;
+
+    pt_attr.pt_base         = (void *)PT_PA2VA (cfg->pt_base_addr);
+    pt_attr.input_bit_size  = cfg->va_size;
+    pt_attr.output_bit_size = cfg->pa_size;
+    pt_attr.start_level     = cfg->start_level;
+    pt_attr.granule_size    = cfg->granule_size;
+
+    result = SMMU_CBReconfigure (devid, p_new_s2_cb_entry, *ctxBankNumber, &pt_attr);
   }
 
-  vmid                                    = cfg->vmid;
-  pa_size                                 = cfg->pa_size;
-  uS2NestedCBIndex2                       = p_cb_info->cb_info[0].cb_idx;
-  CBConfigEntry->clientVMID               = vmid;
-  CBConfigEntry->uIPABitWidth             = pa_size;
-  UnusedS1CBConfigEntry->clientVMID       = vmid;
-  UnusedS1CBConfigEntry->Valid            = 1;
-  UnusedS1CBConfigEntry->eCBType          = SMMU_CB_S1_CTX_S2_NESTED;
-  UnusedS1CBConfigEntry->uS2NestedCBIndex = uS2NestedCBIndex2;
-  UnusedS1CBConfigEntry->uIPABitWidth     = pa_size;
-  if (num_master_ids) {
-    value2 = 0;
-    while (1) {
-      value4 = *masterId++;
-      value3 = value4;
-      value5 = 0;
-      while (1) {
-        p_sid_info = &smmu_master_sid_info[value5];
-        if (p_sid_info->masterId == value3) {
-          break;
-        }
-
-        ++value5;
-        if (p_sid_info->masterId == SMMU_MASTER_INVALID) {
-          p_sid_info = 0;
-          break;
-        }
-      }
-
-      p_s1_entry = SMMU_GetCBConfigEntry (p_sid_info->devid, p_sid_info->current_owner_cb_idx);
-      if (!p_s1_entry) {
-        break;
-      }
-
-      uMaskedSID = p_sid_info->uMaskedSID;
-      if (!p_s1_entry->uNumCfgSIDs) {
-LABEL_32:
-        hyp_log (3u, "SMMU reconf. failed: SID not found: 0x%x", uMaskedSID);
-        return 1;
-      }
-
-      value6      = 0;
-      uMaskedSIDs = p_s1_entry->uMaskedSIDs;
-      while (*uMaskedSIDs != uMaskedSID) {
-        ++value6;
-        ++uMaskedSIDs;
-        if (value6 >= p_s1_entry->uNumCfgSIDs) {
-          goto LABEL_32;
-        }
-      }
-
-      uNumCfgSIDs = pSMMUCtxBankConfigEntry->uNumCfgSIDs;
-      ++value2;
-      *uMaskedSIDs                                      = uMaskedSID & 0x7FFFFFFF;
-      sid_idx                                           = p_sid_info->uMaskedSID;
-      pSMMUCtxBankConfigEntry->uNumCfgSIDs              = uNumCfgSIDs + 1;
-      pSMMUCtxBankConfigEntry->uMaskedSIDs[uNumCfgSIDs] = sid_idx;
-      if (value2 >= num_master_ids) {
-        goto LABEL_25;
-      }
-    }
-
-    hyp_log (3u, "SMMU reconf. failed: Could not find CB.");
-    return 1;
+  if (result != SMMU_ERR_OK) {
+    hyp_log (3, "SMMU reconf. failed: Error from SMMU driver: 0x%x", result);
+    ret = SMMU_RECONF_ERR_FAILED;
+    goto exit;
   }
 
-LABEL_25:
-  ptPA2VA                 = (void *)PT_PA2VA (cfg->pt_base_addr);
-  va_size                 = cfg->va_size;
-  paSize                  = cfg->pa_size;
-  start_level             = cfg->start_level;
-  pt_attr.pt_base         = ptPA2VA;
-  pt_attr.input_bit_size  = va_size;
-  granule_size            = cfg->granule_size;
-  pt_attr.output_bit_size = paSize;
-  ctxBankNumber2          = *ctxBankNumber;
-  bClkPwrDomainOn[0]      = 0;
-  pt_attr.start_level     = start_level;
-  pt_attr.granule_size    = granule_size;
-  IsClockPowerDomainOn    = SMMU_enable_clock (devid);
-  if (!IsClockPowerDomainOn) {
-    SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devid, 0, 0);
-    SMMU_memory_barrier ();
-    IsClockPowerDomainOn = SMMU_ContextBankInit (devid, CBConfigEntry, 1, ctxBankNumber2);
-    SMMU_memory_barrier ();
-    if (!IsClockPowerDomainOn) {
-      IsClockPowerDomainOn = SMMU_IsClockPowerDomainOn (devid, bClkPwrDomainOn);
-      if (IsClockPowerDomainOn) {
-        SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devid, 0, 0);
-        SMMU_disable_clock (devid);
-      } else {
-        status = SMMU_ConfigCBTranslation (AC_VM_HLOS, devid, ctxBankNumber2, 1u, bClkPwrDomainOn[0], &pt_attr);
-        SMMU_memory_barrier ();
-        SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devid, 0, 0);
-        IsClockPowerDomainOn = SMMU_disable_clock (devid);
-        if (status || !IsClockPowerDomainOn) {
-          IsClockPowerDomainOn = status;
-          if (status == SMMU_ERR_OK) {
-            return 0;
-          }
-        }
-      }
-    }
-  }
+  ret = 0;
 
-  ret = 3;
-  hyp_log (3u, "SMMU reconf. failed: Error from SMMU driver: 0x%x", IsClockPowerDomainOn);
+exit:
   return ret;
 }
