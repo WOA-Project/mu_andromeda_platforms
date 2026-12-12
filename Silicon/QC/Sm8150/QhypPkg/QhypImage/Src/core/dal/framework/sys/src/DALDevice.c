@@ -7,6 +7,26 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Bit 0 of a DAL handle marks a remote handle; it is masked off before the
+// handle is dereferenced.
+//
+#define DALISREMOTEHANDLE(h)  ((uintptr_t)(h) & 1)
+#define DALLOCALHANDLE(h)     ((DalDeviceHandle *)((uintptr_t)(h) & ~(uintptr_t)1))
+
+//
+// Status codes used here (stock values).
+//
+#define DAL_SUCCESS                  0
+#define DAL_ERROR                    (-1)
+#define DAL_ERROR_DEVICE_NOT_FOUND   (-82)
+
+//
+// Interface versions differing in the major (upper 16 bit) part are
+// incompatible.
+//
+#define DALINTERFACE_COMPATIBLE(a, b)  (((a) ^ (b)) < 0x10000)
+
+//
 // Local functions
 //
 static DALResult
@@ -34,7 +54,11 @@ DALREG_DriverInfoList  *gDALProcessDriverModList[1];
 // Code
 //
 
-// Original: 0x85725f54
+/**
+  The DAL system driver has no device object in the hypervisor.
+
+  Original: 0x85725f54
+**/
 DALResult
 System_DalSystem_Attach (
   const char       *pszArg,
@@ -42,11 +66,62 @@ System_DalSystem_Attach (
   DalDeviceHandle  **phDalDevice
   )
 {
-  *phDalDevice = 0;
-  return -1;
+  *phDalDevice = NULL;
+  return DAL_ERROR;
 }
 
-// Original: 0x85725f60
+/**
+  DalDevice interface wrappers. Inlined in stock (no out-of-line copies).
+**/
+static inline __attribute__ ((always_inline)) uint32
+DalDevice_Detach (
+  DalDeviceHandle  *_h
+  )
+{
+  _h = DALLOCALHANDLE (_h);
+  return _h->pVtbl->DalDevice.Detach (_h);
+}
+
+static inline __attribute__ ((always_inline)) DALResult
+DalDevice_Init (
+  DalDeviceHandle  *_h
+  )
+{
+  _h = DALLOCALHANDLE (_h);
+  return _h->pVtbl->DalDevice.Init (_h);
+}
+
+static inline __attribute__ ((always_inline)) DALResult
+DalDevice_DeInit (
+  DalDeviceHandle  *_h
+  )
+{
+  _h = DALLOCALHANDLE (_h);
+  return _h->pVtbl->DalDevice.DeInit (_h);
+}
+
+static inline __attribute__ ((always_inline)) DALResult
+DalDevice_Info (
+  DalDeviceHandle  *_h,
+  DalDeviceInfo    *info,
+  uint32           infoSize
+  )
+{
+  _h = DALLOCALHANDLE (_h);
+  return _h->pVtbl->DalDevice.Info (_h, info, infoSize);
+}
+
+/**
+  Reference count of the device context behind a local handle.
+**/
+#define DALDEVICE_REFS(h)  (((DALClientCtxt *)(h)->pClientCtxt)->pDALDevCtxt->dwRefs)
+
+/**
+  Attach to the device DevId and check that its interface version is
+  compatible with ClientVersion.
+
+  Original: 0x85725f60
+**/
 DALResult
 DAL_DeviceAttachEx (
   const char           *pszArg,
@@ -55,60 +130,32 @@ DAL_DeviceAttachEx (
   DalDeviceHandle      **phDALDevice
   )
 {
-  DALResult        result;
-  DalDeviceHandle  *h;
-  DalDeviceInfo    info;
+  DALResult      ret;
+  DalDeviceInfo  DeviceInfo;
 
-  result = DAL_DeviceAttachLocal (pszArg, DevId, phDALDevice);
-  if (result) {
-    *phDALDevice = 0;
-    return result;
-  }
+  ret = DAL_DeviceAttachLocal (pszArg, DevId, phDALDevice);
+  if (ret == DAL_SUCCESS) {
+    if (DalDevice_Info (*phDALDevice, &DeviceInfo, sizeof (DeviceInfo)) != DAL_SUCCESS) {
+      return DAL_ERROR;
+    }
 
-  h = (DalDeviceHandle *)((uintptr_t)*phDALDevice & ~(uintptr_t)1);
-  if (h->pVtbl->DalDevice.Info (h, &info, sizeof (info))) {
-    return -1;
-  }
+    if (DALINTERFACE_COMPATIBLE (DeviceInfo.Version, ClientVersion)) {
+      return DAL_SUCCESS;
+    }
 
-  if ((info.Version ^ ClientVersion) >= 0x10000) {
     DAL_DeviceDetach (*phDALDevice);
-    *phDALDevice = 0;
-    return -1;
+    ret = DAL_ERROR;
   }
 
-  return 0;
+  *phDALDevice = NULL;
+  return ret;
 }
 
-// DAL interface helpers, inlined in stock (no symbols). Bit 0 of a handle marks
-// a remote handle; it is masked off before the call, as in stock.
-static DALResult
-DalDevice_Init (
-  DalDeviceHandle  *_h
-  )
-{
-  _h = (DalDeviceHandle *)((uintptr_t)_h & ~(uintptr_t)1);
-  return _h->pVtbl->DalDevice.Init (_h);
-}
+/**
+  Attach to the local device DevId; the first client initialises it.
 
-static DALResult
-DalDevice_DeInit (
-  DalDeviceHandle  *_h
-  )
-{
-  _h = (DalDeviceHandle *)((uintptr_t)_h & ~(uintptr_t)1);
-  return _h->pVtbl->DalDevice.DeInit (_h);
-}
-
-static uint32
-DalDevice_Detach (
-  DalDeviceHandle  *_h
-  )
-{
-  _h = (DalDeviceHandle *)((uintptr_t)_h & ~(uintptr_t)1);
-  return _h->pVtbl->DalDevice.Detach (_h);
-}
-
-// Original: 0x8572600c
+  Original: 0x8572600c
+**/
 DALResult
 DAL_DeviceAttachLocal (
   const char       *pszArg,
@@ -116,69 +163,74 @@ DAL_DeviceAttachLocal (
   DalDeviceHandle  **phDalDevice
   )
 {
-  DALResult        ret;
-  DalDeviceHandle  *_h;
-
-  *phDalDevice = 0;
-  if (_DALSYSCMN_GetDeviceObject (DevId, pszArg, phDalDevice)) {
-    return -82;
+  *phDalDevice = NULL;
+  if (_DALSYSCMN_GetDeviceObject (DevId, pszArg, phDalDevice) != DAL_SUCCESS) {
+    return DAL_ERROR_DEVICE_NOT_FOUND;
   }
 
-  _h = *phDalDevice;
-  if ((((uint32)*phDalDevice & 1) != 0) || (**((_DWORD **)_h->pClientCtxt + 2) != 1)) {
-    return 0;
+  if (!DALISREMOTEHANDLE (*phDalDevice) && (DALDEVICE_REFS (*phDalDevice) == 1)) {
+    DALResult  ret;
+
+    ret = DalDevice_Init (*phDalDevice);
+    if (ret != DAL_SUCCESS) {
+      DAL_DeviceDetach (*phDalDevice);
+      *phDalDevice = NULL;
+    }
+
+    return ret;
   }
 
-  ret = DalDevice_Init (_h);
-  if (ret) {
-    DAL_DeviceDetach (*phDalDevice);
-    *phDalDevice = 0;
-  }
-
-  return ret;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85726094
+/**
+  Detach from a device; the last local client de-initialises it.
+
+  Original: 0x85726094
+**/
 DALResult
 DAL_DeviceDetach (
   DalDeviceHandle  *hDalDevice
   )
 {
-  if ((((uint8)hDalDevice & 1) == 0) && (**((_DWORD **)hDalDevice->pClientCtxt + 2) == 1)) {
+  if (!DALISREMOTEHANDLE (hDalDevice) && (DALDEVICE_REFS (hDalDevice) == 1)) {
     DalDevice_DeInit (hDalDevice);
   }
 
   return DalDevice_Detach (hDalDevice);
 }
 
-// Original: 0x857260e4
+/**
+  Attach to the local device DevId without an argument string; the first
+  client initialises it.
+
+  Original: 0x857260e4
+**/
 DALResult
 DAL_DeviceAttach (
   DALDEVICEID      DevId,
   DalDeviceHandle  **phDalDevice
   )
 {
-  DALResult        DeviceObject;
-  DalDeviceHandle  *_h;
+  DALResult  ret;
 
-  DeviceObject = _DALSYSCMN_GetDeviceObject (DevId, 0, phDalDevice);
-  if (!DeviceObject) {
-    _h = *phDalDevice;
-    if ((((uint32)*phDalDevice & 1) != 0) || (**((_DWORD **)_h->pClientCtxt + 2) != 1)) {
-      return 0;
-    } else {
-      DeviceObject = DalDevice_Init (_h);
-      if (DeviceObject) {
-        DAL_DeviceDetach (*phDalDevice);
-        *phDalDevice = 0;
-      }
+  ret = _DALSYSCMN_GetDeviceObject (DevId, NULL, phDalDevice);
+  if ((ret == DAL_SUCCESS) && !DALISREMOTEHANDLE (*phDalDevice) && (DALDEVICE_REFS (*phDalDevice) == 1)) {
+    ret = DalDevice_Init (*phDalDevice);
+    if (ret != DAL_SUCCESS) {
+      DAL_DeviceDetach (*phDalDevice);
+      *phDalDevice = NULL;
     }
   }
 
-  return DeviceObject;
+  return ret;
 }
 
-// Original: 0x85726160
+/**
+  Look DevId up in the registered driver lists and create its device object.
+
+  Original: 0x85726160
+**/
 DALResult
 _DALSYSCMN_GetDeviceObject (
   DALDEVICEID      DevId,
@@ -186,53 +238,32 @@ _DALSYSCMN_GetDeviceObject (
   DalDeviceHandle  **phDevice
   )
 {
+  uint32                 dwDriverIdx;
   DALREG_DriverInfoList  *pModDriverInfoList;
-  uint32                 dwLen;
-  DALREG_DriverInfo      **pDriverInfo;
-  uint32                 value;
-  DALREG_DriverInfo      *dalregDriverInfo;
-  uint32                 dwNumDevices;
-  DALDEVICEID            *pDeviceId;
-  uint32                 value2;
 
   pModDriverInfoList = gDALProcessDriverModList[0];
-  dwLen              = gDALProcessDriverModList[0]->dwLen;
-  *phDevice          = 0;
-  if (!dwLen) {
-    return -1;
-  }
+  *phDevice          = NULL;
 
-  pDriverInfo = pModDriverInfoList->pDriverInfo;
-  value       = 0;
-  while (1) {
-    dalregDriverInfo = *pDriverInfo;
-    dwNumDevices     = (*pDriverInfo)->dwNumDevices;
-    if (dwNumDevices) {
-      break;
-    }
+  for (dwDriverIdx = 0; dwDriverIdx < pModDriverInfoList->dwLen; dwDriverIdx++) {
+    uint32             dwDeviceIdx;
+    DALREG_DriverInfo  *pDriverInfo;
 
-LABEL_7:
-    ++value;
-    ++pDriverInfo;
-    if (value >= dwLen) {
-      return -1;
+    pDriverInfo = pModDriverInfoList->pDriverInfo[dwDriverIdx];
+    for (dwDeviceIdx = 0; dwDeviceIdx < pDriverInfo->dwNumDevices; dwDeviceIdx++) {
+      if (pDriverInfo->pDeviceId[dwDeviceIdx] == DevId) {
+        return pDriverInfo->pfnDALNewFunc (pszArg, DevId, phDevice);
+      }
     }
   }
 
-  pDeviceId = dalregDriverInfo->pDeviceId;
-  value2    = 0;
-  while (*pDeviceId != DevId) {
-    ++value2;
-    ++pDeviceId;
-    if (value2 >= dwNumDevices) {
-      goto LABEL_7;
-    }
-  }
-
-  return dalregDriverInfo->pfnDALNewFunc (pszArg, DevId, phDevice);
+  return DAL_ERROR;
 }
 
-// Original: 0x857261d8
+/**
+  Remote devices are not supported in the hypervisor.
+
+  Original: 0x857261d8
+**/
 DALResult
 DAL_DeviceAttachRemote (
   const char           *pszArg,
@@ -241,10 +272,14 @@ DAL_DeviceAttachRemote (
   DalDeviceHandle      **phDALDevice
   )
 {
-  return -1;
+  return DAL_ERROR;
 }
 
-// Original: 0x857261e0
+/**
+  Attach to a device by name.
+
+  Original: 0x857261e0
+**/
 DALResult
 DAL_StringDeviceAttach (
   const char       *pszDevName,
@@ -254,7 +289,37 @@ DAL_StringDeviceAttach (
   return DAL_StringDeviceAttachLocal (pszDevName, pszDevName, phDalDevice);
 }
 
-// Original: 0x857261f0
+/**
+  Look pszDevName up in the string device table and create its device object.
+
+  Inlined into DAL_StringDeviceAttachLocal in stock (no out-of-line copy).
+**/
+static inline __attribute__ ((always_inline)) DALResult
+_DALSYSCMN_GetStringDeviceObject (
+  const char       *pszDevName,
+  const char       *pszArg,
+  DalDeviceHandle  **phDevice
+  )
+{
+  const StringDevice  *pStringDeviceObj;
+  DALREG_DriverInfo   *pDriverInfo;
+
+  pStringDeviceObj = NULL;
+  if (DAL_StringDeviceObjectLookup (pszDevName, &pStringDeviceObj, (DALProps *)&DAL_Mod_Info) == DAL_SUCCESS) {
+    pDriverInfo = pStringDeviceObj->pFunctionName;
+    if (pDriverInfo->pfnDALNewFunc (pszDevName, 0, phDevice) == DAL_SUCCESS) {
+      return DAL_SUCCESS;
+    }
+  }
+
+  return DAL_ERROR_DEVICE_NOT_FOUND;
+}
+
+/**
+  Attach to the local device pszDevName; the first client initialises it.
+
+  Original: 0x857261f0
+**/
 DALResult
 DAL_StringDeviceAttachLocal (
   const char       *pszArg,
@@ -262,33 +327,32 @@ DAL_StringDeviceAttachLocal (
   DalDeviceHandle  **phDalDevice
   )
 {
-  DALResult           ret;
-  DalDeviceHandle     *_h;
-  const StringDevice  *pStringDeviceObj;
-
-  *phDalDevice     = 0;
-  pStringDeviceObj = 0;
-  if (  DAL_StringDeviceObjectLookup (pszDevName, &pStringDeviceObj, (DALProps *)&DAL_Mod_Info)
-     || pStringDeviceObj->pFunctionName->pfnDALNewFunc (pszDevName, 0, phDalDevice))
-  {
-    return -82;
+  *phDalDevice = NULL;
+  if (_DALSYSCMN_GetStringDeviceObject (pszDevName, pszArg, phDalDevice) != DAL_SUCCESS) {
+    return DAL_ERROR_DEVICE_NOT_FOUND;
   }
 
-  _h = *phDalDevice;
-  if ((((uint32)*phDalDevice & 1) != 0) || (**((_DWORD **)_h->pClientCtxt + 2) != 1)) {
-    return 0;
+  if (!DALISREMOTEHANDLE (*phDalDevice) && (DALDEVICE_REFS (*phDalDevice) == 1)) {
+    DALResult  ret;
+
+    ret = DalDevice_Init (*phDalDevice);
+    if (ret != DAL_SUCCESS) {
+      DAL_DeviceDetach (*phDalDevice);
+      *phDalDevice = NULL;
+    }
+
+    return ret;
   }
 
-  ret = DalDevice_Init (_h);
-  if (ret) {
-    DAL_DeviceDetach (*phDalDevice);
-    *phDalDevice = 0;
-  }
-
-  return ret;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x857262d0
+/**
+  Attach to the device pszDevName and check that its interface version is
+  compatible with ClientVersion.
+
+  Original: 0x857262d0
+**/
 DALResult
 DAL_StringDeviceAttachEx (
   const char           *pszArg,
@@ -297,31 +361,32 @@ DAL_StringDeviceAttachEx (
   DalDeviceHandle      **phDalDevice
   )
 {
-  DALResult        result;
-  DalDeviceHandle  *h;
-  DalDeviceInfo    info;
+  DALResult      ret;
+  DalDeviceInfo  DeviceInfo;
 
-  result = DAL_StringDeviceAttachLocal (pszArg, pszDevName, phDalDevice);
-  if (result) {
-    *phDalDevice = 0;
-    return result;
-  }
+  ret = DAL_StringDeviceAttachLocal (pszArg, pszDevName, phDalDevice);
+  if (ret == DAL_SUCCESS) {
+    if (DalDevice_Info (*phDalDevice, &DeviceInfo, sizeof (DeviceInfo)) != DAL_SUCCESS) {
+      return DAL_ERROR;
+    }
 
-  h = (DalDeviceHandle *)((uintptr_t)*phDalDevice & ~(uintptr_t)1);
-  if (h->pVtbl->DalDevice.Info (h, &info, sizeof (info))) {
-    return -1;
-  }
+    if (DALINTERFACE_COMPATIBLE (DeviceInfo.Version, ClientVersion)) {
+      return DAL_SUCCESS;
+    }
 
-  if ((info.Version ^ ClientVersion) >= 0x10000) {
     DAL_DeviceDetach (*phDalDevice);
-    *phDalDevice = 0;
-    return -1;
+    ret = DAL_ERROR;
   }
 
-  return 0;
+  *phDalDevice = NULL;
+  return ret;
 }
 
-// Original: 0x8572637c
+/**
+  Register the driver list of this image.
+
+  Original: 0x8572637c
+**/
 void
 DALDeviceFwk_Init (
   void
@@ -330,11 +395,15 @@ DALDeviceFwk_Init (
   gDALProcessDriverModList[0] = &gDALModDriverInfoList;
 }
 
-// Original: 0x85726390
+/**
+  Unregister the driver list of this image.
+
+  Original: 0x85726390
+**/
 void
 DALDeviceFwk_DeInit (
   void
   )
 {
-  gDALProcessDriverModList[0] = 0;
+  gDALProcessDriverModList[0] = NULL;
 }
