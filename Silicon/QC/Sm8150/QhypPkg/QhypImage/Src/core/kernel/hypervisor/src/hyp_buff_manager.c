@@ -1,10 +1,20 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_buff_manager.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Page allocator for the hypervisor buffer region: a 512 KB region tracked
+  by a 128-bit bitmap, one bit per 4 KB page. Allocations take the best
+  fitting run of free pages.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
 #include <Qhyp/QhypInternal.h>
+
+#define HYP_LOG_ERROR  3u
+#define HYP_LOG_FATAL  4u
+
+#define HYP_BUFF_BLOCK_SIZE   0x1000
+#define HYP_BUFF_REGION_SIZE  QHYP_BUFF_ALLOC_SIZE
 
 //
 // Data
@@ -19,141 +29,243 @@ hyp_addr_range_info_t  hyp_region_list_arch;
 /* 0x858a33f8 HYP_ZI */
 uint32  hyp_buff_bit_mask_physical_mem[4];
 
-/* 0x858e5000 HYP_BUFF_CODE
- * Port: hyp_alloc_region is the fixed QHYP_BUFF_ALLOC_BASE (see QhypLayout.h). */
+//
+// 0x858e5000 HYP_BUFF_CODE: hyp_alloc_region.
+//
+// Port: the stock static char[0x80000] array is the fixed
+// QHYP_BUFF_ALLOC_BASE carve-out (see QhypLayout.h).
+//
 
 //
 // Code
 //
 
-// Original: 0x85718b2c
+/**
+  Set up the buffer region descriptor.
+
+  Original: 0x85718b2c
+**/
 void
 hyp_buff_region_init (
   void
   )
 {
-  hyp_region_list_arch.size       = 0x80000;
   hyp_region_list_arch.addr_start = (uint64)hyp_buffer_region_base;
+  hyp_region_list_arch.size       = HYP_BUFF_REGION_SIZE;
 }
 
-// Original: 0x85718b4c
+/**
+  Number of 4 KB blocks needed for size bytes (size > 0).
+
+  Inlined into its callers in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) unsigned int
+number_of_blocks (
+  unsigned int  size
+  )
+{
+  unsigned int  num_blocks;
+
+  num_blocks = ((size - 1) / HYP_BUFF_BLOCK_SIZE) + 1;
+
+  return num_blocks;
+}
+
+/**
+  Non-zero when the block at position is allocated.
+
+  Inlined into its callers in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+mask_get (
+  uint32        position,
+  unsigned int  *bit_mask
+  )
+{
+  uint32  word_index;
+  uint32  offset;
+
+  word_index = position / 32;
+  offset     = position % 32;
+
+  return bit_mask[word_index] & (1 << offset);
+}
+
+/**
+  Mark the block at position allocated (value TRUE) or free.
+
+  Inlined into its callers in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+mask_set (
+  uint32        position,
+  boolean       value,
+  unsigned int  *bit_mask
+  )
+{
+  uint32  word_index;
+  uint32  offset;
+
+  word_index = position / 32;
+  offset     = position % 32;
+
+  if (value) {
+    bit_mask[word_index] |= 1 << offset;
+  } else {
+    bit_mask[word_index] &= ~(1 << offset);
+  }
+}
+
+/**
+  Find the smallest run of free blocks that holds num_blocks blocks.
+
+  @return The first block of the run, or -1 when no run is large enough.
+
+  Inlined into hyp_allocate_pages_aligned in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) int
+find_space_bestfit (
+  int           num_blocks,
+  unsigned int  region_size,
+  unsigned int  *mask
+  )
+{
+  int  ret;
+  int  delta;
+  int  cnt;
+  int  free_cells_count;
+  int  free_cells_start;
+  int  valid_mask_size;
+
+  ret              = -1;
+  delta            = 0x7FFFFFFF;
+  free_cells_count = 0;
+  free_cells_start = 0;
+  valid_mask_size  = number_of_blocks (region_size);
+
+  for (cnt = 0; cnt < valid_mask_size; cnt++) {
+    if (!mask_get (cnt, mask)) {
+      if (free_cells_count == 0) {
+        free_cells_start = cnt;
+      }
+
+      free_cells_count++;
+    } else {
+      if ((free_cells_count >= num_blocks) && ((free_cells_count - num_blocks) < delta)) {
+        delta = free_cells_count - num_blocks;
+        ret   = free_cells_start;
+      }
+
+      free_cells_count = 0;
+    }
+  }
+
+  //
+  // A free run reaching the end of the region.
+  //
+  if ((free_cells_count >= num_blocks) && ((free_cells_count - num_blocks) < delta)) {
+    ret = free_cells_start;
+  }
+
+  return ret;
+}
+
+/**
+  Allocate page aligned memory from the buffer region.
+
+  @param[in] len  Size in bytes (1..512 KB).
+
+  @return The address of the allocation, or 0.
+
+  Original: 0x85718b4c
+**/
 uint64
 hyp_allocate_pages_aligned (
-  uint32  len
+  unsigned int  len
   )
 {
-  uint32      value;
-  uint32      value2;
-  signed int  value3;
-  uint32      value4;
-  uint64      addr_start;
-  signed int  value5;
-  int         value6;
-  int         value7;
-  int         value8;
-  int         value9;
-  int         value10;
-  int64       value11;
-  uint32      value12;
-  char        byteValue;
+  int           index;
+  int           num_blocks;
+  int           cnt;
+  uint64        loading_addr;
+  uint64        region_addr;
+  unsigned int  *mask_addr;
 
-  value = len - 1;
-  if (len - 1 >= 0x80000) {
-    hyp_log (3u, "invalid size specified in hyp buff allocation");
+  if ((len == 0) || (len > HYP_BUFF_REGION_SIZE)) {
+    hyp_log (HYP_LOG_ERROR, "invalid size specified in hyp buff allocation");
     return 0;
   }
 
-  value2     = 0;
-  value3     = 0;
-  value4     = 0;
-  addr_start = hyp_region_list_arch.addr_start;
-  value5     = value >> 12;
-  value6     = (value >> 12) + 1;
-  value7     = 0x7FFFFFFF;
-  value8     = -1;
-  do {
-    if ((hyp_buff_bit_mask_physical_mem[value2 >> 5] & (1 << (value2 & 0x1F))) != 0) {
-      if ((value3 <= value5) || (value9 = value3 - value6, (value3 - value6 >= value7))) {
-        value3 = 0;
-      } else {
-        value3 = 0;
-        value7 = value9;
-        value8 = value4;
-      }
-    } else {
-      if (!value3) {
-        value4 = value2;
-      }
+  region_addr = hyp_region_list_arch.addr_start;
+  mask_addr   = hyp_buff_bit_mask_physical_mem;
+  num_blocks  = number_of_blocks (len);
 
-      ++value3;
-    }
-  } while (value2++ != (hyp_region_list_arch.size - 1) >> 12);
-
-  if ((value3 - value6 >= value7) || (value3 <= value5)) {
-    value4 = value8;
-  }
-
-  if ((value4 & 0x80000000) != 0) {
-    hyp_log (3u, "No Space left in memory bitmask");
+  index = find_space_bestfit (num_blocks, hyp_region_list_arch.size, mask_addr);
+  if (index < 0) {
+    hyp_log (HYP_LOG_ERROR, "No Space left in memory bitmask");
     return 0;
   }
 
-  value10 = 0;
-  value11 = (int)(value4 << 12);
-  do {
-    value12   = value4 >> 5;
-    byteValue = value4 & 0x1F;
-    ++value10;
-    ++value4;
-    hyp_buff_bit_mask_physical_mem[value12] |= 1 << byteValue;
-  } while (value10 != value6);
+  loading_addr = region_addr + (index * HYP_BUFF_BLOCK_SIZE);
 
-  return addr_start + value11;
+  for (cnt = 0; cnt < num_blocks; cnt++) {
+    mask_set (index + cnt, TRUE, mask_addr);
+  }
+
+  return loading_addr;
 }
 
-// Original: 0x85718c7c
+/**
+  Free memory allocated with hyp_allocate_pages_aligned.
+
+  @param[in] addr  Address of the allocation.
+  @param[in] len   Size in bytes.
+
+  @retval E_SUCCESS      Freed.
+  @retval E_INVALID_ARG  NULL address, zero length or address overflow.
+  @retval E_BAD_ADDRESS  Outside the region, or a block that is not
+                         allocated (double free).
+
+  Original: 0x85718c7c
+**/
 int
 hyp_free_pages_aligned (
-  uint64  addr,
-  uint32  len
+  uint64        addr,
+  unsigned int  len
   )
 {
-  int64   value;
-  uint64  value2;
-  int64   value3;
-  uint32  value4;
-  int     value5;
-  bool    flag;
+  uint64        index;
+  int           num_blocks;
+  int           cnt;
+  uint64        region_addr;
+  unsigned int  region_size;
+  unsigned int  *mask_addr;
 
-  if (addr && len && (len <= ~addr)) {
-    if (  (hyp_region_list_arch.addr_start <= addr)
-       && (len + addr <= hyp_region_list_arch.addr_start + hyp_region_list_arch.size))
-    {
-      value  = 0;
-      value2 = (addr - hyp_region_list_arch.addr_start) >> 12;
-      while (1) {
-        value3 = (uint32)(value2 + value) >> 5;
-        value4 = hyp_buff_bit_mask_physical_mem[value3];
-        value5 = 1 << ((value2 + value) & 0x1F);
-        if ((value4 & value5) == 0) {
-          break;
-        }
+  if ((addr == 0) || (len == 0) || (len > ~addr)) {
+    hyp_log (HYP_LOG_ERROR, "address and/or length params cannot be NULL or length causing integer overflow");
+    return E_INVALID_ARG;
+  }
 
-        flag                                   = value++ < (len - 1) >> 12;
-        hyp_buff_bit_mask_physical_mem[value3] = value4 & ~value5;
-        if (!flag) {
-          return 0;
-        }
-      }
+  region_addr = hyp_region_list_arch.addr_start;
+  region_size = hyp_region_list_arch.size;
 
-      hyp_log (4u, "Attempt to Double Free in hyp_free_pages_aligned!");
-    } else {
-      hyp_log (3u, "Bad Input params alignment?");
+  if ((addr < region_addr) || (addr + len > region_addr + region_size)) {
+    hyp_log (HYP_LOG_ERROR, "Bad Input params alignment?");
+    return E_BAD_ADDRESS;
+  }
+
+  index      = (addr - region_addr) / HYP_BUFF_BLOCK_SIZE;
+  mask_addr  = hyp_buff_bit_mask_physical_mem;
+  num_blocks = number_of_blocks (len);
+
+  for (cnt = 0; cnt < num_blocks; cnt++) {
+    if (!mask_get (index + cnt, mask_addr)) {
+      hyp_log (HYP_LOG_FATAL, "Attempt to Double Free in hyp_free_pages_aligned!");
+      return E_BAD_ADDRESS;
     }
 
-    return 18;
-  } else {
-    hyp_log (3u, "address and/or length params cannot be NULL or length causing integer overflow");
-    return 16;
+    mask_set (index + cnt, FALSE, mask_addr);
   }
+
+  return E_SUCCESS;
 }
