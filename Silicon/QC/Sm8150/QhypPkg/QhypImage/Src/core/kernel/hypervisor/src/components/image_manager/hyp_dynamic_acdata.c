@@ -383,7 +383,7 @@ AddToAcpi_ACConfigNodes_CSRT (
           | ((uint16)(BYTE2 (pCSRTTable->CsrtHeader.Signature) | (HIBYTE (pCSRTTable->CsrtHeader.Signature) << 8)) << 16);
     if (ret == 1414681411) {
       hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT function SocData offset = 0x%x", 92);
-      status = AddToAcpi_ACConfigNodes_SOCD (&pCSRTTable->SocData);
+      status = AddToAcpi_ACConfigNodes_SOCD ((ACPI_SOCDTABLE_SOCD *)((uint8 *)pCSRTTable + __builtin_offsetof (ACPI_SOCD_CSRT_TABLE, SocData)));
     } else {
       hyp_log (3u, "AddToAcpi_ACConfigNodes_CSRT Signature Failure 0x%x", ret);
       status = E_NOT_ALLOWED;

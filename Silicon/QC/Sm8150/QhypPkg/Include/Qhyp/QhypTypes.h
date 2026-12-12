@@ -3163,7 +3163,7 @@ struct __anon_ACPI_HEADER {
   UINT32 OEMRevision;
   UINT32 CreatorID;
   UINT32 CreatorRevision;
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_ACPI_HEADER) == 0x24, "__anon_ACPI_HEADER");
 
@@ -3190,7 +3190,7 @@ typedef struct __anon_ACPI_HEADER ACPI_HEADER;
 struct __anon_XSDT_ACPI_TABLE {
   ACPI_HEADER header;
   UINT64 *description_header[1];
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_XSDT_ACPI_TABLE) == 0x2c, "__anon_XSDT_ACPI_TABLE");
 
@@ -3601,7 +3601,7 @@ struct __anon_ACPI_SOCD_CSRT_TABLE {
   ACPI_HEADER CsrtHeader;
   RG_TIMER Timer1;
   ACPI_SOCDTABLE_SOCD SocData;
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_ACPI_SOCD_CSRT_TABLE) == 0xb4, "__anon_ACPI_SOCD_CSRT_TABLE");
 
@@ -3615,7 +3615,7 @@ struct __anon_XSDT_INFORMATION {
   size_t xsdt_table_size;
   void *BaseAddress;
   UINT32 number_of_tables;
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_XSDT_INFORMATION) == 0x14, "__anon_XSDT_INFORMATION");
 
@@ -5136,7 +5136,7 @@ struct __anon_XSDT_TABLE {
   UINT64 baseAddress;
   UINT32 filesize;
   UINT32 memsize;
-} __attribute__((packed, aligned(4)));
+} __attribute__((packed));
 
 _Static_assert(sizeof(struct __anon_XSDT_TABLE) == 0x14, "__anon_XSDT_TABLE");
 
