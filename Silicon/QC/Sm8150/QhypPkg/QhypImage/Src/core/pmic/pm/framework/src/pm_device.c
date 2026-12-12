@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/pmic/pm/framework/src/pm_device.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  PMIC framework entry points used by the hypervisor.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -10,7 +12,24 @@
 // Code
 //
 
-// Original: 0x8572e878
+/**
+  Initializes the PMIC driver.
+
+  Original: 0x8572e874
+**/
+pm_err_flag_type
+pm_init (
+  void
+  )
+{
+  return pm_init_image ();
+}
+
+/**
+  Turns on the QFPROM (fuse) programming rail.
+
+  Original: 0x8572e878
+**/
 pm_err_flag_type
 pm_enable_qfuse_power_rail (
   void
@@ -19,7 +38,11 @@ pm_enable_qfuse_power_rail (
   return pm_app_qfprom_rail_ctrl (PM_ON);
 }
 
-// Original: 0x8572e880
+/**
+  Turns off the QFPROM (fuse) programming rail.
+
+  Original: 0x8572e880
+**/
 pm_err_flag_type
 pm_disable_qfuse_power_rail (
   void
@@ -28,7 +51,11 @@ pm_disable_qfuse_power_rail (
   return pm_app_qfprom_rail_ctrl (PM_OFF);
 }
 
-// Original: 0x8572e888
+/**
+  SPMI RPU configuration hook; nothing to configure on this target.
+
+  Original: 0x8572e888
+**/
 pm_err_flag_type
 pm_spmi_xpu_config (
   const pm_spmi_rpu_type  **rpu_cfg_ptr,
@@ -38,56 +65,51 @@ pm_spmi_xpu_config (
   return PM_ERR_FLAG_SUCCESS;
 }
 
-// Original: 0x8572e890
+/**
+  Translates an SPMI channel owner into the AC destination VM (RW) used to
+  map the channel.
+
+  Original: 0x8572e890
+**/
 pm_err_flag_type
 pm_get_ac_dest_info (
   SpmiCfg_OwnerMask              ownerMask,
   hyp_memprot_dstVM_perm_info_t  *destInfo
   )
 {
-  pm_err_flag_type  result;
-  uint32            dstVM2;
-  int               value;
+  pm_err_flag_type  err_flag = PM_ERR_FLAG_SUCCESS;
 
+  destInfo->dstVMperm = AC_PERM_RW;
   destInfo->ctx       = 0;
   destInfo->ctxsize   = 0;
-  result              = PM_ERR_FLAG_INVALID_PARAMETER;
-  destInfo->dstVMperm = 6;
-  if (ownerMask > (SPMI_OWNER_LPASS|SPMI_OWNER_MSS|SPMI_OWNER_TZ|SPMI_OWNER_APPS)) {
-    switch (ownerMask) {
-      case SPMI_OWNER_AOP:
-        dstVM2 = 2;
-        break;
-      case SPMI_OWNER_SSC:
-        dstVM2 = 5;
-        break;
-      case SPMI_OWNER_SECPROC:
-        dstVM2 = 26;
-        break;
-      default:
-        return result;
-    }
 
-LABEL_12:
-    destInfo->dstVM = dstVM2;
-    return PM_ERR_FLAG_SUCCESS;
-  } else {
-    value  = ownerMask - 1;
-    dstVM2 = 7;
-    switch (value) {
-      case 0:
-        goto LABEL_12;
-      case 1:
-        dstVM2 = 1;
-        goto LABEL_12;
-      case 3:
-        dstVM2 = 15;
-        goto LABEL_12;
-      case 7:
-        dstVM2 = 22;
-        goto LABEL_12;
-      default:
-        return result;
-    }
+  switch (ownerMask) {
+    case SPMI_OWNER_APPS:
+      /* As in stock, APPS maps to VM 7 (AC_VM_SSC_HLOS), not AC_VM_HLOS. */
+      destInfo->dstVM = AC_VM_SSC_HLOS;
+      break;
+    case SPMI_OWNER_TZ:
+      destInfo->dstVM = AC_VM_TZ;
+      break;
+    case SPMI_OWNER_MSS:
+      destInfo->dstVM = AC_VM_MSS_MSA;
+      break;
+    case SPMI_OWNER_LPASS:
+      destInfo->dstVM = AC_VM_LPASS;
+      break;
+    case SPMI_OWNER_AOP:
+      destInfo->dstVM = AC_VM_RPM;
+      break;
+    case SPMI_OWNER_SSC:
+      destInfo->dstVM = AC_VM_SSC_Q6_ELF;
+      break;
+    case SPMI_OWNER_SECPROC:
+      destInfo->dstVM = AC_VM_SPSS_SP;
+      break;
+    default:
+      err_flag = PM_ERR_FLAG_INVALID_PARAMETER;
+      break;
   }
+
+  return err_flag;
 }

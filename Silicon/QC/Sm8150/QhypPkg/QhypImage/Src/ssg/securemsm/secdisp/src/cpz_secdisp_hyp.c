@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/secdisp/src/cpz_secdisp_hyp.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Secure display checks for hyp memory protection (assign) requests.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -10,7 +12,15 @@
 // Code
 //
 
-// Original: 0x857397a4
+/**
+  Validates an assign request that involves the secure display VM.
+
+  While secure display is active, no buffer may be assigned to or from
+  AC_VM_CP_SECDISP. Otherwise, secure display buffers must be contiguous
+  (a single IPA range).
+
+  Original: 0x857397a4
+**/
 cpz_hyp_err_t
 cpz_secdisp_validate (
   const hyp_memprot_ipa_info_t   *IPAinfo,
@@ -21,41 +31,35 @@ cpz_secdisp_validate (
   uint64                         dstVMlistcnt
   )
 {
-  uint32              vMlistcnt;
-  cpz_hyp_err_t       result;
-  uint64              value;
-  uint32              value2;
-  bool                acIsVminVmList;
-  ACVirtualMachineId  VMList[48];
+  ACVirtualMachineId  destinationVMList[AC_VM_LAST];
+  bool32              bIsSecDisplayUseCase = FALSE;
+  uint32              i;
 
-  vMlistcnt = dstVMlistcnt;
-  result    = CPZ_HYP_SECDISP_UNEXPECTED_ERR;
-  if (IPAinfo && srcVMlist && dstVMlist) {
-    if (dstVMlistcnt > 0x2F) {
-      return CPZ_HYP_ERROR;
-    }
-
-    if (dstVMlistcnt) {
-      value  = 0;
-      value2 = 1;
-      do {
-        VMList[value] = (ACVirtualMachineId)dstVMlist[value].dstVM;
-        value         = value2++;
-      } while (value < dstVMlistcnt);
-    }
-
-    acIsVminVmList = ACIsVminVmList (AC_VM_CP_SECDISP, (ACVirtualMachineId *)srcVMlist, srcVMlistcnt)
-                     || ACIsVminVmList (AC_VM_CP_SECDISP, VMList, vMlistcnt);
-    if (SMMU_Is_Secure_Display_Active ()) {
-      if (acIsVminVmList) {
-        return CPZ_HYP_SECDISP_ASSIGN_NOT_ALLOWED;
-      }
-    } else if ((IPAinfoentrycnt > 1) && acIsVminVmList) {
-      return CPZ_HYP_SECDISP_NON_CONTIG_BUFF_ERR;
-    }
-
-    return CPZ_HYP_SUCCESS;
+  if ((IPAinfo == NULL) || (srcVMlist == NULL) || (dstVMlist == NULL)) {
+    return CPZ_HYP_SECDISP_UNEXPECTED_ERR;
   }
 
-  return result;
+  if (dstVMlistcnt >= AC_VM_LAST) {
+    return CPZ_HYP_ERROR;
+  }
+
+  for (i = 0; i < dstVMlistcnt; i++) {
+    destinationVMList[i] = (ACVirtualMachineId)dstVMlist[i].dstVM;
+  }
+
+  if (ACIsVminVmList (AC_VM_CP_SECDISP, (ACVirtualMachineId *)srcVMlist, srcVMlistcnt) ||
+      ACIsVminVmList (AC_VM_CP_SECDISP, destinationVMList, (uint32)dstVMlistcnt))
+  {
+    bIsSecDisplayUseCase = TRUE;
+  }
+
+  if (SMMU_Is_Secure_Display_Active ()) {
+    if (bIsSecDisplayUseCase) {
+      return CPZ_HYP_SECDISP_ASSIGN_NOT_ALLOWED;
+    }
+  } else if (bIsSecDisplayUseCase && (IPAinfoentrycnt > 1)) {
+    return CPZ_HYP_SECDISP_NON_CONTIG_BUFF_ERR;
+  }
+
+  return CPZ_HYP_SUCCESS;
 }
