@@ -6,6 +6,29 @@
 
 #include <Qhyp/QhypInternal.h>
 
+#define DAL_SUCCESS  0
+#define DAL_ERROR    (-1)
+
+//
+// ClockDomain.nFlags: the domain's mux is driven by DFS hardware.
+//
+#define CLOCK_FLAG_DOMAIN_DFS_CONTROLLED  0x00800000u
+
+//
+// HAL_clk_ClockMuxConfigType.nDFSIdx of a configuration with no DFS level.
+//
+#define HAL_CLK_DFS_INDEX_NONE  0xFFu
+
+//
+// Interrupt types masked by tzbsp_mutex_lock_irq (tzbsp_sys.h).
+//
+#define TZBSP_MUTEX_IRQ_INT_TYPES  0xDu
+
+//
+// ChipInfo version encoding: major in [31:16], minor in [15:0].
+//
+#define CHIPINFO_VERSION(major, minor)  (((uint32)(major) << 16) | (uint32)(minor))
+
 //
 // Local functions
 //
@@ -32,8 +55,6 @@ Clock_DisableClockGroupInternal (
 //
 // Data
 //
-static ClockDrvCtxtType  ClockDrvCtxt;
-static tzbsp_mutex_t     ClockMutex;
 
 /* 0x857718c0 HYP_RW */
 static ClockDrvCtxtType  ClockDrvCtxt = {
@@ -65,385 +86,451 @@ static tzbsp_mutex_t  ClockMutex;
 // Code
 //
 
-// Original: 0x857319e0
+/**
+  Whether the running chip version is in [Min, Max). An all-zero range
+  matches every version.
+
+  Original: 0x857319e0
+**/
 boolean
 Clock_IsBSPSupported (
   const ClockHWVersionType  *pHWVersion
   )
 {
-  uint32               value;
-  uint32               value2;
-  ChipInfoVersionType  ChipVersion;
+  uint32  nHWMinVersion;
+  uint32  nHWMaxVersion;
+  uint32  nHWVersion;
 
-  if (pHWVersion) {
-    value               = pHWVersion->Min.nMinor | (pHWVersion->Min.nMajor << 16);
-    value2              = pHWVersion->Max.nMinor | (pHWVersion->Max.nMajor << 16);
-    LOBYTE (pHWVersion) = !(value2 | value) || (ChipVersion = ChipInfo_GetChipVersion (), ChipVersion >= value) && ChipVersion < value2;
+  if (pHWVersion == NULL) {
+    return FALSE;
   }
 
-  return (uint8)pHWVersion;
+  nHWMinVersion = CHIPINFO_VERSION (pHWVersion->Min.nMajor, pHWVersion->Min.nMinor);
+  nHWMaxVersion = CHIPINFO_VERSION (pHWVersion->Max.nMajor, pHWVersion->Max.nMinor);
+
+  if ((nHWMinVersion == 0) && (nHWMaxVersion == 0)) {
+    return TRUE;
+  }
+
+  nHWVersion = ChipInfo_GetChipVersion ();
+  if ((nHWVersion >= nHWMinVersion) && (nHWVersion < nHWMaxVersion)) {
+    return TRUE;
+  }
+
+  return FALSE;
 }
 
-// Original: 0x85731a3c
+/**
+  Take a reference on a clock domain, enabling its source on the first one.
+
+  Original: 0x85731a3c
+**/
 DALResult
 Clock_EnableClockDomain (
   ClockDomain  *pDomain
   )
 {
-  uint32       nReferenceCount;
-  ClockSource  *pSource;
-
-  if (pDomain) {
-    nReferenceCount          = pDomain->nReferenceCount;
-    pDomain->nReferenceCount = nReferenceCount + 1;
-    if (nReferenceCount) {
-      LODWORD (pSource) = 0;
-    } else {
-      pSource = pDomain->pSource;
-      if (pSource) {
-        Clock_EnableSource (pSource);
-        LODWORD (pSource) = 0;
-      }
-    }
-  } else {
-    LODWORD (pSource) = -1;
+  if (pDomain == NULL) {
+    return DAL_ERROR;
   }
 
-  return (int)pSource;
+  if (pDomain->nReferenceCount++ == 0) {
+    if (pDomain->pSource != NULL) {
+      Clock_EnableSource (pDomain->pSource);
+    }
+  }
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731a80
-DALResult
+/**
+  Take a reference on a source (and, first, on its parent), enabling it on
+  the first one unless an RPM resource controls it.
+
+  Original: 0x85731a80
+**/
+static DALResult
 Clock_EnableSource (
   ClockSource  *pSource
   )
 {
-  ClockSource  *pSource2;
-  uint32       nReferenceCount;
-
-  if (!pSource) {
-    return -1;
+  if (pSource == NULL) {
+    return DAL_ERROR;
   }
 
-  pSource2 = pSource->pSource;
-  if (pSource2) {
-    if (Clock_EnableSource (pSource2)) {
-      return -1;
+  if (pSource->pSource != NULL) {
+    if (Clock_EnableSource (pSource->pSource) != DAL_SUCCESS) {
+      return DAL_ERROR;
     }
   }
 
-  nReferenceCount          = pSource->nReferenceCount;
-  pSource->nReferenceCount = nReferenceCount + 1;
-  if (!nReferenceCount && !pSource->pRPM) {
-    HAL_clk_EnableSource (&pSource->HALSource);
+  if (pSource->nReferenceCount++ == 0) {
+    if (pSource->pRPM == NULL) {
+      HAL_clk_EnableSource (&pSource->HALSource);
+    }
   }
 
-  return 0;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731adc
+/**
+  Drop a reference on a clock domain, disabling its source on the last one.
+
+  Original: 0x85731adc
+**/
 DALResult
 Clock_DisableClockDomain (
   ClockDomain  *pDomain
   )
 {
-  uint32       nReferenceCount;
-  uint32       value;
-  ClockSource  *pSource;
-
-  if (pDomain) {
-    nReferenceCount = pDomain->nReferenceCount;
-    if (!nReferenceCount || (value = nReferenceCount - 1, ((pDomain->nReferenceCount = value) != 0))) {
-      LODWORD (pSource) = 0;
-    } else {
-      pSource = pDomain->pSource;
-      if (pSource) {
-        Clock_DisableSource (pSource);
-        LODWORD (pSource) = 0;
-      }
-    }
-  } else {
-    LODWORD (pSource) = -1;
+  if (pDomain == NULL) {
+    return DAL_ERROR;
   }
 
-  return (int)pSource;
+  if (pDomain->nReferenceCount > 0) {
+    pDomain->nReferenceCount--;
+    if ((pDomain->nReferenceCount == 0) && (pDomain->pSource != NULL)) {
+      Clock_DisableSource (pDomain->pSource);
+    }
+  }
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731b24
-DALResult
+/**
+  Drop a reference on a source and then on its parent, disabling it on the
+  last one unless an RPM resource controls it. Stock turned the recursion
+  into a loop and dropped the unused return value.
+
+  Original: 0x85731b24
+**/
+static DALResult
 Clock_DisableSource (
   ClockSource  *pSource
   )
 {
-  uint32  nReferenceCount;
-  uint32  nReferenceCount2;
+  if (pSource == NULL) {
+    return DAL_ERROR;
+  }
 
-  do {
-    if (!pSource) {
-      break;
+  if (pSource->nReferenceCount > 0) {
+    pSource->nReferenceCount--;
+    if ((pSource->nReferenceCount == 0) && (pSource->pRPM == NULL)) {
+      HAL_clk_DisableSource (&pSource->HALSource);
     }
+  }
 
-    nReferenceCount = pSource->nReferenceCount;
-    if (nReferenceCount) {
-      nReferenceCount2         = nReferenceCount - 1;
-      pSource->nReferenceCount = nReferenceCount2;
-      if (!nReferenceCount2 && !pSource->pRPM) {
-        HAL_clk_DisableSource (&pSource->HALSource);
-      }
-    }
+  if (pSource->pSource != NULL) {
+    Clock_DisableSource (pSource->pSource);
+  }
 
-    pSource = pSource->pSource;
-  } while (pSource);
-
-  return 0; // stock leaves w0 unspecified; callers ignore the result
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731b70
+/**
+  Write a block of consecutive registers.
+
+  Original: 0x85731b70
+**/
 void
 Clock_WriteRegRegion (
   ClockRegRegionType  *pRegRegion
   )
 {
-  const uint32  *aValues;
-  uint32        value;
-  uintnt        nBaseAddr;
-  uint32        value2;
-  uint32        value3;
+  uint32  i;
 
-  if (pRegRegion->nValues) {
-    aValues   = pRegRegion->aValues;
-    value     = 0;
-    nBaseAddr = pRegRegion->nBaseAddr;
-    value2    = 0;
-    do {
-      value3                         = aValues[value2++];
-      *(_DWORD *)(nBaseAddr + value) = value3;
-      value                         += 4;
-    } while (value2 < pRegRegion->nValues);
+  for (i = 0; i < pRegRegion->nValues; i++) {
+    *(volatile uint32 *)(pRegRegion->nBaseAddr + (uint32)(i * sizeof (uint32))) = pRegRegion->aValues[i];
   }
 }
 
-// Original: 0x85731ba8
+/**
+  Original: 0x85731ba8
+**/
 DALResult
 Clock_Init (
   void
   )
 {
-  DALResult  result;
-
   if (ClockDrvCtxt.bInitialized) {
-    return 0;
+    return DAL_SUCCESS;
   }
 
   spinlock_init (&ClockMutex);
-  result = Clock_InitImage (&ClockDrvCtxt);
-  if (result) {
-    return -1;
+
+  if (Clock_InitImage (&ClockDrvCtxt) != DAL_SUCCESS) {
+    return DAL_ERROR;
   }
 
-  ClockDrvCtxt.bInitialized = 1;
-  return result;
+  ClockDrvCtxt.bInitialized = TRUE;
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731c08
+/**
+  Original: 0x85731c08
+**/
 DALResult
 Clock_TZInitDone (
   void
   )
 {
-  DALResult  result;
-
   if (ClockDrvCtxt.bTZInitDone) {
-    return 0;
+    return DAL_SUCCESS;
   }
 
-  result = Clock_PostInitImage (&ClockDrvCtxt);
-  if (result) {
-    return -1;
+  if (Clock_PostInitImage (&ClockDrvCtxt) != DAL_SUCCESS) {
+    return DAL_ERROR;
   }
 
-  ClockDrvCtxt.bTZInitDone = 1;
-  return result;
+  ClockDrvCtxt.bTZInitDone = TRUE;
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731c5c
+/**
+  Look a clock up by name.
+
+  Original: 0x85731c5c
+**/
 DALResult
 Clock_GetClockId (
   const char  *szName,
   ClockId     *pnID
   )
 {
-  DALResult  result;
-  Clock      *aClocks;
-  uint8      *b;
-  uint8      *ptr;
+  Clock  *pClock;
 
-  result = -1;
-  if (szName && pnID) {
-    aClocks = ClockDrvCtxt.pBSP->aClocks;
-    if (aClocks) {
-      b = (uint8 *)aClocks->szName;
-      if (aClocks->szName) {
-        while (1) {
-          result = strcmp (szName, b);
-          if (!result) {
-            break;
-          }
+  if ((szName == NULL) || (pnID == NULL)) {
+    return DAL_ERROR;
+  }
 
-          ptr = (uint8 *)aClocks[1].szName;
-          ++aClocks;
-          b = ptr;
-          if (!ptr) {
-            goto LABEL_7;
-          }
-        }
+  if (ClockDrvCtxt.pBSP->aClocks == NULL) {
+    return DAL_ERROR;
+  }
 
-        *pnID = aClocks;
-      } else {
-LABEL_7:
-        *pnID = 0;
-        return -1;
-      }
-    } else {
-      return -1;
+  for (pClock = ClockDrvCtxt.pBSP->aClocks; pClock->szName != NULL; pClock++) {
+    if (strcmp (szName, pClock->szName) == 0) {
+      *pnID = (ClockId)pClock;
+      return DAL_SUCCESS;
     }
   }
 
-  return result;
+  *pnID = (ClockId)NULL;
+
+  return DAL_ERROR;
 }
 
-// Original: 0x85731cd8
+/**
+  Mask interrupts and take a TZBSP mutex.
+
+  Inlined in stock (no symbol); from ssg/api/securemsm/platform/arch/legacy/
+  tzbsp_sys.h.
+**/
+static inline __attribute__ ((always_inline)) void
+tzbsp_mutex_lock_irq (
+  tzbsp_mutex_t  *mutex,
+  uint32_t       *flags
+  )
+{
+  uint32_t  tmp;
+
+  tmp = int_mask_at_cpu (TZBSP_MUTEX_IRQ_INT_TYPES);
+  spinlock_obtain (mutex);
+  *flags = tmp;
+}
+
+/**
+  Take a reference on a power domain, enabling it on the first one.
+
+  Inlined into Clock_EnableClock in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) DALResult
+Clock_EnablePowerDomain (
+  ClockPowerDomain  *pPowerDomain
+  )
+{
+  if (pPowerDomain->nReferenceCount++ == 0) {
+    HAL_clk_EnablePowerDomain (&pPowerDomain->HALPowerDomain);
+    if (!HAL_clk_WaitForPowerDomainOn (&pPowerDomain->HALPowerDomain)) {
+      return DAL_ERROR;
+    }
+  }
+
+  return DAL_SUCCESS;
+}
+
+/**
+  Release a TZBSP mutex and restore the interrupt mask.
+
+  Inlined in stock (no symbol); from ssg/api/securemsm/platform/arch/legacy/
+  tzbsp_sys.h.
+**/
+static inline __attribute__ ((always_inline)) void
+tzbsp_mutex_unlock_irq (
+  tzbsp_mutex_t  *mutex,
+  uint32_t       *flags
+  )
+{
+  spinlock_release (mutex);
+  int_restore_at_cpu (*flags);
+}
+
+/**
+  Take a reference on a clock. The first one enables its domain, the clock
+  itself and its power domain, then waits for the clock to turn on.
+
+  Original: 0x85731cd8
+**/
 DALResult
 Clock_EnableClock (
   ClockId  nID
   )
 {
-  uint32_t               prevState;
-  int                    value;
-  HAL_clk_ClockDescType  *pClock;
-  int64                  pPowerDomain;
-  int                    value2;
+  Clock      *pClock;
+  DALResult  eResult;
+  uint32     nIrq;
 
-  if (nID) {
-    prevState = int_mask_at_cpu (0xDu);
-    spinlock_obtain (&ClockMutex);
-    value                 = *((_DWORD *)nID + 12);
-    *((_DWORD *)nID + 12) = value + 1;
-    if (  value
-       || (  (Clock_EnableClockDomain (*((ClockDomain **)nID + 4)),
-              pClock = (HAL_clk_ClockDescType *)((char *)nID + 8),
-              HAL_clk_EnableClock ((HAL_clk_ClockDescType *)((char *)nID + 8)),
-              ((pPowerDomain = *((_QWORD *)nID + 5)) == 0))
-          || (value2 = *(_DWORD *)(pPowerDomain + 16), *(_DWORD *)(pPowerDomain + 16) = value2 + 1, value2)
-          || (HAL_clk_EnablePowerDomain ((HAL_clk_PowerDomainDescType *)pPowerDomain),
-              HAL_clk_WaitForPowerDomainOn ((HAL_clk_PowerDomainDescType *)pPowerDomain)))
-       && HAL_clk_WaitForClockOn (pClock))
-    {
-      spinlock_release (&ClockMutex);
-      int_restore_at_cpu (prevState);
-      return 0;
-    }
-
-    spinlock_release (&ClockMutex);
-    int_restore_at_cpu (prevState);
+  pClock = (Clock *)nID;
+  if (pClock == NULL) {
+    return DAL_ERROR;
   }
 
-  return -1;
+  tzbsp_mutex_lock_irq (&ClockMutex, &nIrq);
+
+  eResult = DAL_SUCCESS;
+
+  if (pClock->nReferenceCount++ == 0) {
+    Clock_EnableClockDomain (pClock->pDomain);
+    HAL_clk_EnableClock (&pClock->HALClock);
+
+    if (pClock->pPowerDomain != NULL) {
+      eResult = Clock_EnablePowerDomain (pClock->pPowerDomain);
+    }
+
+    if ((eResult == DAL_SUCCESS) && !HAL_clk_WaitForClockOn (&pClock->HALClock)) {
+      eResult = DAL_ERROR;
+    }
+  }
+
+  tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+
+  return eResult;
 }
 
-// Original: 0x85731db0
+/**
+  Drop a reference on a power domain, disabling it on the last one.
+
+  Inlined into Clock_DisableClock in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) DALResult
+Clock_DisablePowerDomain (
+  ClockPowerDomain  *pPowerDomain
+  )
+{
+  if (pPowerDomain == NULL) {
+    return DAL_ERROR;
+  }
+
+  if (pPowerDomain->nReferenceCount > 0) {
+    pPowerDomain->nReferenceCount--;
+    if (pPowerDomain->nReferenceCount == 0) {
+      HAL_clk_DisablePowerDomain (&pPowerDomain->HALPowerDomain);
+    }
+  }
+
+  return DAL_SUCCESS;
+}
+
+/**
+  Drop a reference on a clock. The last one disables the clock, its domain
+  and its power domain.
+
+  Original: 0x85731db0
+**/
 DALResult
 Clock_DisableClock (
   ClockId  nID
   )
 {
-  uint32_t  intMaskAtCpu;
-  int       value;
-  int       value2;
-  int64     pPowerDomain;
-  int       value3;
-  int       value4;
+  Clock   *pClock;
+  uint32  nIrq;
 
-  if (!nID) {
-    return -1;
+  pClock = (Clock *)nID;
+  if (pClock == NULL) {
+    return DAL_ERROR;
   }
 
-  intMaskAtCpu = int_mask_at_cpu (0xDu);
-  spinlock_obtain (&ClockMutex);
-  value = *((_DWORD *)nID + 12);
-  if (value) {
-    value2                = value - 1;
-    *((_DWORD *)nID + 12) = value2;
-    if (!value2) {
-      HAL_clk_DisableClock ((HAL_clk_ClockDescType *)((char *)nID + 8));
-      Clock_DisableClockDomain (*((ClockDomain **)nID + 4));
-      pPowerDomain = *((_QWORD *)nID + 5);
-      if (pPowerDomain) {
-        value3 = *(_DWORD *)(pPowerDomain + 16);
-        if (value3) {
-          value4                         = value3 - 1;
-          *(_DWORD *)(pPowerDomain + 16) = value4;
-          if (!value4) {
-            HAL_clk_DisablePowerDomain ((HAL_clk_PowerDomainDescType *)pPowerDomain);
-          }
-        }
-      }
+  tzbsp_mutex_lock_irq (&ClockMutex, &nIrq);
+
+  if (pClock->nReferenceCount > 0) {
+    pClock->nReferenceCount--;
+    if (pClock->nReferenceCount == 0) {
+      HAL_clk_DisableClock (&pClock->HALClock);
+      Clock_DisableClockDomain (pClock->pDomain);
+      Clock_DisablePowerDomain (pClock->pPowerDomain);
     }
   }
 
-  spinlock_release (&ClockMutex);
-  int_restore_at_cpu (intMaskAtCpu);
-  return 0;
+  tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731e4c
+/**
+  Original: 0x85731e4c
+**/
 DALResult
 Clock_IsClockOn (
   ClockId  nID,
   boolean  *bOn
   )
 {
-  DALResult  result;
-  boolean    clkIsClockOn;
+  Clock  *pClock;
 
-  result = -1;
-  if (nID) {
-    if (bOn) {
-      clkIsClockOn = HAL_clk_IsClockOn ((HAL_clk_ClockDescType *)((char *)nID + 8)) != 0;
-      *bOn         = clkIsClockOn;
-      return 0;
-    }
+  pClock = (Clock *)nID;
+  if ((pClock == NULL) || (bOn == NULL)) {
+    return DAL_ERROR;
   }
 
-  return result;
+  *bOn = HAL_clk_IsClockOn (&pClock->HALClock) ? TRUE : FALSE;
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731e90
+/**
+  A clock without a power domain reports it as on.
+
+  Original: 0x85731e90
+**/
 DALResult
 Clock_IsClockPowerDomainOn (
   ClockId  nID,
   boolean  *bOn
   )
 {
-  DALResult                    result;
-  HAL_clk_PowerDomainDescType  *pClock;
-  int                          IsPowerDomainOn;
+  Clock  *pClock;
 
-  result = -1;
-  if (nID && bOn) {
-    pClock = (HAL_clk_PowerDomainDescType *)*((_QWORD *)nID + 5);
-    if (!pClock || ((IsPowerDomainOn = HAL_clk_IsPowerDomainOn (pClock)) != 0)) {
-      IsPowerDomainOn = 1;
-    }
-
-    *bOn = IsPowerDomainOn;
-    return 0;
+  pClock = (Clock *)nID;
+  if ((pClock == NULL) || (bOn == NULL)) {
+    return DAL_ERROR;
   }
 
-  return result;
+  if ((pClock->pPowerDomain == NULL) || HAL_clk_IsPowerDomainOn (&pClock->pPowerDomain->HALPowerDomain)) {
+    *bOn = TRUE;
+  } else {
+    *bOn = FALSE;
+  }
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85731edc
+/**
+  Switch a clock's domain to the first supported configuration of at least
+  nMinFreqKHz, moving the domain's source reference if it is enabled.
+
+  Original: 0x85731edc
+**/
 DALResult
 Clock_SetClockFrequency (
   ClockId  nID,
@@ -451,380 +538,266 @@ Clock_SetClockFrequency (
   uint32   *pnResultKHz
   )
 {
-  int64        pDomain;
-  uint32       *ptr;
-  int          value;
-  uint32       value2;
-  uint32       value3 = 0;
-  uint32       value4;
-  uint32_t     intMaskAtCpu;
-  ClockSource  *pSource;
-  ClockSource  *pNewSource;
-  uint32       value5;
+  ClockMuxConfigType  *pNewConfig;
+  uint32              nMinFreqHz;
+  Clock               *pClock;
+  ClockDomain         *pDomain;
+  ClockSource         *pNewSource;
+  uint32              nIrq;
 
-  if (!nID) {
-    return -1;
+  pClock = (Clock *)nID;
+  if ((pClock == NULL) || (pClock->pDomain == NULL) || (pClock->pDomain->aBSPConfig == NULL)) {
+    return DAL_ERROR;
   }
 
-  pDomain = *((_QWORD *)nID + 4);
-  if (!pDomain) {
-    return -1;
-  }
+  pDomain    = pClock->pDomain;
+  nMinFreqHz = nMinFreqKHz * 1000;
 
-  ptr = *(uint32 **)(pDomain + 24);
-  if (!ptr || !*ptr) {
-    return -1;
-  }
-
-  value  = -1;
-  value2 = 1000 * nMinFreqKHz;
-  do {
-    if (Clock_IsBSPSupported ((const ClockHWVersionType *)ptr + 5)) {
-      value3 = *ptr;
-      if ((*ptr >= value2) && (((*(_BYTE *)(pDomain + 58) & 0x80) == 0) || (*((uint8 *)ptr + 14) != 255))) {
-        break;
-      }
+  for (pNewConfig = pDomain->aBSPConfig; pNewConfig->nFreqHz != 0; pNewConfig++) {
+    if (  Clock_IsBSPSupported (&pNewConfig->HWVersion)
+       && (pNewConfig->nFreqHz >= nMinFreqHz)
+       && (  ((pDomain->nFlags & CLOCK_FLAG_DOMAIN_DFS_CONTROLLED) == 0)
+          || (pNewConfig->HALConfig.nDFSIdx != HAL_CLK_DFS_INDEX_NONE)))
+    {
+      break;
     }
-
-    value4 = ptr[6];
-    ptr   += 6;
-  } while (value4);
-
-  if (!value3 || (ptr[1] > 4)) {
-    return -1;
   }
 
-  if (pnResultKHz) {
-    *pnResultKHz = value3 / 0x3E8;
+  if ((pNewConfig->nFreqHz == 0) || (pNewConfig->HALConfig.eSource >= HAL_CLK_SOURCE_TOTAL)) {
+    return DAL_ERROR;
   }
 
-  if (*(uint32 **)(pDomain + 32) != ptr) {
-    intMaskAtCpu = int_mask_at_cpu (0xDu);
-    spinlock_obtain (&ClockMutex);
-    pSource = &ClockDrvCtxt.pBSP->aSources[ptr[1]];
-    if (*(_DWORD *)(pDomain + 48) && (pSource != *(ClockSource **)(pDomain + 40))) {
-      Clock_EnableSource (pSource);
-    }
-
-    if ((*(_BYTE *)(pDomain + 58) & 0x80) == 0) {
-      HAL_clk_ConfigClockMux ((HAL_clk_ClockDomainDescType *)pDomain, (const HAL_clk_ClockMuxConfigType *)(ptr + 1));
-    }
-
-    if (*(_DWORD *)(pDomain + 48)) {
-      pNewSource = *(ClockSource **)(pDomain + 40);
-      if (pSource != pNewSource) {
-        if (pNewSource) {
-          Clock_DisableSource (pNewSource);
-        }
-      }
-    }
-
-    value5                    = ptr[4];
-    *(_QWORD *)(pDomain + 32) = ptr;
-    *(_QWORD *)(pDomain + 40) = pSource;
-    *(_DWORD *)(pDomain + 52) = value5;
-    spinlock_release (&ClockMutex);
-    int_restore_at_cpu (intMaskAtCpu);
+  if (pnResultKHz != NULL) {
+    *pnResultKHz = pNewConfig->nFreqHz / 1000;
   }
 
-  return 0;
+  if (pDomain->pActiveConfig == pNewConfig) {
+    return DAL_SUCCESS;
+  }
+
+  tzbsp_mutex_lock_irq (&ClockMutex, &nIrq);
+
+  pNewSource = &ClockDrvCtxt.pBSP->aSources[pNewConfig->HALConfig.eSource];
+
+  //
+  // An enabled domain keeps its new source on while it switches.
+  //
+  if ((pDomain->nReferenceCount > 0) && (pNewSource != pDomain->pSource)) {
+    Clock_EnableSource (pNewSource);
+  }
+
+  if ((pDomain->nFlags & CLOCK_FLAG_DOMAIN_DFS_CONTROLLED) == 0) {
+    HAL_clk_ConfigClockMux (&pDomain->HALClockDomain, &pNewConfig->HALConfig);
+  }
+
+  if ((pDomain->nReferenceCount > 0) && (pNewSource != pDomain->pSource)) {
+    if (pDomain->pSource != NULL) {
+      Clock_DisableSource (pDomain->pSource);
+    }
+  }
+
+  pDomain->pActiveConfig = pNewConfig;
+  pDomain->pSource       = pNewSource;
+  pDomain->eVRegLevel    = pNewConfig->eVRegLevel;
+
+  tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85732054
+/**
+  Take a reference on a clock group, enabling it on the first one.
+
+  Original: 0x85732054
+**/
 DALResult
 Clock_EnableClockGroup (
   ClockGroupType  eGroup
   )
 {
-  ClockGroup  *aClockGroups;
   ClockGroup  *pGroup;
-  int64       value;
-  uint32_t    prevState;
-  ClockGroup  *pGroup2;
-  uint32      nReferenceCount;
+  uint32      nIrq;
 
-  if ((uint32)eGroup <= CLOCK_GROUP_INIT_SSC) {
-    aClockGroups = ClockDrvCtxt.pBSP->aClockGroups;
-    if (aClockGroups) {
-      pGroup = &aClockGroups[eGroup];
-      if (pGroup->aClocks) {
-        value     = (uint32)eGroup;
-        prevState = int_mask_at_cpu (0xDu);
-        spinlock_obtain (&ClockMutex);
-        pGroup2                  = &aClockGroups[value];
-        nReferenceCount          = pGroup2->nReferenceCount;
-        pGroup2->nReferenceCount = nReferenceCount + 1;
-        if (nReferenceCount || !Clock_EnableClockGroupInternal (pGroup)) {
-          spinlock_release (&ClockMutex);
-          int_restore_at_cpu (prevState);
-          return 0;
-        }
+  if ((eGroup >= CLOCK_GROUP_TOTAL) || (ClockDrvCtxt.pBSP->aClockGroups == NULL)) {
+    return DAL_ERROR;
+  }
 
-        spinlock_release (&ClockMutex);
-        int_restore_at_cpu (prevState);
-      }
+  pGroup = &ClockDrvCtxt.pBSP->aClockGroups[eGroup];
+  if (pGroup->aClocks == NULL) {
+    return DAL_ERROR;
+  }
+
+  tzbsp_mutex_lock_irq (&ClockMutex, &nIrq);
+
+  if (pGroup->nReferenceCount++ == 0) {
+    if (Clock_EnableClockGroupInternal (pGroup) != DAL_SUCCESS) {
+      tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+      return DAL_ERROR;
     }
   }
 
-  return -1;
+  tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85732114
-DALResult
+/**
+  Enable a clock group: access clocks (one at a time), power domains and
+  clocks (all enabled, then all waited for), then the versioned groups
+  matching the chip family. The counts record what was enabled, for
+  Clock_DisableClockGroupInternal.
+
+  Original: 0x85732114
+**/
+static DALResult
 Clock_EnableClockGroupInternal (
   ClockGroup  *pGroup
   )
 {
-  ChipInfoFamilyType           ChipFamily;
-  HAL_clk_ClockDescType        *aAccessClocks;
-  ChipInfoFamilyType           chipInfoFamily;
-  uintnt                       nCBCRAddr;
   HAL_clk_ClockDescType        *pClock;
-  DALResult                    ret;
-  HAL_clk_PowerDomainDescType  *aPowerDomains;
-  uintnt                       nGDSCRAddr;
-  uint32                       i;
-  uintnt                       value;
-  HAL_clk_PowerDomainDescType  *pPD;
-  int                          value2;
-  uintnt                       value3;
-  HAL_clk_ClockDescType        *aClocks;
-  uintnt                       value4;
-  uint32                       j;
-  uintnt                       value5;
-  HAL_clk_ClockDescType        *pClock2;
-  uintnt                       value6;
-  ClockVersionedGroup          *aVersionedGroups;
+  boolean                      bTimeout;
   ChipInfoFamilyType           eChipFamily;
-  ClockGroup                   *pVersionedGroup;
-  ChipInfoFamilyType           aClocks2;
+  HAL_clk_PowerDomainDescType  *pPD;
+  ClockVersionedGroup          *pVersionedGroup;
 
-  ChipFamily     = ChipInfo_GetChipFamily ();
-  aAccessClocks  = pGroup->aAccessClocks;
-  chipInfoFamily = ChipFamily;
-  if (aAccessClocks) {
-    nCBCRAddr             = aAccessClocks->nCBCRAddr;
+  eChipFamily = ChipInfo_GetChipFamily ();
+
+  if (pGroup->aAccessClocks != NULL) {
     pGroup->nAccessClocks = 0;
-    if (nCBCRAddr) {
-      pGroup->nAccessClocks = 1;
-      HAL_clk_EnableClock (aAccessClocks);
-      if (!HAL_clk_WaitForClockOn (aAccessClocks)) {
-        return -1;
+    for (pClock = pGroup->aAccessClocks; pClock->nCBCRAddr != 0; pClock++) {
+      pGroup->nAccessClocks++;
+      HAL_clk_EnableClock (pClock);
+      if (!HAL_clk_WaitForClockOn (pClock)) {
+        return DAL_ERROR;
       }
+    }
+  }
 
-      pClock = aAccessClocks + 1;
-      ret    = -1;
-      while (pClock->nCBCRAddr) {
-        ++pGroup->nAccessClocks;
-        HAL_clk_EnableClock (pClock);
-        if (!HAL_clk_WaitForClockOn (pClock++)) {
-          return ret;
+  bTimeout = FALSE;
+
+  if (pGroup->aPowerDomains != NULL) {
+    pGroup->nPowerDomains = 0;
+    for (pPD = pGroup->aPowerDomains; pPD->nGDSCRAddr != 0; pPD++) {
+      pGroup->nPowerDomains++;
+      HAL_clk_EnablePowerDomain (pPD);
+    }
+
+    for (pPD = pGroup->aPowerDomains; pPD->nGDSCRAddr != 0; pPD++) {
+      bTimeout |= !HAL_clk_WaitForPowerDomainOn (pPD);
+    }
+  }
+
+  pGroup->nClocks = 0;
+  for (pClock = pGroup->aClocks; pClock->nCBCRAddr != 0; pClock++) {
+    pGroup->nClocks++;
+    HAL_clk_EnableClock (pClock);
+  }
+
+  for (pClock = pGroup->aClocks; pClock->nCBCRAddr != 0; pClock++) {
+    bTimeout |= !HAL_clk_WaitForClockOn (pClock);
+  }
+
+  if (bTimeout) {
+    return DAL_ERROR;
+  }
+
+  if (pGroup->aVersionedGroups != NULL) {
+    for (pVersionedGroup = pGroup->aVersionedGroups; pVersionedGroup->eChipFamily != CHIPINFO_FAMILY_UNKNOWN; pVersionedGroup++) {
+      if (pVersionedGroup->eChipFamily == eChipFamily) {
+        if (Clock_EnableClockGroupInternal (&pVersionedGroup->aClockGroup) != DAL_SUCCESS) {
+          return DAL_ERROR;
         }
       }
     }
   }
 
-  aPowerDomains = pGroup->aPowerDomains;
-  if (!aPowerDomains) {
-    goto LABEL_17;
-  }
-
-  nGDSCRAddr            = aPowerDomains->nGDSCRAddr;
-  pGroup->nPowerDomains = 0;
-  if (!nGDSCRAddr) {
-    goto LABEL_17;
-  }
-
-  for (i = 1; ; i = pGroup->nPowerDomains + 1) {
-    pGroup->nPowerDomains = i;
-    HAL_clk_EnablePowerDomain (aPowerDomains);
-    value = aPowerDomains[1].nGDSCRAddr;
-    ++aPowerDomains;
-    if (!value) {
-      break;
-    }
-  }
-
-  pPD = pGroup->aPowerDomains;
-  if (pPD->nGDSCRAddr) {
-    value2 = 0;
-    do {
-      value2 = (uint8)value2 | (HAL_clk_WaitForPowerDomainOn (pPD) == 0);
-      value3 = pPD[1].nGDSCRAddr;
-      ++pPD;
-    } while (value3);
-  } else {
-LABEL_17:
-    value2 = 0;
-  }
-
-  aClocks         = pGroup->aClocks;
-  value4          = pGroup->aClocks->nCBCRAddr;
-  pGroup->nClocks = 0;
-  if (value4) {
-    for (j = 1; ; j = pGroup->nClocks + 1) {
-      pGroup->nClocks = j;
-      HAL_clk_EnableClock (aClocks);
-      value5 = aClocks[1].nCBCRAddr;
-      ++aClocks;
-      if (!value5) {
-        break;
-      }
-    }
-
-    pClock2 = pGroup->aClocks;
-    if (pGroup->aClocks->nCBCRAddr) {
-      do {
-        value2 = (HAL_clk_WaitForClockOn (pClock2) == 0) | (uint8)value2;
-        value6 = pClock2[1].nCBCRAddr;
-        ++pClock2;
-      } while (value6);
-    }
-  }
-
-  if (value2) {
-    return -1;
-  }
-
-  aVersionedGroups = pGroup->aVersionedGroups;
-  if (!aVersionedGroups) {
-    return 0;
-  }
-
-  eChipFamily = aVersionedGroups->eChipFamily;
-  if (aVersionedGroups->eChipFamily == CHIPINFO_FAMILY_UNKNOWN) {
-    return 0;
-  }
-
-  pVersionedGroup = (ClockGroup *)&aVersionedGroups[1];
-  ret             = -1;
-  while (eChipFamily != chipInfoFamily || !Clock_EnableClockGroupInternal (pVersionedGroup - 1)) {
-    aClocks2        = (ChipInfoFamilyType)pVersionedGroup->aClocks;
-    pVersionedGroup = (ClockGroup *)((char *)pVersionedGroup + 88);
-    eChipFamily     = aClocks2;
-    if (aClocks2 == CHIPINFO_FAMILY_UNKNOWN) {
-      return 0;
-    }
-  }
-
-  return ret;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x857322c8
+/**
+  Drop a reference on a clock group, disabling it on the last one.
+
+  Original: 0x857322c8
+**/
 DALResult
 Clock_DisableClockGroup (
   ClockGroupType  eGroup
   )
 {
-  ClockGroup  *aClockGroups;
   ClockGroup  *pGroup;
-  int64       value;
-  uint32_t    intMaskAtCpu;
-  ClockGroup  *pGroup2;
-  uint32      *p_nReferenceCount;
-  uint32      value2;
-  uint32      nReferenceCount;
-  uint32      value3;
+  uint32      nIrq;
 
-  if ((uint32)eGroup > CLOCK_GROUP_INIT_SSC) {
-    return -1;
+  if ((eGroup >= CLOCK_GROUP_TOTAL) || (ClockDrvCtxt.pBSP->aClockGroups == NULL)) {
+    return DAL_ERROR;
   }
 
-  aClockGroups = ClockDrvCtxt.pBSP->aClockGroups;
-  if (!aClockGroups) {
-    return -1;
+  pGroup = &ClockDrvCtxt.pBSP->aClockGroups[eGroup];
+  if (pGroup->aClocks == NULL) {
+    return DAL_ERROR;
   }
 
-  pGroup = &aClockGroups[eGroup];
-  if (!pGroup->aClocks) {
-    return -1;
-  }
+  tzbsp_mutex_lock_irq (&ClockMutex, &nIrq);
 
-  value        = (uint32)eGroup;
-  intMaskAtCpu = int_mask_at_cpu (0xDu);
-  spinlock_obtain (&ClockMutex);
-  pGroup2           = &aClockGroups[value];
-  nReferenceCount   = pGroup2->nReferenceCount;
-  p_nReferenceCount = &pGroup2->nReferenceCount;
-  value2            = nReferenceCount;
-  if (nReferenceCount) {
-    value3             = value2 - 1;
-    *p_nReferenceCount = value3;
-    if (!value3) {
+  if (pGroup->nReferenceCount > 0) {
+    pGroup->nReferenceCount--;
+    if (pGroup->nReferenceCount == 0) {
       Clock_DisableClockGroupInternal (pGroup);
     }
   }
 
-  spinlock_release (&ClockMutex);
-  int_restore_at_cpu (intMaskAtCpu);
-  return 0;
+  tzbsp_mutex_unlock_irq (&ClockMutex, &nIrq);
+
+  return DAL_SUCCESS;
 }
 
-// Original: 0x85732374
-DALResult
+/**
+  Disable a clock group in reverse order: matching versioned groups, then
+  clocks, power domains and access clocks that were not already enabled
+  before the group. Stock dropped the unused return value.
+
+  Original: 0x85732374
+**/
+static DALResult
 Clock_DisableClockGroupInternal (
   ClockGroup  *pGroup
   )
 {
-  ChipInfoFamilyType           ChipFamily;
-  ClockVersionedGroup          *aVersionedGroups;
-  ChipInfoFamilyType           chipInfoFamily;
+  ClockVersionedGroup          *pVersionedGroup;
   ChipInfoFamilyType           eChipFamily;
-  ClockGroup                   *pVersionedGroup;
-  ChipInfoFamilyType           aClocks;
   HAL_clk_ClockDescType        *pClock;
-  HAL_clk_ClockDescType        *i;
-  HAL_clk_PowerDomainDescType  *aPowerDomains;
-  HAL_clk_PowerDomainDescType  *j;
-  HAL_clk_ClockDescType        *aAccessClocks;
-  HAL_clk_ClockDescType        *k;
+  HAL_clk_PowerDomainDescType  *pPD;
 
-  ChipFamily       = ChipInfo_GetChipFamily ();
-  aVersionedGroups = pGroup->aVersionedGroups;
-  chipInfoFamily   = ChipFamily;
-  if (aVersionedGroups) {
-    eChipFamily = aVersionedGroups->eChipFamily;
-    if (aVersionedGroups->eChipFamily) {
-      pVersionedGroup = (ClockGroup *)&aVersionedGroups[1];
-      do {
-        if (eChipFamily == chipInfoFamily) {
-          Clock_DisableClockGroupInternal (pVersionedGroup - 1);
-        }
+  eChipFamily = ChipInfo_GetChipFamily ();
 
-        aClocks         = (ChipInfoFamilyType)pVersionedGroup->aClocks;
-        pVersionedGroup = (ClockGroup *)((char *)pVersionedGroup + 88);
-        eChipFamily     = aClocks;
-      } while (aClocks);
-    }
-  }
-
-  pClock = pGroup->aClocks;
-  for (i = &pGroup->aClocks[pGroup->nClocks - 1]; i >= pClock; --i) {
-    if (!i->bPrevEnabled) {
-      HAL_clk_DisableClock (i);
-      pClock = pGroup->aClocks;
-    }
-  }
-
-  aPowerDomains = pGroup->aPowerDomains;
-  if (aPowerDomains) {
-    for (j = &aPowerDomains[pGroup->nPowerDomains - 1]; j >= aPowerDomains; --j) {
-      if (!j->bPrevEnabled) {
-        HAL_clk_DisablePowerDomain (j);
-        aPowerDomains = pGroup->aPowerDomains;
+  if (pGroup->aVersionedGroups != NULL) {
+    for (pVersionedGroup = pGroup->aVersionedGroups; pVersionedGroup->eChipFamily != CHIPINFO_FAMILY_UNKNOWN; pVersionedGroup++) {
+      if (pVersionedGroup->eChipFamily == eChipFamily) {
+        Clock_DisableClockGroupInternal (&pVersionedGroup->aClockGroup);
       }
     }
   }
 
-  aAccessClocks = pGroup->aAccessClocks;
-  if (aAccessClocks) {
-    for (k = &aAccessClocks[pGroup->nAccessClocks - 1]; k >= aAccessClocks; --k) {
-      if (!k->bPrevEnabled) {
-        HAL_clk_DisableClock (k);
-        aAccessClocks = pGroup->aAccessClocks;
+  for (pClock = pGroup->aClocks + pGroup->nClocks - 1; pClock >= pGroup->aClocks; pClock--) {
+    if (!pClock->bPrevEnabled) {
+      HAL_clk_DisableClock (pClock);
+    }
+  }
+
+  if (pGroup->aPowerDomains != NULL) {
+    for (pPD = pGroup->aPowerDomains + pGroup->nPowerDomains - 1; pPD >= pGroup->aPowerDomains; pPD--) {
+      if (!pPD->bPrevEnabled) {
+        HAL_clk_DisablePowerDomain (pPD);
       }
     }
   }
 
-  return 0; // stock leaves w0 unspecified; callers ignore the result
+  if (pGroup->aAccessClocks != NULL) {
+    for (pClock = pGroup->aAccessClocks + pGroup->nAccessClocks - 1; pClock >= pGroup->aAccessClocks; pClock--) {
+      if (!pClock->bPrevEnabled) {
+        HAL_clk_DisableClock (pClock);
+      }
+    }
+  }
+
+  return DAL_SUCCESS;
 }
