@@ -47,41 +47,6 @@ ACSmmuGetOutPutAddress (
   uint64              *pOutputAddr
   );
 
-static int
-ACSmmuUnmapAndUpdateListExt (
-  ACRulesInfo                    *pRuleInfo,
-  ACVirtualMachineId             *pSourceVmList,
-  uint32                         uNumSourceVm,
-  hyp_memprot_ipa_info_t         *pMappings,
-  uint32                         uNumMappings,
-  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
-  uint32                         uNumDestinationVm
-  );
-
-static int
-ACSmmuTZAssignExt (
-  hyp_memprot_ipa_info_t         *pMappings,
-  uint32                         uNumMappings,
-  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
-  uint32                         uNumDestinationVm,
-  ACVirtualMachineId             *pSourceVmList,
-  uint32                         uNumSourceVm,
-  uint64                         *pOutPutAddresses
-  );
-
-static int
-ACSmmuMapAndUpdateListExt (
-  ACRulesInfo                    *pRuleInfo,
-  ACVirtualMachineId             *pSourceVmList,
-  uint32                         uNumSourceVm,
-  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
-  uint32                         uNumDestinationVm,
-  hyp_memprot_ipa_info_t         *pMappings,
-  uint32                         uNumMappings,
-  uint64                         *pOutPutAddresses,
-  ACDestinationAttrType          *pDestinationAttrInfo
-  );
-
 static AC_ERROR_CODE
 ACGetVMPermsFromList (
   ACMemoryInfoType  *MemoryList,
@@ -702,7 +667,70 @@ ACSmmuUnmapIfValidIORange (
   return result;
 }
 
-// Original: 0x85735e34
+/**
+  Tell whether a VM is one of the shared VMs of ACSharedVMList.
+
+  Inlined into ACSmmuCheckIfVMsOwnTheRegion, ACSmmuMapMemoryRange and
+  ACSmmuRemoveVMOwnershipFromSharedMemoryTable in stock (no symbol).
+
+  @param[in] eVM  VM to look up.
+
+  @return TRUE if eVM is a shared VM.
+**/
+static inline __attribute__ ((always_inline)) _Bool
+ACIsSharedVM (
+  ACVirtualMachineId  eVM
+  )
+{
+  int  i;
+
+  for (i = 0; i < uACSharedVMListMapSize; i++) {
+    if (ACSharedVMList[i].eSharedVM == eVM) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+  Return the lowest VM id set in a VM mask. The mask must not be empty.
+
+  Inlined into ACSmmuRemoveVMOwnershipFromSharedMemoryTable in stock (no symbol).
+
+  @param[in] uVmMask  Mask of (1 << VM id) bits.
+
+  @return The VM of the lowest set bit.
+**/
+static inline __attribute__ ((always_inline)) ACVirtualMachineId
+ACSmmuGetVmidFromMaskForSingleVM (
+  uint64  uVmMask
+  )
+{
+  int  i = 0;
+
+  while ((uVmMask & (1ULL << i)) == 0) {
+    i++;
+  }
+
+  return (ACVirtualMachineId)i;
+}
+
+/**
+  Check that the source VMs of a memory-protection request really own the
+  region: it must not be device memory or HLOS read-only memory, a shared
+  region must list exactly the given VMs, and a single source VM must own the
+  region in the table (or stage 2) that matches its type.
+
+  @param[in] pVMList        Source VM list.
+  @param[in] uNumVms        Entries in pVMList.
+  @param[in] attr           Region (input/output address and size).
+  @param[in] bExternalFlag  Unused.
+
+  @return AC_SUCCESS or an AC_ERR_* code.
+
+  Original: 0x85735e34
+**/
 AC_ERROR_CODE
 ACSmmuCheckIfVMsOwnTheRegion (
   hyp_memprot_dstVM_perm_info_t  *pVMList,
@@ -711,342 +739,200 @@ ACSmmuCheckIfVMsOwnTheRegion (
   bool32                         bExternalFlag
   )
 {
-  uint32              value;
-  ACVirtualMachineId  *dstVM2;
-  uint32              dstVM;
-  AC_ERROR_CODE       OutPutAddress;
-  ACMemoryInfoType    *acCheckMemoryInMemoryList;
-  ACMemoryInfoType    *acCheckMemoryInMemoryList2;
-  ACMemoryInfoType    *pHLOSROMemoryList;
-  ACMemoryInfoType    *pMasterMPUMemoryList;
-  ACMemoryInfoType    *pSharedVMMemoryList;
-  ACVirtualMachineId  evm;
-  ACSmmuCfgType       VmCfgType;
-  ACVirtualMachineId  acSharedVMConversion;
-  uint64              *p_uOutputAddr;
-  ACVirtualMachineId  eVm;
-  uint64              uOutputAddress;
-  uint32              value2;
-  ACSharedVMType      *acSharedVMList;
-  ACMemoryInfoType    *pHLOSUnmapMemoryList;
-  ACMemoryInfoType    *pSharedMemoryList;
-  uint64              uVmMask;
-  int                 mapStatus;
+  ACVirtualMachineId  eVMList[AC_VM_LAST] = { 0 };
+  AC_ERROR_CODE       eRetVal             = AC_SUCCESS;
+  uint32              i;
+  uint32              uStatus;
   ACStatusTypeId      eStatus;
-  uint64              pOutputAddr;
-  uint32              pRetVal;
-  ACVirtualMachineId  pSourceVmList[48];
+  ACMemoryInfoType    *pHLOSROMemoryList = NULL;
+  ACMemoryInfoType    *pSharedMemoryList = NULL;
+  ACSmmuCfgType       eVmCfg;
+  ACVirtualMachineId  eSrcVMTemp;
+  uint64              uIsMappedAddress;
+  ACMemoryInfoType    *pMasterMPUMemoryList = NULL;
+  ACMemoryInfoType    *pSharedVMMemoryList  = NULL;
+  ACMemoryInfoType    *pHLOSUnmapMemoryList = NULL;
+  uint64              uVmMask;
+  VMMapStatus_t       mapStatus;
+  uint64              uOutputAddress;
 
-  memset (pSourceVmList, 0, sizeof (pSourceVmList));
-  if (!uNumVms) {
-LABEL_8:
-    OutPutAddress = ACIsDeviceMemoryRange (attr->uOutputAddr, attr->uSize, &pRetVal);
-    if (OutPutAddress) {
-      return OutPutAddress;
+  for (i = 0; i < uNumVms; i++) {
+    eVMList[i] = (ACVirtualMachineId)pVMList[i].dstVM;
+    if ((eVMList[i] >= AC_VM_LAST) || (eVMList[i] == AC_VM_ALL)) {
+      hyp_log (3u, "Incorrect Source VM");
+      return AC_ERR_INCORRECT_VM;
     }
+  }
 
-    if (pRetVal != 1) {
-      hyp_log (3u, "Device Memory used in ACMapMemoryRangeExt");
-      return AC_ERR_IS_DEVICE_MEMORY;
-    }
+  eRetVal = ACIsDeviceMemoryRange (attr->uOutputAddr, attr->uSize, &uStatus);
+  if (eRetVal != AC_SUCCESS) {
+    return eRetVal;
+  }
 
-    acCheckMemoryInMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
-    if (eStatus != AC_ABSENT) {
-      pMasterMPUMemoryList = 0;
-      pHLOSROMemoryList    = 0;
-      goto LABEL_21;
-    }
+  // uStatus stays 1 when the range does not hit device memory.
+  if (uStatus != 1) {
+    hyp_log (3u, "Device Memory used in ACMapMemoryRangeExt");
+    return AC_ERR_IS_DEVICE_MEMORY;
+  }
 
-    acCheckMemoryInMemoryList2 = ACCheckMemoryInMemoryList (pSharedMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
-    pHLOSROMemoryList          = acCheckMemoryInMemoryList2;
-    if (eStatus == AC_PARTIAL) {
-      pMasterMPUMemoryList = 0;
-      goto LABEL_21;
-    }
+  pHLOSROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
+  if (eStatus != AC_ABSENT) {
+    eRetVal = AC_ERR_OVERLAPPING_MEMORY;
+    goto Exit;
+  }
 
-    if (eStatus == AC_COMPLETE) {
-      if (uNumVms == 1) {
-        hyp_log (3u, "Memory is shared and only 1 VM passed as source %x", attr->uOutputAddr);
-        pMasterMPUMemoryList = 0;
-        pSharedVMMemoryList  = 0;
-        OutPutAddress        = AC_ERR_SHARED_MEMORY_SINGLE_SOURCE;
-        if (!acCheckMemoryInMemoryList) {
-          goto LABEL_23;
-        }
+  //
+  // Shared (SHM bridge) memory: the sources must be exactly the sharing VMs.
+  //
+  pSharedMemoryList = ACCheckMemoryInMemoryList (pSharedMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
+  if (eStatus == AC_PARTIAL) {
+    eRetVal = AC_ERR_OVERLAPPING_MEMORY;
+    goto Exit;
+  }
 
-        goto LABEL_22;
-      }
-
-      if (ACSmmuValidateVmsInMemoryList (acCheckMemoryInMemoryList2, pSourceVmList, uNumVms)) {
-        goto LABEL_33;
-      }
-
+  if (eStatus == AC_COMPLETE) {
+    if (uNumVms == 1) {
+      hyp_log (3u, "Memory is shared and only 1 VM passed as source %x", attr->uOutputAddr);
+      eRetVal = AC_ERR_SHARED_MEMORY_SINGLE_SOURCE;
+    } else if (!ACSmmuValidateVmsInMemoryList (pSharedMemoryList, eVMList, uNumVms)) {
       hyp_log (3u, "Memory is shared and not all VMs passed as source match the owner of the shared memory");
-      pMasterMPUMemoryList = 0;
-      pSharedVMMemoryList  = 0;
-      OutPutAddress        = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
-      if (!acCheckMemoryInMemoryList) {
-        goto LABEL_23;
-      }
-
-LABEL_22:
-      ACFreeMemoryList (acCheckMemoryInMemoryList);
-      goto LABEL_23;
+      eRetVal = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
     }
 
-    if (uNumVms >= 2) {
-      hyp_log (3u, "Memory is not shared and source VM is greater than 1");
-      pMasterMPUMemoryList = 0;
-      pSharedVMMemoryList  = 0;
-      OutPutAddress        = AC_ERR_NOT_SHARED_MEMORY_MULTIPLE_SOURCE_GIVEN;
-      if (!acCheckMemoryInMemoryList) {
-        goto LABEL_23;
-      }
+    goto Exit;
+  }
 
-      goto LABEL_22;
-    }
+  if (uNumVms > 1) {
+    hyp_log (3u, "Memory is not shared and source VM is greater than 1");
+    eRetVal = AC_ERR_NOT_SHARED_MEMORY_MULTIPLE_SOURCE_GIVEN;
+    goto Exit;
+  }
 
-    evm                  = pSourceVmList[0];
-    VmCfgType            = ACSmmuGetVmCfgType (pSourceVmList[0]);
-    acSharedVMConversion = ACSharedVMConversion (evm);
-    p_uOutputAddr        = &attr->uOutputAddr;
-    if (VmCfgType == AC_SMMU_IPA_NOT_EQUALS_PA) {
-      p_uOutputAddr = &attr->uInputAddr;
-    }
+  //
+  // Single source VM: look the region up where that kind of VM keeps it.
+  //
+  eVmCfg           = ACSmmuGetVmCfgType (eVMList[0]);
+  eSrcVMTemp       = ACSharedVMConversion (eVMList[0]);
+  uIsMappedAddress = (eVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) ? attr->uInputAddr : attr->uOutputAddr;
 
-    eVm            = acSharedVMConversion;
-    uOutputAddress = *p_uOutputAddr;
-    if (uACSharedVMListMapSize) {
-      value2         = 0;
-      acSharedVMList = ACSharedVMList;
-      while (acSharedVMList->eSharedVM != evm) {
-        ++value2;
-        ++acSharedVMList;
-        if (uACSharedVMListMapSize <= value2) {
-          goto LABEL_42;
-        }
-      }
-
-      pHLOSUnmapMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uOutputAddress, attr->uSize, &eStatus);
-      pSharedMemoryList    = pHLOSUnmapMemoryList;
-      if (eStatus) {
-        if (eStatus == AC_ABSENT) {
-          hyp_log (
-            3u,
-            "Memory is not owned by this SharedVM typer VM | Address - %x  Size - %x VM - %x",
-            uOutputAddress,
-            attr->uSize,
-            pSourceVmList[0]
-            );
-          OutPutAddress = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
-          if (pSharedMemoryList) {
-            goto LABEL_81;
-          }
-
-          goto LABEL_82;
-        }
-
-        if (eStatus == AC_PARTIAL) {
-          hyp_log (3u, "Memory is overlapping with SharedVM memory range partially");
-          OutPutAddress = AC_ERR_OVERLAPPING_MEMORY;
-          if (!pSharedMemoryList) {
-            goto LABEL_82;
-          }
-
-LABEL_81:
-          ACFreeMemoryList (pSharedMemoryList);
-          goto LABEL_82;
-        }
-      } else if (!ACSmmuValidateVmsInMemoryList (pHLOSUnmapMemoryList, pSourceVmList, uNumVms)) {
+  if (ACIsSharedVM (eVMList[0])) {
+    pSharedVMMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+    if (eStatus == AC_COMPLETE) {
+      if (!ACSmmuValidateVmsInMemoryList (pSharedVMMemoryList, eVMList, uNumVms)) {
         hyp_log (3u, "Memory is shared and not all VMs passed as source match the owner of the SharedVM memory");
-        OutPutAddress = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
-        if (!pSharedMemoryList) {
-          goto LABEL_82;
-        }
-
-        goto LABEL_81;
+        eRetVal = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
       }
-
-      OutPutAddress = AC_SUCCESS;
-      if (pSharedMemoryList) {
-        goto LABEL_81;
-      }
-
-LABEL_82:
-      pMasterMPUMemoryList = 0;
-      pSharedVMMemoryList  = 0;
-      if (!acCheckMemoryInMemoryList) {
-        goto LABEL_23;
-      }
-
-      goto LABEL_22;
+    } else if (eStatus == AC_ABSENT) {
+      hyp_log (
+        3u,
+        "Memory is not owned by this SharedVM typer VM | Address - %x  Size - %x VM - %x",
+        uIsMappedAddress,
+        attr->uSize,
+        eVMList[0]
+        );
+      eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
+    } else if (eStatus == AC_PARTIAL) {
+      hyp_log (3u, "Memory is overlapping with SharedVM memory range partially");
+      eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     }
-
-LABEL_42:
-    if (ACTypeIs (acSharedVMConversion, AC_MASTER_XPU)) {
-      pMasterMPUMemoryList = ACCheckMemoryInMemoryList (pMasterSideMPUProtectedMemoryTableHead, uOutputAddress, attr->uSize, &eStatus);
-      if (eStatus) {
-        if (eStatus != AC_ABSENT) {
-          if (eStatus == AC_PARTIAL) {
-            hyp_log (3u, "Memory is overlapping with pMasterSideMPUProtectedMemoryTableHead memory range partially ");
-LABEL_21:
-            pSharedVMMemoryList = 0;
-            OutPutAddress       = AC_ERR_OVERLAPPING_MEMORY;
-            if (!acCheckMemoryInMemoryList) {
-LABEL_23:
-              if (pSharedVMMemoryList) {
-                ACFreeMemoryList (pSharedVMMemoryList);
-              }
-
-              if (pHLOSROMemoryList) {
-                ACFreeMemoryList (pHLOSROMemoryList);
-              }
-
-              if (pMasterMPUMemoryList) {
-                ACFreeMemoryList (pMasterMPUMemoryList);
-              }
-
-              return OutPutAddress;
-            }
-
-            goto LABEL_22;
-          }
-
-LABEL_34:
-          pSharedVMMemoryList = 0;
-          OutPutAddress       = AC_SUCCESS;
-          if (!acCheckMemoryInMemoryList) {
-            goto LABEL_23;
-          }
-
-          goto LABEL_22;
-        }
-      } else {
-        uVmMask = ACConvertVmlistToMask (pSourceVmList, uNumVms);
-        if ((pMasterMPUMemoryList->uReadVmMask == uVmMask) && (pMasterMPUMemoryList->uWriteVmMask == uVmMask)) {
-          goto LABEL_34;
-        }
+  } else if (ACTypeIs (eSrcVMTemp, AC_MASTER_XPU)) {
+    pMasterMPUMemoryList = ACCheckMemoryInMemoryList (pMasterSideMPUProtectedMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+    if (eStatus == AC_PARTIAL) {
+      hyp_log (3u, "Memory is overlapping with pMasterSideMPUProtectedMemoryTableHead memory range partially ");
+      eRetVal = AC_ERR_OVERLAPPING_MEMORY;
+    } else if (eStatus == AC_COMPLETE) {
+      uVmMask = ACConvertVmlistToMask (eVMList, uNumVms);
+      if ((pMasterMPUMemoryList->uReadVmMask != uVmMask) || (pMasterMPUMemoryList->uWriteVmMask != uVmMask)) {
+        hyp_log (
+          3u,
+          "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
+          uIsMappedAddress,
+          attr->uSize,
+          eVMList[0]
+          );
+        eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
       }
-
+    } else if (eStatus == AC_ABSENT) {
       hyp_log (
         3u,
         "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
-        uOutputAddress,
+        uIsMappedAddress,
         attr->uSize,
-        pSourceVmList[0]
+        eVMList[0]
         );
-LABEL_66:
-      pSharedVMMemoryList = 0;
-      OutPutAddress       = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
-      if (!acCheckMemoryInMemoryList) {
-        goto LABEL_23;
-      }
-
-      goto LABEL_22;
+      eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
+    }
+  } else if (eVMList[0] == AC_VM_HLOS_UNMAPPED) {
+    pHLOSUnmapMemoryList = ACCheckMemoryInMemoryList (pHlosUnmappedMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+    if (eStatus == AC_ABSENT) {
+      // The stock format string carries zero-width spaces (U+200B) before each %x.
+      hyp_log (3u, "Memory is not owned by this source VM Address - \xE2\x80\x8B%x  Size - \xE2\x80\x8B%x VM - \xE2\x80\x8B%x", uIsMappedAddress, attr->uSize, eVMList[0]);
+      eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
+    } else if (eStatus == AC_PARTIAL) {
+      hyp_log (3u, "Memory is overlapping with pHlosUnmappedMemoryTableHead memory range partially ");
+      eRetVal = AC_ERR_OVERLAPPING_MEMORY;
+    }
+  } else if (ACTypeIs (eVMList[0], AC_SMMU) || ACTypeIs (eVMList[0], AC_SMMU_NO_INIT)) {
+    pSharedVMMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+    if (pSharedVMMemoryList != NULL) {
+      hyp_log (3u, "Memory is owned by SHAREDVM and not by SMMU type source VM ");
+      eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
+      goto Exit;
     }
 
-    if (pSourceVmList[0] == AC_VM_HLOS_UNMAPPED) {
-      pSharedVMMemoryList = ACCheckMemoryInMemoryList (pHlosUnmappedMemoryTableHead, uOutputAddress, attr->uSize, &eStatus);
-      if (eStatus == AC_ABSENT) {
-        hyp_log (3u, "Memory is not owned by this source VM Address - \xE2\x80\x8B%x  Size - \xE2\x80\x8B%x VM - \xE2\x80\x8B%x", uOutputAddress, attr->uSize, (uint32)pSourceVmList[0]);
-        pMasterMPUMemoryList = 0;
-        OutPutAddress        = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
-        if (!acCheckMemoryInMemoryList) {
-          goto LABEL_23;
-        }
-      } else if (eStatus == AC_PARTIAL) {
-        hyp_log (3u, "Memory is overlapping with pHlosUnmappedMemoryTableHead memory range partially ");
-        pMasterMPUMemoryList = 0;
-        OutPutAddress        = AC_ERR_OVERLAPPING_MEMORY;
-        if (!acCheckMemoryInMemoryList) {
-          goto LABEL_23;
-        }
-      } else {
-        pMasterMPUMemoryList = 0;
-        OutPutAddress        = AC_SUCCESS;
-        if (!acCheckMemoryInMemoryList) {
-          goto LABEL_23;
-        }
-      }
-
-      goto LABEL_22;
+    if (VMIsMapped (eVMList[0], uIsMappedAddress, attr->uSize, &mapStatus) != E_SUCCESS) {
+      hyp_log (3u, "VMIsMapped Failed");
+      eRetVal = AC_ERR_VMISMAPPED_FAILED;
+      goto Exit;
     }
 
-    if (ACTypeIs (pSourceVmList[0], AC_SMMU) || ACTypeIs (pSourceVmList[0], AC_SMMU_NO_INIT)) {
-      pSharedMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uOutputAddress, attr->uSize, &eStatus);
-      if (pSharedMemoryList) {
-        hyp_log (3u, "Memory is owned by SHAREDVM and not by SMMU type source VM ");
-        OutPutAddress = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
-        goto LABEL_81;
-      }
-
-      if (VMIsMapped (pSourceVmList[0], uOutputAddress, attr->uSize, (VMMapStatus_t *)&mapStatus)) {
-        hyp_log (3u, "VMIsMapped Failed");
-        pMasterMPUMemoryList = 0;
-        pSharedVMMemoryList  = 0;
-        OutPutAddress        = AC_ERR_VMISMAPPED_FAILED;
-        if (!acCheckMemoryInMemoryList) {
-          goto LABEL_23;
-        }
-
-        goto LABEL_22;
-      }
-
-      if (mapStatus != 1) {
-        hyp_log (
-          3u,
-          "Memory is not owned by this source VM Address - %x  Size - %x VM - %x",
-          uOutputAddress,
-          attr->uSize,
-          pSourceVmList[0]
-          );
-        pMasterMPUMemoryList = 0;
-        goto LABEL_66;
-      }
-
-      if (VmCfgType == AC_SMMU_IPA_NOT_EQUALS_PA) {
-        OutPutAddress = ACSmmuGetOutPutAddress (eVm, attr->uInputAddr, attr->uSize, &pOutputAddr);
-        if (OutPutAddress) {
-          goto LABEL_82;
-        }
-
-        if (attr->uOutputAddr != pOutputAddr) {
-          pMasterMPUMemoryList = 0;
-          pSharedVMMemoryList  = 0;
-          OutPutAddress        = AC_ERR_OUTPUT_ADDRESS_MISMATCH;
-          if (!acCheckMemoryInMemoryList) {
-            goto LABEL_23;
-          }
-
-          goto LABEL_22;
-        }
-      }
+    if (mapStatus != VM_MAPPED) {
+      hyp_log (
+        3u,
+        "Memory is not owned by this source VM Address - %x  Size - %x VM - %x",
+        uIsMappedAddress,
+        attr->uSize,
+        eVMList[0]
+        );
+      eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
+      goto Exit;
     }
 
-LABEL_33:
-    pMasterMPUMemoryList = 0;
-    goto LABEL_34;
-  }
+    if (eVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) {
+      eRetVal = ACSmmuGetOutPutAddress (eSrcVMTemp, attr->uInputAddr, attr->uSize, &uOutputAddress);
+      if (eRetVal != AC_SUCCESS) {
+        goto Exit;
+      }
 
-  value  = 0;
-  dstVM2 = pSourceVmList;
-  while (1) {
-    dstVM   = pVMList->dstVM;
-    *dstVM2 = (ACVirtualMachineId)pVMList->dstVM;
-    if ((dstVM > 0x2F) || (dstVM == 23)) {
-      break;
-    }
-
-    ++value;
-    ++pVMList;
-    ++dstVM2;
-    if (value >= uNumVms) {
-      goto LABEL_8;
+      if (attr->uOutputAddr != uOutputAddress) {
+        eRetVal = AC_ERR_OUTPUT_ADDRESS_MISMATCH;
+        goto Exit;
+      }
     }
   }
 
-  hyp_log (3u, "Incorrect Source VM");
-  return AC_ERR_INCORRECT_VM;
+Exit:
+  if (pSharedVMMemoryList != NULL) {
+    ACFreeMemoryList (pSharedVMMemoryList);
+  }
+
+  if (pHLOSROMemoryList != NULL) {
+    ACFreeMemoryList (pHLOSROMemoryList);
+  }
+
+  if (pHLOSUnmapMemoryList != NULL) {
+    ACFreeMemoryList (pHLOSUnmapMemoryList);
+  }
+
+  if (pSharedMemoryList != NULL) {
+    ACFreeMemoryList (pSharedMemoryList);
+  }
+
+  if (pMasterMPUMemoryList != NULL) {
+    ACFreeMemoryList (pMasterMPUMemoryList);
+  }
+
+  return eRetVal;
 }
 
 // Original: 0x857363f4
@@ -1073,7 +959,36 @@ ACSmmuValidateVmsInMemoryList (
 }
 
 /**
-  SMMU configuration type of a VM, or AC_SMMU_ERR when it is not configured.
+  Return the index of a VM in vmidCfgArr.
+
+  Inlined into ACSmmuGetVmCfgType in stock (no symbol).
+
+  @param[in] eVm  VM to look up.
+
+  @return Index in vmidCfgArr, or -1 when the VM is not configured.
+**/
+static inline __attribute__ ((always_inline)) int32
+ACSmmuGetCfgArrIndex (
+  ACVirtualMachineId  eVm
+  )
+{
+  int32  i;
+
+  for (i = 0; i < uVmidCfgArrCount; i++) {
+    if (vmidCfgArr[i].eVM == eVm) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+  Return the SMMU configuration type of a VM.
+
+  @param[in] eVm  VM to look up.
+
+  @return SMMU configuration type of a VM, or AC_SMMU_ERR when it is not configured.
 
   Original: 0x85736440
 **/
@@ -1082,35 +997,33 @@ ACSmmuGetVmCfgType (
   ACVirtualMachineId  eVm
   )
 {
-  uint32  i;
+  int32  nIndex;
 
-  for (i = 0; i < uVmidCfgArrCount; i++) {
-    if (vmidCfgArr[i].eVM == eVm) {
-      return vmidCfgArr[i].eSmmuType;
-    }
+  nIndex = ACSmmuGetCfgArrIndex (eVm);
+  if (nIndex < 0) {
+    return AC_SMMU_ERR;
   }
 
-  return AC_SMMU_ERR;
+  return vmidCfgArr[nIndex].eSmmuType;
 }
 
-// Original: 0x857364a8
+/**
+  Map a shared VM to the VM whose stage 2 backs it (ACSharedVMList); other
+  VMs map to themselves.
+
+  Original: 0x857364a8
+**/
 ACVirtualMachineId
 ACSharedVMConversion (
   ACVirtualMachineId  eVM
   )
 {
-  int                 value;
-  ACVirtualMachineId  *i;
+  int  i;
 
-  if (uACSharedVMListMapSize) {
-    value = 0;
-    for (i = &ACSharedVMList[0].eMappingVM; *((_DWORD *)i - 1) != eVM; i += 2) {
-      if (uACSharedVMListMapSize <= ++value) {
-        return eVM;
-      }
+  for (i = 0; i < uACSharedVMListMapSize; i++) {
+    if (ACSharedVMList[i].eSharedVM == eVM) {
+      return ACSharedVMList[i].eMappingVM;
     }
-
-    return *i;
   }
 
   return eVM;
@@ -1147,11 +1060,674 @@ ACSmmuGetOutPutAddress (
   }
 }
 
-// Original: 0x8573659c
-// Note: the stock compiler folded a conditional select, knowing that %uNumVms.4 is in (1..2F).
-// Note: the stock compiler folded a conditional select, knowing that w23 is in (1..2F).
-// Note: the stock compiler folded a conditional select, knowing that w23 is in (1..2F).
-// Note: the stock compiler folded a conditional select, knowing that w0!=0.
+//
+// TZ memory-assign SMC (hyp_assign_phys forwarded to TZ).
+//
+#define TZ_MEM_PROT_ASSIGN_ID        0x02000C16u
+#define TZ_MEM_PROT_ASSIGN_PARAM_ID  0x80001117u
+
+#define AC_PAGE_MASK  0xFFFULL      // 4 KB granule
+
+/**
+  Allocate an uncached (SHM bridge) buffer shared with TZ.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuTZAssignExt) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint64 *
+ACSmmuAllocateMemory_UnCached (
+  uint64  uSize
+  )
+{
+  return hyp_alloc_buffer_shm_bridge (uSize);
+}
+
+/**
+  Free a buffer from ACSmmuAllocateMemory_UnCached.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuTZAssignExt) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+ACSmmuFreeMemory_Aligned (
+  uint64  *pBuffer,
+  uint64  uSize
+  )
+{
+  hyp_free_buffer_shm_bridge (pBuffer, uSize);
+}
+
+/**
+  Zero a region through a temporary hypervisor mapping, page-aligning it and
+  cleaning it out of the data cache.
+
+  Inlined into ACSmmuMapMemoryRange (through ACClearMemory) in stock (no symbol).
+
+  @param[in] attr          Region; uOutputAddr is the physical address.
+  @param[in] eSourceVmCfg  SMMU configuration of the source VM.
+  @param[in] eVm           Source VM (unused).
+
+  @return AC_SUCCESS or AC_ERR_CLEAR_MEMORY_FAIL.
+**/
+static inline __attribute__ ((always_inline)) int
+ACSmmuClearMemory (
+  ACMapAttributesType  attr,
+  ACSmmuCfgType        eSourceVmCfg,
+  ACVirtualMachineId   eVm
+  )
+{
+  VMMapStatus_t  mapStatus;
+  uint32         result;
+  uint64         uEndAddress;
+
+  attr.uPermissions   = VM_PERM_RW;
+  attr.eShareability  = AC_MEMORY_SHAREABLE_NONE;
+  attr.eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
+  if (eSourceVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) {
+    // The hypervisor stage 1 is flat: map at the physical address.
+    attr.uInputAddr = attr.uOutputAddr;
+  }
+
+  result = VMIsMapped (AC_VM_HYP, attr.uInputAddr, attr.uSize, &mapStatus);
+  if ((result != E_SUCCESS) || (mapStatus > VM_MAPPED)) {
+    return AC_ERR_CLEAR_MEMORY_FAIL;
+  }
+
+  if (mapStatus == VM_UNMAPPED) {
+    result = VMMap_NoCommit_Forced (AC_VM_HYP, (const VMMapAttr_t *)&attr);
+    if (result != E_SUCCESS) {
+      return AC_ERR_CLEAR_MEMORY_FAIL;
+    }
+
+    VMCommitMappings (AC_VM_HYP);
+  }
+
+  // Stock rounds an unaligned end up with + 0x1000 (not + 0xFFF) before masking.
+  uEndAddress = attr.uOutputAddr + attr.uSize;
+  if ((uEndAddress & AC_PAGE_MASK) != 0) {
+    uEndAddress = (uEndAddress + 0x1000) & ~AC_PAGE_MASK;
+  }
+
+  attr.uOutputAddr &= ~AC_PAGE_MASK;
+  attr.uSize        = uEndAddress - attr.uOutputAddr;
+  secure_memset_dword ((void *)attr.uOutputAddr, 0, attr.uSize);
+  cache_d_clean_and_inval_region (attr.uOutputAddr, attr.uSize);
+
+  if (mapStatus == VM_UNMAPPED) {
+    result = VMUnmap_NoCommit_Forced (AC_VM_HYP, attr.uInputAddr, attr.uSize);
+    if (result != E_SUCCESS) {
+      return AC_ERR_CLEAR_MEMORY_FAIL;
+    }
+
+    VMCommitMappings (AC_VM_HYP);
+  }
+
+  return AC_SUCCESS;
+}
+
+/**
+  Clear a region handed over by its source VM, as requested by the matching
+  rule: always on a secure device, and on a non-secure device only when the
+  rule does not restrict clearing to secure devices.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuUnmapAndUpdateListExt) in stock (no symbol).
+
+  @return AC_SUCCESS or AC_ERR_CLEAR_MEMORY_FAIL.
+**/
+static inline __attribute__ ((always_inline)) int
+ACClearMemory (
+  ACRulesInfo          *pRuleInfo,
+  ACVirtualMachineId   eVm,
+  ACMapAttributesType  attr,
+  ACSmmuCfgType        eSourceVmCfg
+  )
+{
+  bool32         bIsNonSecureDevice;
+  AC_ERROR_CODE  eRetVal;
+
+  eRetVal = ACSmmuIsDeviceNonSecure (&bIsNonSecureDevice);
+  if ((eRetVal != AC_SUCCESS) || !bIsNonSecureDevice || !pRuleInfo->bClearOnlyOnSecureDevice) {
+    int  result;
+
+    result = ACSmmuClearMemory (attr, eSourceVmCfg, eVm);
+    if (result != AC_SUCCESS) {
+      return result;
+    }
+  }
+
+  return AC_SUCCESS;
+}
+
+/**
+  Remove a region from the hypervisor stage 1 even if it is mapped there,
+  cleaning it out of the cache through a temporary device mapping first.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuUnmapAndUpdateListExt) in stock (no symbol).
+
+  @return E_SUCCESS or the failing VM* error.
+**/
+static inline __attribute__ ((always_inline)) IxErrnoType
+ACUnmapFromHypForicbly (
+  uint64  addr,
+  uint64  size
+  )
+{
+  VMMapStatus_t        mapStatus;
+  IxErrnoType          result;
+  ACMapAttributesType  hypattr;
+
+  result = VMIsMapped (AC_VM_HYP, addr, size, &mapStatus);
+  if (result != E_SUCCESS) {
+    return result;
+  }
+
+  if (mapStatus != VM_UNMAPPED) {
+    hypattr.uSize          = size;
+    hypattr.uInputAddr     = addr;
+    hypattr.uOutputAddr    = addr;
+    hypattr.uPermissions   = VM_PERM_RW;
+    hypattr.eShareability  = AC_MEMORY_SHAREABLE_INNER;
+    hypattr.eMemAttributes = AC_CACHE_DEVICE_nGnRE;
+    result                 = VMMap_NoCommit_Forced (AC_VM_HYP, (const VMMapAttr_t *)&hypattr);
+    if (result != E_SUCCESS) {
+      return result;
+    }
+
+    VMCommitMappings (AC_VM_HYP);
+    cache_d_clean_and_inval_region (addr, size);
+    result = VMUnmap_NoCommit_Forced (AC_VM_HYP, addr, size);
+    if (result != E_SUCCESS) {
+      return result;
+    }
+
+    VMCommitMappings (AC_VM_HYP);
+  }
+
+  return E_SUCCESS;
+}
+
+/**
+  Tell whether a region given back by HLOS must also leave the hypervisor
+  stage 1 (HLOS mapped in EL2): when it goes to TZ, the modem, TZ/HLOS
+  unmapped, SPSS, or solely to the hypervisor.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuUnmapAndUpdateListExt) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) bool32
+ACSmmuCheckForUnmapFromEL2 (
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
+  uint32                         uNumDestinationVm
+  )
+{
+  ACVirtualMachineId  eDestinationVmList[AC_VM_LAST];
+  bool32              bHlosInSourceList;
+  bool32              bHypInDestList;
+  uint32              i;
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    eDestinationVmList[i] = (ACVirtualMachineId)pDestinationVMList[i].dstVM;
+  }
+
+  bHlosInSourceList = ACIsVminVmList (AC_VM_HLOS, pSourceVmList, uNumSourceVm);
+  bHypInDestList    = ACIsVminVmList (AC_VM_HYP, eDestinationVmList, uNumDestinationVm);
+  if (  bHlosInSourceList
+     && (  ACIsVminVmList (AC_VM_TZ, eDestinationVmList, uNumDestinationVm)
+        || ACIsVminVmList (AC_VM_MSS_MSA, eDestinationVmList, uNumDestinationVm)
+        || ACIsVminVmList (AC_VM_TZ_UNMAPPED, eDestinationVmList, uNumDestinationVm)
+        || ACIsVminVmList (AC_VM_HLOS_UNMAPPED, eDestinationVmList, uNumDestinationVm)
+        || ACIsVminVmList (AC_VM_SPSS_SP, eDestinationVmList, uNumDestinationVm)
+        || ((uNumDestinationVm == 1) && (uNumSourceVm == 1) && bHypInDestList)))
+  {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+/**
+  First half of an assign: unmap every region from the source VM stage 2s,
+  clear it when the rule asks for it, drop it from the hypervisor stage 1 when
+  needed, and remove it from the bookkeeping tables.
+
+  Inlined into ACSmmuMapMemoryRange in stock (no symbol).
+
+  @return AC_SUCCESS or an AC_ERR_* code.
+**/
+static inline __attribute__ ((always_inline)) int
+ACSmmuUnmapAndUpdateListExt (
+  ACRulesInfo                    *pRuleInfo,
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  hyp_memprot_ipa_info_t         *pMappings,
+  uint32                         uNumMappings,
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
+  uint32                         uNumDestinationVm
+  )
+{
+  ACVirtualMachineId   eDestinationVmList[AC_VM_LAST];
+  IxErrnoType          result;
+  AC_ERROR_CODE        eRetVal;
+  int                  j;
+  int                  i;
+  bool32               bUnmapFromHypDone;
+  bool32               bMemClearDone;
+  ACVirtualMachineId   eSrcVMTemp;
+  ACSmmuCfgType        eSourceVmCfg;
+  ACStatusTypeId       eStatus;
+  ACMapAttributesType  attr;
+  bool32               bUnmapFromHyp = FALSE;
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    eDestinationVmList[i] = (ACVirtualMachineId)pDestinationVMList[i].dstVM;
+  }
+
+  if (bHlosRegionMappedinEl2) {
+    bUnmapFromHyp = ACSmmuCheckForUnmapFromEL2 (pSourceVmList, uNumSourceVm, pDestinationVMList, uNumDestinationVm);
+  }
+
+  for (i = 0; i < uNumMappings; i++) {
+    bUnmapFromHypDone = FALSE;
+    bMemClearDone     = FALSE;
+    attr.uInputAddr   = pMappings[i].IPAaddr;
+    attr.uSize        = pMappings[i].IPAsize;
+
+    for (j = 0; j < uNumSourceVm; j++) {
+      eSrcVMTemp   = ACSharedVMConversion (pSourceVmList[j]);
+      eSourceVmCfg = ACSmmuGetVmCfgType (eSrcVMTemp);
+      if (eSourceVmCfg > AC_SMMU_IPA_NOT_EQUALS_PA) {
+        return AC_ERR_SMMU_CFG_TYPE_INVALID;
+      }
+
+      if (eSourceVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) {
+        eRetVal = ACSmmuGetOutPutAddress (eSrcVMTemp, pMappings[i].IPAaddr, pMappings[i].IPAsize, &attr.uOutputAddr);
+        if (eRetVal != AC_SUCCESS) {
+          return eRetVal;
+        }
+      } else {
+        attr.uOutputAddr = pMappings[i].IPAaddr;
+      }
+
+      //
+      // Unmap from the source unless it keeps the region (it is also a
+      // destination) and the rule does not ask for a clear.
+      //
+      if (IsACVMTypeSmmu (eSrcVMTemp)) {
+        if (!ACIsVminVmList (eSrcVMTemp, eDestinationVmList, uNumDestinationVm) || (pRuleInfo->bClear == TRUE)) {
+          result = VMUnmap_NoCommit_Forced (eSrcVMTemp, attr.uOutputAddr, attr.uSize);
+          if (result != E_SUCCESS) {
+            return AC_ERR_VM_UNMAP_FAIL2;
+          }
+        }
+      }
+
+      if ((bMemClearDone != TRUE) && pRuleInfo->bClear) {
+        eRetVal = ACClearMemory (pRuleInfo, eSrcVMTemp, attr, eSourceVmCfg);
+        if (eRetVal != AC_SUCCESS) {
+          return eRetVal;
+        }
+
+        bMemClearDone = TRUE;
+      }
+
+      if (bUnmapFromHyp && (bUnmapFromHypDone != TRUE)) {
+        result = ACUnmapFromHypForicbly (pMappings[i].IPAaddr, attr.uSize);
+        if (result != E_SUCCESS) {
+          return AC_ERR_VM_UNMAP_FAIL3;
+        }
+
+        bUnmapFromHypDone = TRUE;
+      }
+    }
+
+    //
+    // Drop the region from the bookkeeping tables. A shared (SHM bridge)
+    // region is only tracked in the shared table.
+    //
+    eStatus = ACIsMemoryCompletelyPartofList (pSharedMemoryTableHead, attr.uOutputAddr, attr.uSize);
+    if (eStatus == AC_COMPLETE) {
+      if (ACRemoveMemoryFromMemoryList (&pSharedMemoryTableHead, attr.uOutputAddr, attr.uSize) != AC_SUCCESS) {
+        return AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
+      }
+
+      continue;
+    }
+
+    if (eStatus == AC_PARTIAL) {
+      return AC_ERR_OVERLAPPING_MEMORY;
+    }
+
+    eStatus = ACIsMemoryCompletelyPartofList (pHlosUnmappedMemoryTableHead, attr.uOutputAddr, attr.uSize);
+    if (eStatus == AC_COMPLETE) {
+      if (ACRemoveMemoryFromMemoryList (&pHlosUnmappedMemoryTableHead, attr.uOutputAddr, attr.uSize) != AC_SUCCESS) {
+        return AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
+      }
+    } else if (eStatus == AC_PARTIAL) {
+      return AC_ERR_OVERLAPPING_MEMORY;
+    }
+
+    eStatus = ACIsMemoryCompletelyPartofList (pMasterSideMPUProtectedMemoryTableHead, attr.uOutputAddr, attr.uSize);
+    if (eStatus == AC_COMPLETE) {
+      if (ACRemoveMemoryFromMemoryList (&pMasterSideMPUProtectedMemoryTableHead, attr.uOutputAddr, attr.uSize) != AC_SUCCESS) {
+        return AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
+      }
+    } else if (eStatus == AC_PARTIAL) {
+      return AC_ERR_OVERLAPPING_MEMORY;
+    }
+
+    eStatus = ACIsMemoryCompletelyPartofList (pSharedVMMemoryTableHead, attr.uOutputAddr, attr.uSize);
+    if (eStatus == AC_COMPLETE) {
+      if (ACRemoveMemoryFromMemoryList (&pSharedVMMemoryTableHead, attr.uOutputAddr, attr.uSize) != AC_SUCCESS) {
+        return AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
+      }
+    } else if (eStatus == AC_PARTIAL) {
+      return AC_ERR_OVERLAPPING_MEMORY;
+    }
+  }
+
+  return AC_SUCCESS;
+}
+
+/**
+  Forward an assign to TZ (TZ_MEM_PROT_ASSIGN_ID) with page-aligned regions,
+  through uncached buffers shared with TZ.
+
+  Inlined into ACSmmuMapMemoryRange in stock (no symbol).
+
+  @return AC_SUCCESS, the TZ status, AC_ERR_TZ_ASSIGN_SMC_FAILED or
+          AC_ERR_UNCACHED_ALLOC_FAILED.
+**/
+static inline __attribute__ ((always_inline)) int
+ACSmmuTZAssignExt (
+  hyp_memprot_ipa_info_t         *pMappings,
+  uint32                         uNumMappings,
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
+  uint32                         uNumDestinationVm,
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  uint64                         *pOutPutAddresses
+  )
+{
+  AC_ERROR_CODE                  eRetVal;
+  int                            i;
+  uint64                         uEndAddress;
+  hyp_smc_rsp_t                  rsp;
+  hyp_memprot_dstVM_perm_info_t  *destVMlist;
+  hyp_memprot_ipa_info_t         *IPAinfo;
+  uint32                         *pSrcVmList;
+
+  destVMlist = (hyp_memprot_dstVM_perm_info_t *)ACSmmuAllocateMemory_UnCached (uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+  if (destVMlist == NULL) {
+    return AC_ERR_UNCACHED_ALLOC_FAILED;
+  }
+
+  IPAinfo = (hyp_memprot_ipa_info_t *)ACSmmuAllocateMemory_UnCached (uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+  if (IPAinfo == NULL) {
+    ACSmmuFreeMemory_Aligned ((uint64 *)destVMlist, uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+    return AC_ERR_UNCACHED_ALLOC_FAILED;
+  }
+
+  pSrcVmList = (uint32 *)ACSmmuAllocateMemory_UnCached (uNumSourceVm * sizeof (uint32));
+  if (pSrcVmList == NULL) {
+    ACSmmuFreeMemory_Aligned ((uint64 *)destVMlist, uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+    ACSmmuFreeMemory_Aligned ((uint64 *)IPAinfo, uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+    return AC_ERR_UNCACHED_ALLOC_FAILED;
+  }
+
+  // TZ works on whole pages of physical memory.
+  for (i = 0; i < uNumMappings; i++) {
+    uint64  uStartAddress = (pOutPutAddresses != NULL) ? pOutPutAddresses[i] : pMappings[i].IPAaddr;
+
+    uEndAddress = uStartAddress + pMappings[i].IPAsize;
+    if ((uEndAddress & AC_PAGE_MASK) != 0) {
+      uEndAddress = (uEndAddress + AC_PAGE_MASK) & ~AC_PAGE_MASK;
+    }
+
+    IPAinfo[i].IPAaddr = uStartAddress & ~AC_PAGE_MASK;
+    IPAinfo[i].IPAsize = uEndAddress - (uStartAddress & ~AC_PAGE_MASK);
+  }
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    destVMlist[i].dstVM     = pDestinationVMList[i].dstVM;
+    destVMlist[i].dstVMperm = pDestinationVMList[i].dstVMperm;
+    destVMlist[i].ctx       = pDestinationVMList[i].ctx;
+    destVMlist[i].ctxsize   = pDestinationVMList[i].ctxsize;
+  }
+
+  for (i = 0; i < uNumSourceVm; i++) {
+    pSrcVmList[i] = pSourceVmList[i];
+  }
+
+  if (hyp_make_smc (
+        TZ_MEM_PROT_ASSIGN_ID,
+        TZ_MEM_PROT_ASSIGN_PARAM_ID,
+        0x7FFFFFFFu,
+        1u,
+        1u,
+        IPAinfo,
+        uNumMappings * sizeof (hyp_memprot_ipa_info_t),
+        pSrcVmList,
+        uNumSourceVm * sizeof (uint32),
+        destVMlist,
+        uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t),
+        0,
+        &rsp
+        ) != 0)
+  {
+    eRetVal = AC_ERR_TZ_ASSIGN_SMC_FAILED;
+  } else {
+    eRetVal = (AC_ERROR_CODE)rsp.data[0];
+  }
+
+  ACSmmuFreeMemory_Aligned ((uint64 *)destVMlist, uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+  ACSmmuFreeMemory_Aligned ((uint64 *)IPAinfo, uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+  ACSmmuFreeMemory_Aligned ((uint64 *)pSrcVmList, uNumSourceVm * sizeof (uint32));
+  return eRetVal;
+}
+/**
+  Tell whether a region given to HLOS must also be mapped in the hypervisor
+  stage 1 (HLOS mapped in EL2): when it comes from TZ, the modem, TZ/HLOS
+  unmapped or SPSS, or when HLOS alone receives it from non content-protection VMs.
+
+  Inlined into ACSmmuMapMemoryRange (through ACSmmuMapAndUpdateListExt) in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) bool32
+ACSmmuCheckForMapToEL2 (
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
+  uint32                         uNumDestinationVm
+  )
+{
+  ACVirtualMachineId  eDestinationVmList[AC_VM_LAST];
+  bool32              bHlosInDestList;
+  bool32              bCPZInsrcList = FALSE;
+  uint32              i;
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    eDestinationVmList[i] = (ACVirtualMachineId)pDestinationVMList[i].dstVM;
+  }
+
+  for (i = 0; i < uNumSourceVm; i++) {
+    switch (pSourceVmList[i]) {
+      case AC_VM_CP_TOUCH:
+      case AC_VM_CP_BITSTREAM:
+      case AC_VM_CP_PIXEL:
+      case AC_VM_CP_NON_PIXEL:
+      case AC_VM_CP_CAMERA:
+      case AC_VM_CP_SECDISP:
+      case AC_VM_CP_APP:
+      case AC_VM_WLAN_COPYENG:
+      case AC_VM_CP_NPU:
+      case AC_VM_CP_CDSP:
+        bCPZInsrcList = TRUE;
+        break;
+      default:
+        break;
+    }
+  }
+
+  bHlosInDestList = ACIsVminVmList (AC_VM_HLOS, eDestinationVmList, uNumDestinationVm);
+  if (  bHlosInDestList
+     && (  ACIsVminVmList (AC_VM_TZ, pSourceVmList, uNumSourceVm)
+        || ACIsVminVmList (AC_VM_MSS_MSA, pSourceVmList, uNumSourceVm)
+        || ACIsVminVmList (AC_VM_TZ_UNMAPPED, pSourceVmList, uNumSourceVm)
+        || ACIsVminVmList (AC_VM_HLOS_UNMAPPED, pSourceVmList, uNumSourceVm)
+        || ACIsVminVmList (AC_VM_SPSS_SP, pSourceVmList, uNumSourceVm)
+        || ((uNumDestinationVm == 1) && !bCPZInsrcList)))
+  {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+/**
+  Second half of an assign: map every region in the destination VM stage 2s
+  (and the hypervisor stage 1 when needed) and record it in the bookkeeping
+  table that matches the destination.
+
+  Inlined into ACSmmuMapMemoryRange in stock (no symbol).
+
+  @return AC_SUCCESS, AC_ERR_SMMU_CFG_TYPE_INVALID, AC_ERR_VM_MAP_FAIL3 or
+          AC_ERR_ADD_MEMORY_FROM_LIST_FAIL.
+**/
+static inline __attribute__ ((always_inline)) int
+ACSmmuMapAndUpdateListExt (
+  ACRulesInfo                    *pRuleInfo,
+  ACVirtualMachineId             *pSourceVmList,
+  uint32                         uNumSourceVm,
+  hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
+  uint32                         uNumDestinationVm,
+  hyp_memprot_ipa_info_t         *pMappings,
+  uint32                         uNumMappings,
+  uint64                         *pOutPutAddresses,
+  ACDestinationAttrType          *pDestinationAttrInfo
+  )
+{
+  ACVirtualMachineId   eDestinationVmList[AC_VM_LAST];
+  IxErrnoType          result;
+  AC_ERROR_CODE        eRetVal   = AC_ERR_ADD_MEMORY_FROM_LIST_FAIL;
+  bool32               bMapToHyp = FALSE;
+  bool32               bHlosROMemory;
+  ACSmmuCfgType        eSourceVmCfg;
+  uint32               j;
+  uint64               uSharedVmMask;
+  uint64               uReadVmMask;
+  uint64               uWriteVmMask;
+  uint32               uDestVMTemp;
+  uint32               i;
+  ACMapAttributesType  attr;
+  ACMapAddrType        mem_info;
+  ACMapAttributesType  hypattr;
+
+  eSourceVmCfg = ACSmmuGetVmCfgType (ACSharedVMConversion (pSourceVmList[0]));
+  if (eSourceVmCfg > AC_SMMU_IPA_NOT_EQUALS_PA) {
+    return AC_ERR_SMMU_CFG_TYPE_INVALID;
+  }
+
+  if (bHlosRegionMappedinEl2) {
+    bMapToHyp = ACSmmuCheckForMapToEL2 (pSourceVmList, uNumSourceVm, pDestinationVMList, uNumDestinationVm);
+  }
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    eDestinationVmList[i] = (ACVirtualMachineId)pDestinationVMList[i].dstVM;
+  }
+
+  uSharedVmMask = ACConvertVmlistToMask (eDestinationVmList, uNumDestinationVm);
+  uReadVmMask   = ACConvertVmlistToReadMask (pDestinationVMList, uNumDestinationVm);
+  uWriteVmMask  = ACConvertVmlistToWriteMask (pDestinationVMList, uNumDestinationVm);
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    uDestVMTemp       = ACSharedVMConversion ((ACVirtualMachineId)pDestinationVMList[i].dstVM);
+    attr.uPermissions = pDestinationVMList[i].dstVMperm;
+    if (pDestinationAttrInfo != NULL) {
+      attr.eShareability  = pDestinationAttrInfo[i].eShareability;
+      attr.eMemAttributes = pDestinationAttrInfo[i].eMemAttributes;
+    } else {
+      attr.eShareability  = AC_MEMORY_SHAREABLE_NONE;
+      attr.eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
+    }
+
+    // HLOS read-only regions are recorded while booting (pHlosROMemoryTableHead).
+    bHlosROMemory = (uDestVMTemp == AC_VM_HLOS) && (pDestinationVMList[i].dstVMperm == VM_PERM_R);
+
+    for (j = 0; j < uNumMappings; j++) {
+      attr.uSize       = pMappings[j].IPAsize;
+      attr.uInputAddr  = pMappings[j].IPAaddr;
+      attr.uOutputAddr = (pOutPutAddresses != NULL) ? pOutPutAddresses[j] : pMappings[j].IPAaddr;
+      ACSmmuUpdateDefaultAttr (&attr);
+
+      if (IsACVMTypeSmmu (uDestVMTemp)) {
+        if (bMapToHyp) {
+          hypattr.uSize          = attr.uSize;
+          hypattr.uInputAddr     = attr.uInputAddr;
+          hypattr.uOutputAddr    = attr.uOutputAddr;
+          hypattr.uPermissions   = VM_PERM_RW;
+          hypattr.eShareability  = AC_MEMORY_SHAREABLE_INNER;
+          hypattr.eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
+          if (VMMap_NoCommit_Forced (AC_VM_HYP, (const VMMapAttr_t *)&hypattr) != E_SUCCESS) {
+            return AC_ERR_VM_MAP_FAIL3;
+          }
+
+          VMCommitMappings (AC_VM_HYP);
+        }
+
+        result = VMMap_NoCommit_Forced (uDestVMTemp, (const VMMapAttr_t *)&attr);
+        if (result != E_SUCCESS) {
+          hyp_log (3u, "VMMap_NoCommit failed %x", result);
+          return AC_ERR_VM_MAP_FAIL3;
+        }
+      }
+
+      if (bHlosROMemory && !bHypColdBootComplete) {
+        mem_info.uSize       = attr.uSize;
+        mem_info.uInputAddr  = attr.uInputAddr;
+        mem_info.uOutputAddr = attr.uOutputAddr;
+        if (ACAddMemoryInMemoryList (&pHlosROMemoryTableHead, &mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
+          return eRetVal;
+        }
+      }
+    }
+  }
+
+  //
+  // Record the regions: shared between VMs, owned by a shared VM, protected by
+  // a master-side MPU, or given to HLOS unmapped.
+  //
+  for (j = 0; j < uNumMappings; j++) {
+    ACMemoryInfoType  **pMemoryListHead = NULL;
+
+    mem_info.uSize       = pMappings[j].IPAsize;
+    mem_info.uInputAddr  = pMappings[j].IPAaddr;
+    mem_info.uOutputAddr = (pOutPutAddresses != NULL) ? pOutPutAddresses[j] : pMappings[j].IPAaddr;
+    if (uNumDestinationVm > 1) {
+      pMemoryListHead = &pSharedMemoryTableHead;
+    } else if (ACIsSharedVM ((ACVirtualMachineId)pDestinationVMList[0].dstVM)) {
+      pMemoryListHead = &pSharedVMMemoryTableHead;
+    } else if (ACTypeIs ((ACVirtualMachineId)pDestinationVMList[0].dstVM, AC_MASTER_XPU)) {
+      pMemoryListHead = &pMasterSideMPUProtectedMemoryTableHead;
+    } else if (pDestinationVMList[0].dstVM == AC_VM_HLOS_UNMAPPED) {
+      pMemoryListHead = &pHlosUnmappedMemoryTableHead;
+    }
+
+    if (pMemoryListHead != NULL) {
+      if (ACAddMemoryInMemoryList (pMemoryListHead, &mem_info, uSharedVmMask, uReadVmMask, uWriteVmMask, AC_VM_NONE, 0, 0) != AC_SUCCESS) {
+        return AC_ERR_ADD_MEMORY_FROM_LIST_FAIL;
+      }
+    }
+  }
+
+  return AC_SUCCESS;
+}
+
+/**
+  hyp_assign_phys: move regions from the source VMs to the destination VMs.
+  Validates the request against the rules and the current ownership, unmaps
+  the regions from the sources, forwards the assign to TZ when needed, then
+  maps them in the destinations.
+
+  Original: 0x8573659c
+**/
 int
 ACSmmuMapMemoryRange (
   hyp_memprot_dstVM_perm_info_t  *pDestinationVMList,
@@ -1164,1073 +1740,192 @@ ACSmmuMapMemoryRange (
   ACDestinationAttrType          *pDestinationAttrInfo
   )
 {
-  uint32                         value;
-  uint32                         *vmList;
-  hyp_memprot_dstVM_perm_info_t  *pVMList2;
-  void                           *ptr;
-  AC_ERROR_CODE                  status;
-  uint64                         size2;
-  int64                          value2;
-  ACVirtualMachineId             *acVirtualMachineId;
-  uint64                         value3;
-  uint32                         dstVM;
-  uint32                         value4;
-  uint8                          *p_IPAsize;
-  ACVirtualMachineId             acSharedVMConversion;
-  ACSmmuCfgType                  VmCfgType;
-  ACVirtualMachineId             acSharedVMConversion2;
-  ACSmmuCfgType                  eDestinationVmCfg;
-  void                           *pNode;
-  uint32                         value5;
-  int64                          i;
-  ACVirtualMachineId             vmid;
-  int64                          value6;
-  int64                          value7;
-  ACVirtualMachineId             vmid2;
-  ACRulesInfo                    *pRuleInfo;
-  _BOOL4                         flag;
-  hyp_memprot_dstVM_perm_info_t  *acAllocateMemory;
-  int64                          value8;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo;
-  uint32                         *ptr2;
-  uint32                         dstVM2;
-  uint64                         value9;
-  hyp_memprot_ipa_info_t         *hypMemprotIpaInfo;
-  uint64                         *ptr3;
-  hyp_memprot_ipa_info_t         *hypMemprotIpaInfo2;
-  uint32                         value10;
-  uint32                         value11;
-  uint64                         value12;
-  _BOOL4                         flag2;
-  uint8                          *ptr4;
-  int64                          value13;
-  ACVirtualMachineId             *acVirtualMachineId2;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo2;
-  ACVirtualMachineId             dstVM3;
-  int64                          value14;
-  ACMapAttributesType            *acMapAttributes;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo3;
-  uint32                         dstVM4;
-  uint32                         acIsVminVmList;
-  uint32                         acIsVminVmList2;
-  int64                          value15;
-  uint32                         value16;
-  int                            value17;
-  ACVirtualMachineId             eVm;
+  ACVirtualMachineId             eDestinationVmList[AC_VM_LAST];
+  bool32                         bCallToTz;
+  bool32                         bExternalFlag;
+  AC_ERROR_CODE                  eRetVal;
+  hyp_memprot_dstVM_perm_info_t  *pSourceVMAndPermList = NULL;
+  uint32                         j;
+  uint32                         i;
   ACSmmuCfgType                  eSourceVmCfg;
-  AC_ERROR_CODE                  OutPutAddress;
-  uint64_t                       uOutputAddr;
-  uint64                         uSize;
-  uint64                         value18;
-  uint64                         value19;
-  size_t                         len;
-  uint64_t                       size;
-  uint64_t                       lobyte;
-  uint64_t                       uSize2;
-  uint64_t                       outputAddr;
-  uint32                         acIsMemoryCompletelyPartofList;
-  uint32                         acIsMemoryCompletelyPartofList2;
-  ACMemoryInfoType               **pSourceVMAndPermList;
-  uint32                         acIsMemoryCompletelyPartofList3;
-  uint32                         acIsMemoryCompletelyPartofList4;
-  uint64                         *buffer2;
-  uint64                         *allocBufferShmBridge;
-  uint64                         size3;
-  uint64                         *pBuffer;
-  uint8                          *ptr5;
-  int64                          value20;
-  uint64                         *ptr6;
-  _BYTE                          *ptr7;
-  uint8                          *ptr8;
-  uint8                          byteValue;
-  uint8                          byteValue2;
-  uint8                          byteValue3;
-  uint8                          byteValue4;
-  uint8                          byteValue5;
-  _BYTE                          *ptr9;
-  uint8                          byteValue6;
-  uint16                         value21;
-  uint8                          byteValue7;
-  uint32                         value22;
-  uint8                          byteValue8;
-  uint16                         value23;
-  uint8                          byteValue9;
-  uint8                          byteValue10;
-  uint8                          *ptr10;
-  uint8                          byteValue11;
-  uint8                          byteValue12;
-  uint32                         value24;
-  uint8                          byteValue13;
-  uint64                         value25;
-  uint8                          byteValue14;
-  uint64                         value26;
-  uint32                         value27;
-  short                          value28;
-  _BYTE                          *ptr11;
-  uint64                         value29;
-  _BYTE                          *ptr12;
-  uint64                         value30;
-  _BYTE                          *ptr13;
-  _BYTE                          *ptr14;
-  int64                          value31;
-  uint64                         *p_ctx;
-  uint64                         *ptr15;
-  int                            value32;
-  int                            value33;
-  uint64                         value34;
-  int                            value35;
-  int64                          value36;
-  uint64                         *ptr16;
-  uint32                         *ptr17;
-  int                            value37;
-  int                            smc;
-  uint64                         *buffer3;
-  uint64                         size4;
-  ACVirtualMachineId             acSharedVMConversion3;
-  int                            value38;
-  int64                          value39;
-  ACMapAttributesType            *acMapAttributes2;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo4;
-  uint32                         dstVM5;
-  int64                          value40;
-  int                            value41;
-  uint32                         *ptr18;
-  int                            value42;
-  char                           byteValue15;
-  int64                          value43;
-  ACVirtualMachineId             *acVirtualMachineId3;
-  hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo5;
-  ACVirtualMachineId             dstVM6;
-  uint32                         *p_dstVMperm;
-  ACMemoryAttributesType         *p_eMemAttributes;
-  ACVirtualMachineId             acSharedVMConversion4;
-  uint32                         value44;
-  ACVirtualMachineId             vm;
-  ACMemoryAttributesType         eMemAttributes2;
-  hyp_memprot_ipa_info_t         *hypMemprotIpaInfo3;
-  uint64                         *ptr19;
-  uint64                         value45;
-  hyp_memprot_ipa_info_t         *hypMemprotIpaInfo4;
-  IxErrnoType                    result;
-  uint64                         value47;
-  uint8                          *ptr20;
-  uint64                         uInputAddr2;
-  uint64                         addr;
-  uint64                         uSize3;
-  const ACMapAddrType            *attr2;
-  ACMemoryInfoType               **pMemoryListHead;
-  ACVirtualMachineId             eVm2;
-  uint32                         value48;
-  ACSharedVMType                 *acSharedVMList;
-  uint32                         value49;
-  char                           byteValue16;
-  ACSmmuCfgType                  acSmmuCfg;
-  int                            value50;
-  uint64                         value51;
-  int                            value52;
-  int                            value53;
-  _BOOL4                         uWriteVmMask;
-  uint64                         uWriteVmMaska;
-  uint64                         Mask;
-  ACRulesInfo                    *acRulesInfo;
-  int                            value54;
-  uint64                         uSharedVmMask;
-  ACSmmuCfgType                  buffer;
-  hyp_memprot_ipa_info_t         *buffera;
-  uint64                         *bufferc;
-  bool                           bufferb;
-  uint32                         uNumDestVM;
-  hyp_memprot_dstVM_perm_info_t  *pVMList;
-  uint64                         *ptr21;
-  uint64                         value55;
+  ACSmmuCfgType                  eDestinationVmCfg;
+  ACRulesInfo                    *pRuleInfo;
   ACMapAddrType                  attr;
-  _BYTE                          d[40];
-  ACMapAddrType                  mem_info;
-  _QWORD                         buffer4[3];
-  bool32                         ns[2];
-  uint64                         value56;
-  uint64                         value57;
-  VMMapStatus_t                  pMapStatus[2];
-  uint64                         value58;
-  uint64                         value59;
-  VMMapAttr_t                    sizevar;
-  ACVirtualMachineId             eVM[48];
-  ACVirtualMachineId             eDestinationVmList[48];
-  ACMapAttributesType            VMList[4];
 
-  value    = uNumSourceVm;
-  vmList   = pSourceVmList;
-  pVMList2 = pDestinationVMList;
-  if (4 * (uint64)uNumMappings < uNumMappings) {
-    ptr    = 0;
-    status = AC_ERR_NUM_MAPPING_OVERFLOW;
-    goto LABEL_21;
+  if ((uint64)uNumMappings * sizeof (uint32) < uNumMappings) {
+    eRetVal = AC_ERR_NUM_MAPPING_OVERFLOW;
+    goto Exit;
   }
 
-  if (uNumSourceVm > 0x2F) {
-    ptr    = 0;
-    status = AC_ERR_SRC_NUM_INVALID;
-    goto LABEL_21;
+  if (uNumSourceVm >= AC_VM_LAST) {
+    eRetVal = AC_ERR_SRC_NUM_INVALID;
+    goto Exit;
   }
 
-  ptr    = 0;
-  status = AC_ERR_VALIDATION_FAIL1;
-  if (pDestinationVMList && uNumDestinationVm) {
-    if (uNumDestinationVm > 0x2F) {
-      ptr    = 0;
-      status = AC_ERR_DST_NUM_INVALID;
-      goto LABEL_21;
+  if ((pDestinationVMList == NULL) || (uNumDestinationVm == 0)) {
+    eRetVal = AC_ERR_VALIDATION_FAIL1;
+    goto Exit;
+  }
+
+  if (uNumDestinationVm >= AC_VM_LAST) {
+    eRetVal = AC_ERR_DST_NUM_INVALID;
+    goto Exit;
+  }
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    eDestinationVmList[i] = (ACVirtualMachineId)pDestinationVMList[i].dstVM;
+  }
+
+  if ((pSourceVmList == NULL) || (uNumSourceVm == 0) || (pMappings == NULL) || (uNumMappings == 0)) {
+    eRetVal = AC_ERR_VALIDATION_FAIL1;
+    goto Exit;
+  }
+
+  for (i = 0; i < uNumMappings; i++) {
+    if ((pMappings[i].IPAsize >> 32) != 0) {
+      eRetVal = AC_ERR_SIZE_GREATER_THAN_32BITS;
+      goto Exit;
+    }
+  }
+
+  eSourceVmCfg      = ACSmmuGetVmCfgType (ACSharedVMConversion ((ACVirtualMachineId)pSourceVmList[0]));
+  eDestinationVmCfg = ACSmmuGetVmCfgType (ACSharedVMConversion (eDestinationVmList[0]));
+  if ((eSourceVmCfg > AC_SMMU_IPA_NOT_EQUALS_PA) || (eDestinationVmCfg > AC_SMMU_IPA_NOT_EQUALS_PA)) {
+    eRetVal = AC_ERR_SMMU_CFG_TYPE_INVALID;
+    goto Exit;
+  }
+
+  bExternalFlag = (pOutPutAddresses == NULL);
+  pRuleInfo     = ACHypAssignFindAndValidateRule (
+                    pSourceVmList,
+                    uNumSourceVm,
+                    pDestinationVMList,
+                    uNumDestinationVm,
+                    bExternalFlag,
+                    pMappings,
+                    uNumMappings
+                    );
+  if (pRuleInfo == NULL) {
+    eRetVal = AC_ERR_RULE_NOT_FOUND;
+    goto Exit;
+  }
+
+  // TZ performs the assign unless the hypervisor owns SHM bridges and neither modem nor RPM is involved.
+  bCallToTz = !bSHMBridgeHypEnabled
+              || ACIsVminVmList (AC_VM_MSS_MSA, (ACVirtualMachineId *)pSourceVmList, uNumSourceVm)
+              || ACIsVminVmList (AC_VM_RPM, (ACVirtualMachineId *)pSourceVmList, uNumSourceVm)
+              || ACIsVminVmList (AC_VM_MSS_MSA, eDestinationVmList, uNumDestinationVm)
+              || ACIsVminVmList (AC_VM_RPM, eDestinationVmList, uNumDestinationVm);
+
+  pSourceVMAndPermList = (hyp_memprot_dstVM_perm_info_t *)ACAllocateMemory (uNumSourceVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+  if (pSourceVMAndPermList == NULL) {
+    eRetVal = AC_ERR_NULL_POINTER;
+    goto Exit;
+  }
+
+  for (j = 0; j < uNumSourceVm; j++) {
+    pSourceVMAndPermList[j].dstVM = pSourceVmList[j];
+  }
+
+  for (i = 0; i < uNumMappings; i++) {
+    attr.uInputAddr  = pMappings[i].IPAaddr;
+    attr.uOutputAddr = (pOutPutAddresses != NULL) ? pOutPutAddresses[i] : pMappings[i].IPAaddr;
+    attr.uSize       = pMappings[i].IPAsize;
+    eRetVal          = ACSmmuCheckIfVMsOwnTheRegion (pSourceVMAndPermList, uNumSourceVm, &attr, bExternalFlag);
+    if (eRetVal != AC_SUCCESS) {
+      goto Exit;
+    }
+  }
+
+  for (i = 0; i < uNumDestinationVm; i++) {
+    if ((pDestinationVMList[i].dstVM >= AC_VM_LAST) || (pDestinationVMList[i].dstVM == AC_VM_ALL)) {
+      hyp_log (3u, "Incorrect Dest VM");
+      eRetVal = AC_ERR_INCORRECT_VM;
+      goto Exit;
     }
 
-    size2              = 0;
-    value2             = 0;
-    acVirtualMachineId = eVM;
-    value3             = -1;
-    do {
-      dstVM = pDestinationVMList[size2 / 0x18].dstVM;
-      ++value2;
-      ++value3;
-      size2                += 24LL;
-      *acVirtualMachineId++ = dstVM;
-    } while (value2 != uNumDestinationVm);
-
-    ptr    = 0;
-    status = AC_ERR_VALIDATION_FAIL1;
-    if (pSourceVmList) {
-      if (uNumSourceVm && pMappings && uNumMappings) {
-        value4    = 0;
-        p_IPAsize = (uint8 *)&pMappings->IPAsize;
-        status    = AC_ERR_SIZE_GREATER_THAN_32BITS;
-        do {
-          if ((uint16)(p_IPAsize[4] | (p_IPAsize[5] << 8))
-              | ((uint16)(p_IPAsize[6] | (p_IPAsize[7] << 8)) << 16))
-          {
-            ptr = 0;
-            goto LABEL_21;
-          }
-
-          ++value4;
-          p_IPAsize += 16;
-        } while (value4 < uNumMappings);
-
-        value55               = uNumMappings;
-        uNumDestVM            = uNumDestinationVm;
-        acSharedVMConversion  = ACSharedVMConversion ((ACVirtualMachineId)*pSourceVmList);
-        VmCfgType             = ACSmmuGetVmCfgType (acSharedVMConversion);
-        acSharedVMConversion2 = ACSharedVMConversion (eVM[0]);
-        eDestinationVmCfg     = ACSmmuGetVmCfgType (acSharedVMConversion2);
-        if ((eDestinationVmCfg | (uint32)VmCfgType) > 1) {
-          value             = uNumSourceVm;
-          pNode             = 0;
-          uNumDestinationVm = uNumDestVM;
-          ptr               = 0;
-          status            = AC_ERR_SMMU_CFG_TYPE_INVALID;
-          goto LABEL_23;
-        }
-
-        value     = uNumSourceVm;
-        pRuleInfo = ACHypAssignFindAndValidateRule (
-                      vmList,
-                      uNumSourceVm,
-                      pVMList2,
-                      uNumDestVM,
-                      pOutPutAddresses == 0,
-                      pMappings,
-                      uNumMappings
-                      );
-        ptr = pRuleInfo;
-        if (pRuleInfo) {
-          buffer      = eDestinationVmCfg;
-          acRulesInfo = pRuleInfo;
-          flag        = !bSHMBridgeHypEnabled
-                        || ACIsVminVmList (AC_VM_MSS_MSA, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                        || ACIsVminVmList (AC_VM_RPM, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                        || ACIsVminVmList (AC_VM_MSS_MSA, eVM, uNumDestVM)
-                        || ACIsVminVmList (AC_VM_RPM, eVM, uNumDestVM);
-          acAllocateMemory = (hyp_memprot_dstVM_perm_info_t *)ACAllocateMemory (24LL * uNumSourceVm);
-          if (acAllocateMemory) {
-            value8                  = 0;
-            uWriteVmMask            = flag;
-            hypMemprotDstVMPermInfo = acAllocateMemory;
-            pVMList                 = acAllocateMemory;
-            ptr21                   = pOutPutAddresses;
-            ptr2                    = vmList;
-            do {
-              dstVM2 = *ptr2++;
-              ++value8;
-              hypMemprotDstVMPermInfo->dstVM = dstVM2;
-              ++hypMemprotDstVMPermInfo;
-            } while (value8 != uNumSourceVm);
-
-            value9            = 0;
-            hypMemprotIpaInfo = pMappings;
-            ptr3              = ptr21;
-            do {
-              attr.uInputAddr = hypMemprotIpaInfo->IPAaddr;
-              if (ptr21) {
-                hypMemprotIpaInfo2 = (hyp_memprot_ipa_info_t *)ptr3;
-              } else {
-                hypMemprotIpaInfo2 = hypMemprotIpaInfo;
-              }
-
-              attr.uSize = hypMemprotIpaInfo->IPAsize;
-              attr.uOutputAddr = hypMemprotIpaInfo2->IPAaddr;
-              status                     = ACSmmuCheckIfVMsOwnTheRegion (pVMList, uNumSourceVm, &attr, 0); // bExternalFlag is unused by the callee
-              if (status) {
-                goto LABEL_225;
-              }
-
-              ++value9;
-              ++ptr3;
-              ++hypMemprotIpaInfo;
-            } while (value9 < value55);
-
-            value   = uNumSourceVm;
-            value10 = 0;
-            ptr     = pVMList;
-            do {
-              value11 = pVMList2[value10].dstVM;
-              if ((value11 > 0x2F) || (value11 == 23)) {
-                hyp_log (3u, "Incorrect Dest VM", uNumDestVM, ptr21, value55, pMappings, (uint32)buffer);
-                uNumDestinationVm = uNumDestVM;
-                status            = AC_ERR_INCORRECT_VM;
-                goto LABEL_21;
-              }
-
-              value12 = 0;
-              flag2   = buffer == AC_SMMU_IPA_EQUALS_PA && ptr21 != 0 && value11 != 14;
-              ptr4    = (uint8 *)pMappings;
-              do {
-                if (  flag2
-                   && ((*ptr4
-                        | (uint16)(ptr4[1] << 8)
-                        | ((uint16)(ptr4[2] | (ptr4[3] << 8)) << 16)
-                        | ((uint64)((uint16)(ptr4[4] | (ptr4[5] << 8))
-                                    | ((uint16)(ptr4[6] | (ptr4[7] << 8)) << 16)) << 32)) != ptr21[value12]))
-                {
-                  hyp_log (3u, "Mismatch in i/o & o/p address", uNumDestVM, ptr21, value55, pMappings);
-                  uNumDestinationVm = uNumDestVM;
-                  status            = AC_ERR_IO_ADDRESS_MISMATCH;
-                  goto LABEL_21;
-                }
-
-                ++value12;
-                ptr4 += 16;
-              } while (value12 < value55);
-
-              ++value10;
-            } while (value10 < uNumDestVM);
-
-            value13                  = 0;
-            acVirtualMachineId2      = eDestinationVmList;
-            hypMemprotDstVMPermInfo2 = pVMList2;
-            do {
-              dstVM3 = hypMemprotDstVMPermInfo2->dstVM;
-              ++hypMemprotDstVMPermInfo2;
-              ++value13;
-              *acVirtualMachineId2++ = dstVM3;
-            } while (value13 != value2);
-
-            if (bHlosRegionMappedinEl2) {
-              value14                  = 0;
-              acMapAttributes          = VMList;
-              hypMemprotDstVMPermInfo3 = pVMList2;
-              do {
-                dstVM4 = hypMemprotDstVMPermInfo3->dstVM;
-                ++hypMemprotDstVMPermInfo3;
-                ++value14;
-                LODWORD (acMapAttributes->uSize) = dstVM4;
-                acMapAttributes                  = (ACMapAttributesType *)((char *)acMapAttributes + 4);
-              } while (value14 != value2);
-
-              acIsVminVmList  = ACIsVminVmList (AC_VM_HLOS, (ACVirtualMachineId *)vmList, uNumSourceVm);
-              acIsVminVmList2 = ACIsVminVmList (AC_VM_HYP, (ACVirtualMachineId *)VMList, uNumDestVM);
-              if (acIsVminVmList) {
-                byteValue16 = 1;
-                if (ACIsVminVmList (AC_VM_TZ, (ACVirtualMachineId *)VMList, uNumDestVM)) {
-LABEL_82:
-                  value49 = 0;
-                  status  = AC_ERR_SMMU_CFG_TYPE_INVALID;
-                  buffera = pMappings;
-                  while (1) {
-                    value15                     = 0;
-                    value52                     = 0;
-                    sizevar.inputAddr = buffera->IPAaddr;
-                    value16                     = uNumSourceVm;
-                    value50                     = 0;
-                    sizevar.size = buffera->IPAsize;
-                    do {
-                      value17      = value15;
-                      eVm          = ACSharedVMConversion ((ACVirtualMachineId)vmList[value15]);
-                      eSourceVmCfg = ACSmmuGetVmCfgType (eVm);
-                      if ((uint32)eSourceVmCfg > AC_SMMU_IPA_NOT_EQUALS_PA) {
-                        goto LABEL_138;
-                      }
-
-                      acSmmuCfg = eSourceVmCfg;
-                      if (eSourceVmCfg) {
-                        OutPutAddress = ACSmmuGetOutPutAddress (
-                                          eVm,
-                                          buffera->IPAaddr,
-                                          buffera->IPAsize,
-                                          &sizevar.outputAddr
-                                          );
-                        if (OutPutAddress) {
-                          status = OutPutAddress;
-                          goto LABEL_139;
-                        }
-                      } else {
-                        sizevar.outputAddr = buffera->IPAaddr;
-                      }
-
-                      if (  IsACVMTypeSmmu (eVm)
-                         && (!ACIsVminVmList (eVm, eDestinationVmList, uNumDestVM) || (acRulesInfo->bClear == 1))
-                         && VMUnmap_NoCommit_Forced (eVm, sizevar.outputAddr, sizevar.size))
-                      {
-                        status = AC_ERR_VM_UNMAP_FAIL2;
-                        goto LABEL_139;
-                      }
-
-                      if ((value52 != 1) && acRulesInfo->bClear) {
-                        memcpy ((int64)d, (int64)&sizevar, sizeof (d));
-                        if (ACSmmuIsDeviceNonSecure (ns) || !ns[0] || !acRulesInfo->bClearOnlyOnSecureDevice) {
-                          memcpy ((int64)VMList, (int64)d, 40);
-                          VMList[0].eMemAttributes           = AC_CACHE_OUTER_WB_INNER_WB;
-                          *(_QWORD *)&VMList[0].uPermissions = 6;
-                          if (acSmmuCfg == AC_SMMU_IPA_NOT_EQUALS_PA) {
-                            uOutputAddr          = VMList[0].uOutputAddr;
-                            VMList[0].uInputAddr = VMList[0].uOutputAddr;
-                          } else {
-                            uOutputAddr = VMList[0].uInputAddr;
-                          }
-
-                          uSize = VMList[0].uSize;
-                          if (  VMIsMapped (AC_VM_HYP, uOutputAddr, VMList[0].uSize, pMapStatus)
-                             || (pMapStatus[0] > (uint32)VM_MAPPED))
-                          {
-LABEL_158:
-                            status = AC_ERR_CLEAR_MEMORY_FAIL;
-                            goto LABEL_139;
-                          }
-
-                          if (pMapStatus[0] == VM_UNMAPPED) {
-                            if (VMMap_NoCommit_Forced (AC_VM_HYP, (const VMMapAttr_t *)VMList)) {
-                              goto LABEL_158;
-                            }
-
-                            VMCommitMappings (AC_VM_HYP);
-                            uSize = VMList[0].uSize;
-                          }
-
-                          value18 = VMList[0].uOutputAddr;
-                          value19 = VMList[0].uOutputAddr + uSize;
-                          if (((VMList[0].uOutputAddr + uSize) & 0xFFF) != 0) {
-                            value19 = (VMList[0].uOutputAddr + uSize + 4096) & 0xFFFFFFFFFFFFF000LL;
-                          }
-
-                          len                    = value19 - (VMList[0].uOutputAddr & 0xFFFFFFFFFFFFF000LL);
-                          VMList[0].uOutputAddr &= 0xFFFFFFFFFFFFF000LL;
-                          VMList[0].uSize        = value19 - (value18 & 0xFFFFFFFFFFFFF000LL);
-                          secure_memset_dword ((void *)VMList[0].uOutputAddr, 0, len);
-                          cache_d_clean_and_inval_region (VMList[0].uOutputAddr, VMList[0].uSize);
-                          if (pMapStatus[0] == VM_UNMAPPED) {
-                            if (VMUnmap_NoCommit_Forced (AC_VM_HYP, VMList[0].uInputAddr, VMList[0].uSize)) {
-                              goto LABEL_158;
-                            }
-
-                            VMCommitMappings (AC_VM_HYP);
-                          }
-                        }
-
-                        value16 = uNumSourceVm;
-                        value52 = 1;
-                      }
-
-                      if (((uint8)byteValue16 & (value50 != 1)) == 1) {
-                        size   = sizevar.size;
-                        lobyte = buffera->IPAaddr;
-                        if (VMIsMapped (AC_VM_HYP, lobyte, sizevar.size, pMapStatus)) {
-                          goto LABEL_140;
-                        }
-
-                        if (pMapStatus[0]) {
-                          VMList[0].uSize                    = size;
-                          VMList[0].uInputAddr               = lobyte;
-                          VMList[0].uOutputAddr              = lobyte;
-                          *(_QWORD *)&VMList[0].uPermissions = 0x300000006LL;
-                          VMList[0].eMemAttributes           = AC_CACHE_DEVICE_nGnRE;
-                          if (  VMMap_NoCommit_Forced (AC_VM_HYP, (const VMMapAttr_t *)VMList)
-                             || (VMCommitMappings (AC_VM_HYP),
-                                 cache_d_clean_and_inval_region (lobyte, size),
-                                 VMUnmap_NoCommit_Forced (AC_VM_HYP, lobyte, size)))
-                          {
-LABEL_140:
-                            status = AC_ERR_VM_UNMAP_FAIL3;
-                            goto LABEL_139;
-                          }
-
-                          VMCommitMappings (AC_VM_HYP);
-                        }
-
-                        value16 = uNumSourceVm;
-                        value50 = 1;
-                      }
-
-                      ++value15;
-                    } while (value17 + 1 < value16);
-
-                    uSize2                         = sizevar.size;
-                    outputAddr                     = sizevar.outputAddr;
-                    acIsMemoryCompletelyPartofList = ACIsMemoryCompletelyPartofList (pSharedMemoryTableHead, sizevar.outputAddr, sizevar.size);
-                    if (!acIsMemoryCompletelyPartofList) {
-                      break;
-                    }
-
-                    if (acIsMemoryCompletelyPartofList == 2) {
-LABEL_226:
-                      status = AC_ERR_OVERLAPPING_MEMORY;
-                      goto LABEL_139;
-                    }
-
-                    acIsMemoryCompletelyPartofList2 = ACIsMemoryCompletelyPartofList (pHlosUnmappedMemoryTableHead, outputAddr, uSize2);
-                    if (!acIsMemoryCompletelyPartofList2) {
-                      if (!ACRemoveMemoryFromMemoryList (&pHlosUnmappedMemoryTableHead, outputAddr, uSize2)) {
-                        goto LABEL_127;
-                      }
-
-                      goto LABEL_227;
-                    }
-
-                    if (acIsMemoryCompletelyPartofList2 == 2) {
-                      goto LABEL_226;
-                    }
-
-LABEL_127:
-                    acIsMemoryCompletelyPartofList3 = ACIsMemoryCompletelyPartofList (pMasterSideMPUProtectedMemoryTableHead, outputAddr, uSize2);
-                    if (!acIsMemoryCompletelyPartofList3) {
-                      if (!ACRemoveMemoryFromMemoryList (&pMasterSideMPUProtectedMemoryTableHead, outputAddr, uSize2)) {
-                        goto LABEL_131;
-                      }
-
-                      goto LABEL_227;
-                    }
-
-                    if (acIsMemoryCompletelyPartofList3 == 2) {
-                      goto LABEL_226;
-                    }
-
-LABEL_131:
-                    acIsMemoryCompletelyPartofList4 = ACIsMemoryCompletelyPartofList (pSharedVMMemoryTableHead, outputAddr, uSize2);
-                    if (!acIsMemoryCompletelyPartofList4) {
-                      pSourceVMAndPermList = &pSharedVMMemoryTableHead;
-                      goto LABEL_135;
-                    }
-
-                    if (acIsMemoryCompletelyPartofList4 == 2) {
-                      goto LABEL_226;
-                    }
-
-LABEL_136:
-                    ++value49;
-                    ++buffera;
-                    if (value49 >= uNumMappings) {
-                      status = AC_SUCCESS;
-LABEL_138:
-                      if (status) {
-LABEL_139:
-                        hyp_log (3u, "ACSmmuUnmapAndUpdateListExt failed");
-                        goto LABEL_225;
-                      }
-
-                      if (!uWriteVmMask) {
-                        goto LABEL_166;
-                      }
-
-                      buffer2 = hyp_alloc_buffer_shm_bridge (size2);
-                      if (buffer2) {
-                        allocBufferShmBridge = hyp_alloc_buffer_shm_bridge (16 * value55);
-                        if (allocBufferShmBridge) {
-                          size3   = 4LL * uNumSourceVm;
-                          pBuffer = hyp_alloc_buffer_shm_bridge (size3);
-                          if (pBuffer) {
-                            ptr5    = (uint8 *)pMappings;
-                            value20 = 0;
-                            ptr6    = ptr21;
-                            ptr7    = allocBufferShmBridge + 1;
-                            do {
-                              ++value20;
-                              if (ptr21) {
-                                ptr8 = (uint8 *)ptr6;
-                              } else {
-                                ptr8 = ptr5;
-                              }
-
-                              ++ptr6;
-                              byteValue   = ptr8[3];
-                              byteValue2  = ptr8[2];
-                              byteValue3  = ptr8[1];
-                              byteValue4  = *ptr8;
-                              byteValue5  = ptr8[5];
-                              byteValue6  = ptr8[4];
-                              ptr9        = ptr8 + 4;
-                              value21     = byteValue6 | (byteValue5 << 8);
-                              byteValue7  = ptr9[3];
-                              value22     = byteValue4 | (uint16)(byteValue3 << 8) | ((uint16)(byteValue2 | (byteValue << 8)) << 16);
-                              byteValue8  = ptr9[2];
-                              value23     = ptr5[8] | (ptr5[9] << 8);
-                              byteValue9  = ptr5[11];
-                              byteValue10 = ptr5[10];
-                              byteValue11 = ptr5[12];
-                              ptr10       = ptr5 + 12;
-                              byteValue12 = ptr5[13];
-                              value24     = value21 | ((uint16)(byteValue8 | (byteValue7 << 8)) << 16);
-                              ptr5       += 16;
-                              byteValue13 = ptr10[3];
-                              value25     = value22 | ((uint64)value24 << 32);
-                              byteValue14 = ptr10[2];
-                              value26     = value25 & 0xFFFFFFFFFFFFF000LL;
-                              value27     = value23 | ((uint16)(byteValue10 | (byteValue9 << 8)) << 16);
-                              value28     = (value25 & 0xFFFFF000) >> 16;
-                              *(ptr7 - 8) = 0;
-                              ptr11       = ptr7 - 8;
-                              ptr11[3]    = (value25 & 0xFFFFF000) >> 24;
-                              value29     = (value27
-                                             | ((uint64)((uint16)(byteValue11 | (byteValue12 << 8))
-                                                         | ((uint16)(byteValue14 | (byteValue13 << 8)) << 16)) << 32))
-                                            + value25;
-                              ptr11[2]    = value28;
-                              ptr11[4]    = value24;
-                              ptr12       = ptr7 - 4;
-                              *(ptr7 - 3) = byteValue5;
-                              if ((value29 & 0xFFF) != 0) {
-                                value29 = (value29 + 4095) & 0xFFFFFFFFFFFFF000LL;
-                              }
-
-                              value30     = value29 - value26;
-                              *(ptr7 - 7) = BYTE1 (value26);
-                              ptr7[5]     = BYTE5 (value30);
-                              *ptr7       = value30;
-                              ptr7[3]     = BYTE3 (value30);
-                              ptr7[2]     = BYTE2 (value30);
-                              ptr7[1]     = BYTE1 (value30);
-                              ptr13       = ptr7 + 16;
-                              ptr7[4]     = BYTE4 (value30);
-                              ptr14       = ptr7 + 4;
-                              ptr14[3]    = HIBYTE (value30);
-                              ptr14[2]    = BYTE6 (value30);
-                              ptr7        = ptr13;
-                              ptr12[3]    = byteValue7;
-                              ptr12[2]    = byteValue8;
-                            } while (value20 != value55);
-
-                            value31 = 0;
-                            p_ctx   = &pVMList2->ctx;
-                            ptr15   = buffer2 + 1;
-                            do {
-                              value32 = *((_DWORD *)p_ctx - 2);
-                              value33 = *((_DWORD *)p_ctx - 1);
-                              value34 = *p_ctx;
-                              ++value31;
-                              value35                = *((_DWORD *)p_ctx + 2);
-                              p_ctx                 += 3;
-                              *((_DWORD *)ptr15 - 2) = value32;
-                              *((_DWORD *)ptr15 - 1) = value33;
-                              *ptr15                 = value34;
-                              *((_DWORD *)ptr15 + 2) = value35;
-                              ptr15                 += 3;
-                            } while (value31 != value2);
-
-                            value36 = 0;
-                            ptr16   = pBuffer;
-                            ptr17   = vmList;
-                            do {
-                              value37 = *ptr17++;
-                              ++value36;
-                              *(_DWORD *)ptr16 = value37;
-                              ptr16            = (uint64 *)((char *)ptr16 + 4);
-                            } while (value36 != uNumSourceVm);
-
-                            bufferc = pBuffer;
-                            smc     = hyp_make_smc (
-                                        0x2000C16u,
-                                        0x80001117,
-                                        0x7FFFFFFFu,
-                                        1u,
-                                        1u,
-                                        allocBufferShmBridge,
-                                        16 * value55,
-                                        pBuffer,
-                                        size3,
-                                        buffer2,
-                                        size2,
-                                        0,
-                                        VMList
-                                        );
-                            status  = VMList[0].uSize;
-                            value54 = smc;
-                            hyp_free_buffer_shm_bridge (buffer2, size2);
-                            hyp_free_buffer_shm_bridge (allocBufferShmBridge, 16 * value55);
-                            hyp_free_buffer_shm_bridge (bufferc, size3);
-                            if (value54) {
-                              status = AC_ERR_TZ_ASSIGN_SMC_FAILED;
-LABEL_164:
-                              hyp_log (4u, "ACSmmuTZAssignExt failed %x", status);
-                              goto LABEL_225;
-                            }
-
-                            if (status) {
-                              goto LABEL_164;
-                            }
-
-LABEL_166:
-                            acSharedVMConversion3 = ACSharedVMConversion ((ACVirtualMachineId)*vmList);
-                            if ((uint32)ACSmmuGetVmCfgType (acSharedVMConversion3) > AC_SMMU_IPA_NOT_EQUALS_PA) {
-                              value38 = 67;
-                              goto LABEL_221;
-                            }
-
-                            if (!bHlosRegionMappedinEl2) {
-                              goto LABEL_182;
-                            }
-
-                            value39                  = 0;
-                            acMapAttributes2         = VMList;
-                            hypMemprotDstVMPermInfo4 = pVMList2;
-                            do {
-                              dstVM5 = hypMemprotDstVMPermInfo4->dstVM;
-                              ++hypMemprotDstVMPermInfo4;
-                              ++value39;
-                              LODWORD (acMapAttributes2->uSize) = dstVM5;
-                              acMapAttributes2                  = (ACMapAttributesType *)((char *)acMapAttributes2 + 4);
-                            } while (value39 != value2);
-
-                            value40 = 0;
-                            value41 = 0;
-                            ptr18   = vmList;
-                            do {
-                              value42 = *ptr18++;
-                              ++value40;
-                              value41 |= ((uint32)(value42 - 8) < 0x23)
-                                         & (uint32)(0x60020062FuLL >> ((uint8)value42 - 8));
-                            } while (value40 != uNumSourceVm);
-
-                            if (  ACIsVminVmList (AC_VM_HLOS, (ACVirtualMachineId *)VMList, uNumDestVM)
-                               && (  ACIsVminVmList (AC_VM_TZ, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                                  || ACIsVminVmList (AC_VM_MSS_MSA, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                                  || ACIsVminVmList (AC_VM_TZ_UNMAPPED, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                                  || ACIsVminVmList (AC_VM_HLOS_UNMAPPED, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                                  || ACIsVminVmList (AC_VM_SPSS_SP, (ACVirtualMachineId *)vmList, uNumSourceVm)
-                                  || (uNumDestVM == 1) && !value41))
-                            {
-                              byteValue15 = 0;
-                            } else {
-LABEL_182:
-                              byteValue15 = 1;
-                            }
-
-                            value43                  = 0;
-                            acVirtualMachineId3      = eDestinationVmList;
-                            hypMemprotDstVMPermInfo5 = pVMList2;
-                            do {
-                              dstVM6 = hypMemprotDstVMPermInfo5->dstVM;
-                              ++hypMemprotDstVMPermInfo5;
-                              ++value43;
-                              *acVirtualMachineId3++ = dstVM6;
-                            } while (value43 != value2);
-
-                            uSharedVmMask    = ACConvertVmlistToMask (eDestinationVmList, uNumDestVM);
-                            Mask             = ACConvertVmlistToReadMask (pVMList2, uNumDestVM);
-                            p_dstVMperm      = &pVMList2->dstVMperm;
-                            uWriteVmMaska    = ACConvertVmlistToWriteMask (pVMList2, uNumDestVM);
-                            p_eMemAttributes = &pDestinationAttrInfo->eMemAttributes;
-                            value51          = -1;
-                            value53          = 37;
-                            do {
-                              acSharedVMConversion4  = ACSharedVMConversion ((ACVirtualMachineId)*(p_dstVMperm - 1));
-                              value44                = *p_dstVMperm;
-                              vm                     = acSharedVMConversion4;
-                              VMList[0].uPermissions = *p_dstVMperm;
-                              if (pDestinationAttrInfo) {
-                                eMemAttributes2         = *p_eMemAttributes;
-                                VMList[0].eShareability = *(p_eMemAttributes - 1);
-                              } else {
-                                eMemAttributes2         = AC_CACHE_OUTER_WB_INNER_WB;
-                                VMList[0].eShareability = AC_MEMORY_SHAREABLE_NONE;
-                              }
-
-                              hypMemprotIpaInfo3       = pMappings;
-                              ptr19                    = ptr21;
-                              VMList[0].eMemAttributes = eMemAttributes2;
-                              value45                  = 0;
-                              bufferb                  = acSharedVMConversion4 != AC_VM_HLOS || value44 != 4;
-                              do {
-                                VMList[0].uSize = hypMemprotIpaInfo3->IPAsize;
-                                if (ptr21) {
-                                  hypMemprotIpaInfo4 = (hyp_memprot_ipa_info_t *)ptr19;
-                                } else {
-                                  hypMemprotIpaInfo4 = hypMemprotIpaInfo3;
-                                }
-
-                                VMList[0].uInputAddr = hypMemprotIpaInfo3->IPAaddr;
-                                VMList[0].uOutputAddr = hypMemprotIpaInfo4->IPAaddr;
-                                ACSmmuUpdateDefaultAttr (VMList);
-                                if (IsACVMTypeSmmu (vm)) {
-                                  if ((byteValue15 & 1) == 0) {
-                                    sizevar.size       = VMList[0].uSize;
-                                    sizevar.inputAddr  = VMList[0].uInputAddr;
-                                    sizevar.outputAddr = VMList[0].uOutputAddr;
-                                    sizevar.perm       = VM_PERM_RW;
-                                    sizevar.shareAttr  = VM_SHARE_INNER;
-                                    sizevar.cacheAttr  = VM_CACHE_OUTER_WB_INNER_WB;
-                                    if (VMMap_NoCommit_Forced (AC_VM_HYP, &sizevar)) {
-                                      goto LABEL_220;
-                                    }
-
-                                    VMCommitMappings (AC_VM_HYP);
-                                  }
-
-                                  result = VMMap_NoCommit_Forced (vm, (const VMMapAttr_t *)VMList);
-                                  if (result) {
-                                    hyp_log (3u, "VMMap_NoCommit failed %x", result);
-LABEL_220:
-                                    value38 = 7;
-                                    goto LABEL_221;
-                                  }
-                                }
-
-                                if (!bufferb && (bHypColdBootComplete == 0)) {
-                                  *(_QWORD *)d      = VMList[0].uSize;
-                                  *(_QWORD *)&d[8]  = VMList[0].uInputAddr;
-                                  *(_QWORD *)&d[16] = VMList[0].uOutputAddr;
-                                  if ((uint32)ACAddMemoryInMemoryList (
-                                                &pHlosROMemoryTableHead,
-                                                (const ACMapAddrType *)d,
-                                                uSharedVmMask,
-                                                Mask,
-                                                uWriteVmMaska,
-                                                AC_VM_NONE,
-                                                0,
-                                                0
-                                                ))
-                                  {
-                                    goto LABEL_222;
-                                  }
-                                }
-
-                                ++ptr19;
-                                ++value45;
-                                ++hypMemprotIpaInfo3;
-                              } while (value45 < value55);
-
-                              p_eMemAttributes += 2;
-                              p_dstVMperm      += 6;
-                              ++value51;
-                            } while (value51 < value3);
-
-                            value47 = 0;
-                            ptr20   = (uint8 *)&pMappings->IPAsize;
-                            while (2) {
-                              uInputAddr2 = *(ptr20 - 8)
-                                            | (uint16)(*(ptr20 - 7) << 8)
-                                            | ((uint16)(*(ptr20 - 6) | (*(ptr20 - 5) << 8)) << 16)
-                                            | ((uint64)((uint16)(*(ptr20 - 4) | (*(ptr20 - 3) << 8))
-                                                        | ((uint16)(*(ptr20 - 2) | (*(ptr20 - 1) << 8)) << 16)) << 32);
-                              addr = uInputAddr2;
-                              if (ptr21) {
-                                addr = ptr21[value47];
-                              }
-
-                              uSize3 = *ptr20
-                                       | (uint16)(ptr20[1] << 8)
-                                       | ((uint16)(ptr20[2] | (ptr20[3] << 8)) << 16)
-                                       | ((uint64)((uint16)(ptr20[4] | (ptr20[5] << 8))
-                                                   | ((uint16)(ptr20[6] | (ptr20[7] << 8)) << 16)) << 32);
-                              if (uNumDestVM < 2) {
-                                eVm2 = pVMList2->dstVM;
-                                if (uACSharedVMListMapSize) {
-                                  value48        = 0;
-                                  acSharedVMList = ACSharedVMList;
-                                  while (acSharedVMList->eSharedVM != eVm2) {
-                                    ++value48;
-                                    ++acSharedVMList;
-                                    if (uACSharedVMListMapSize <= value48) {
-                                      goto LABEL_211;
-                                    }
-                                  }
-
-                                  ns[0] = *ptr20
-                                          | (uint16)(ptr20[1] << 8)
-                                          | ((uint16)(ptr20[2] | (ptr20[3] << 8)) << 16);
-                                  ns[1]           = *((_DWORD *)ptr20 + 1);
-                                  value56         = uInputAddr2;
-                                  value57         = addr;
-                                  attr2           = (const ACMapAddrType *)ns;
-                                  pMemoryListHead = &pSharedVMMemoryTableHead;
-                                  goto LABEL_216;
-                                }
-
-LABEL_211:
-                                if (ACTypeIs (eVm2, AC_MASTER_XPU)) {
-                                  buffer4[0]      = uSize3;
-                                  buffer4[1]      = uInputAddr2;
-                                  buffer4[2]      = addr;
-                                  attr2           = (const ACMapAddrType *)buffer4;
-                                  pMemoryListHead = &pMasterSideMPUProtectedMemoryTableHead;
-                                  goto LABEL_216;
-                                }
-
-                                if (pVMList2->dstVM == 14) {
-                                  mem_info.uSize       = uSize3;
-                                  mem_info.uInputAddr  = uInputAddr2;
-                                  mem_info.uOutputAddr = addr;
-                                  attr2                = &mem_info;
-                                  pMemoryListHead      = &pHlosUnmappedMemoryTableHead;
-                                  goto LABEL_216;
-                                }
-                              } else {
-                                attr2         = (const ACMapAddrType *)pMapStatus;
-                                pMapStatus[0] = *ptr20
-                                                | (uint16)(ptr20[1] << 8)
-                                                | ((uint16)(ptr20[2] | (ptr20[3] << 8)) << 16);
-                                pMapStatus[1]   = *((VMMapStatus_t *)ptr20 + 1);
-                                value58         = uInputAddr2;
-                                pMemoryListHead = &pSharedMemoryTableHead;
-                                value59         = addr;
-LABEL_216:
-                                if ((uint32)ACAddMemoryInMemoryList (
-                                              pMemoryListHead,
-                                              attr2,
-                                              uSharedVmMask,
-                                              Mask,
-                                              uWriteVmMaska,
-                                              AC_VM_NONE,
-                                              0,
-                                              0
-                                              ))
-                                {
-                                  value38 = 37;
-LABEL_221:
-                                  value53 = value38;
-LABEL_222:
-                                  if (value53) {
-                                    hyp_log (4u, "ACSmmuMapAndUpdateListExt failed %x", value53);
-                                    status = AC_FAILURE;
-                                  } else {
-                                    status = AC_SUCCESS;
-                                  }
-
-LABEL_225:
-                                  value             = uNumSourceVm;
-                                  uNumDestinationVm = uNumDestVM;
-                                  ptr               = pVMList;
-                                  goto LABEL_21;
-                                }
-                              }
-
-                              ++value47;
-                              ptr20  += 16;
-                              value53 = 0;
-                              if (value47 >= value55) {
-                                goto LABEL_222;
-                              }
-
-                              continue;
-                            }
-                          }
-
-                          hyp_free_buffer_shm_bridge (buffer2, size2);
-                          buffer3 = allocBufferShmBridge;
-                          size4   = 16 * value55;
-                        } else {
-                          buffer3 = buffer2;
-                          size4   = size2;
-                        }
-
-                        hyp_free_buffer_shm_bridge (buffer3, size4);
-                      }
-
-                      status = AC_ERR_UNCACHED_ALLOC_FAILED;
-                      goto LABEL_164;
-                    }
-                  }
-
-                  pSourceVMAndPermList = &pSharedMemoryTableHead;
-LABEL_135:
-                  if (!ACRemoveMemoryFromMemoryList (pSourceVMAndPermList, outputAddr, uSize2)) {
-                    goto LABEL_136;
-                  }
-
-LABEL_227:
-                  status = AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
-                  goto LABEL_139;
-                }
-
-                if (  ACIsVminVmList (AC_VM_MSS_MSA, (ACVirtualMachineId *)VMList, uNumDestVM)
-                   || ACIsVminVmList (AC_VM_TZ_UNMAPPED, (ACVirtualMachineId *)VMList, uNumDestVM)
-                   || ACIsVminVmList (AC_VM_HLOS_UNMAPPED, (ACVirtualMachineId *)VMList, uNumDestVM)
-                   || ACIsVminVmList (AC_VM_SPSS_SP, (ACVirtualMachineId *)VMList, uNumDestVM)
-                   || (uNumDestVM == 1) && (uNumSourceVm == 1) && acIsVminVmList2)
-                {
-                  byteValue16 = 1;
-                  goto LABEL_82;
-                }
-              }
-            }
-
-            byteValue16 = 0;
-            goto LABEL_82;
-          }
-
-          uNumDestinationVm = uNumDestVM;
-          ptr               = 0;
-          status            = AC_ERR_NULL_POINTER;
-          pNode             = 0;
-        } else {
-          uNumDestinationVm = uNumDestVM;
-          pNode             = 0;
-          status            = AC_ERR_RULE_NOT_FOUND;
-        }
-
-LABEL_23:
-        value5 = uNumDestinationVm;
-        for (i = 0; i != value; ++i) {
-          vmid = *vmList++;
-          VMCommitMappings (vmid);
-        }
-
-        uNumDestinationVm = value5;
-        goto LABEL_26;
+    // With IPA == PA, explicit output addresses must match the inputs (HLOS unmapped excepted).
+    for (j = 0; j < uNumMappings; j++) {
+      if (  (eDestinationVmCfg == AC_SMMU_IPA_EQUALS_PA)
+         && (pOutPutAddresses != NULL)
+         && (pDestinationVMList[i].dstVM != AC_VM_HLOS_UNMAPPED)
+         && (pMappings[j].IPAaddr != pOutPutAddresses[j]))
+      {
+        hyp_log (3u, "Mismatch in i/o & o/p address");
+        eRetVal = AC_ERR_IO_ADDRESS_MISMATCH;
+        goto Exit;
       }
     }
   }
 
-LABEL_21:
-  pNode = ptr;
-  if (vmList && value) {
-    goto LABEL_23;
+  eRetVal = ACSmmuUnmapAndUpdateListExt (
+              pRuleInfo,
+              (ACVirtualMachineId *)pSourceVmList,
+              uNumSourceVm,
+              pMappings,
+              uNumMappings,
+              pDestinationVMList,
+              uNumDestinationVm
+              );
+  if (eRetVal != AC_SUCCESS) {
+    hyp_log (3u, "ACSmmuUnmapAndUpdateListExt failed");
+    goto Exit;
   }
 
-LABEL_26:
-  if (pVMList2 && uNumDestinationVm) {
-    value6 = 0;
-    value7 = uNumDestinationVm;
-    do {
-      vmid2 = pVMList2->dstVM;
-      ++pVMList2;
-      VMCommitMappings (vmid2);
-      ++value6;
-    } while (value6 != value7);
+  if (bCallToTz) {
+    eRetVal = ACSmmuTZAssignExt (
+                pMappings,
+                uNumMappings,
+                pDestinationVMList,
+                uNumDestinationVm,
+                (ACVirtualMachineId *)pSourceVmList,
+                uNumSourceVm,
+                pOutPutAddresses
+                );
+    if (eRetVal != AC_SUCCESS) {
+      hyp_log (4u, "ACSmmuTZAssignExt failed %x", eRetVal);
+      goto Exit;
+    }
   }
 
-  if (ptr) {
-    ACFreeMemory (pNode, 24LL * value);
+  eRetVal = ACSmmuMapAndUpdateListExt (
+              pRuleInfo,
+              (ACVirtualMachineId *)pSourceVmList,
+              uNumSourceVm,
+              pDestinationVMList,
+              uNumDestinationVm,
+              pMappings,
+              uNumMappings,
+              pOutPutAddresses,
+              pDestinationAttrInfo
+              );
+  if (eRetVal != AC_SUCCESS) {
+    hyp_log (4u, "ACSmmuMapAndUpdateListExt failed %x", eRetVal);
+    eRetVal = AC_FAILURE;
   }
 
-  if (status) {
-    hyp_log (3u, "Assign failed %d\n", status);
+Exit:
+  if ((pSourceVmList != NULL) && (uNumSourceVm != 0)) {
+    for (i = 0; i < uNumSourceVm; i++) {
+      VMCommitMappings ((ACVirtualMachineId)pSourceVmList[i]);
+    }
   }
 
-  return status;
+  if ((pDestinationVMList != NULL) && (uNumDestinationVm != 0)) {
+    for (i = 0; i < uNumDestinationVm; i++) {
+      VMCommitMappings ((ACVirtualMachineId)pDestinationVMList[i].dstVM);
+    }
+  }
+
+  if (pSourceVMAndPermList != NULL) {
+    ACFreeMemory (pSourceVMAndPermList, uNumSourceVm * sizeof (hyp_memprot_dstVM_perm_info_t));
+  }
+
+  if (eRetVal != AC_SUCCESS) {
+    hyp_log (3u, "Assign failed %d\n", eRetVal);
+  }
+
+  return eRetVal;
 }
 
 // Original: 0x857379cc
@@ -2459,7 +2154,19 @@ LABEL_20:
   return result;
 }
 
-// Original: 0x85737dc4
+/**
+  Drop one VM from a shared-memory (SHM bridge) entry. When a single VM is
+  left, the entry leaves the shared table; it is first moved to the master-side
+  MPU table or the shared-VM table when the remaining VM needs it.
+
+  @param[in] uHandle         SHM bridge handle.
+  @param[in] eCallerVmId     VM that created the bridge.
+  @param[in] uVMToBeRemoved  VM to remove from the bridge.
+
+  @return AC_SUCCESS, AC_ERR_SHM_BRIDGE_NOT_FOUND or AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL.
+
+  Original: 0x85737dc4
+**/
 int
 ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   uint64              uHandle,
@@ -2467,186 +2174,81 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   ACVirtualMachineId  uVMToBeRemoved
   )
 {
-  int               result;
+  bool32            bBridgeFound = FALSE;
+  AC_ERROR_CODE     eRetVal      = AC_ERR_SHM_BRIDGE_NOT_FOUND;
   ACMemoryInfoType  *pMemoryList;
-  int64             value;
-  uint64            uMemoryStart;
-  uint64            uSize;
-  int               value2;
-  int               value3;
-  int               value4;
-  uint64            uSharedVmMask;
-  uint64            uReadVmMask;
-  uint64            uWriteVmMask;
-  ACMemoryInfoType  **pMemoryListHead;
-  uint64            uSharedVmMask2;
-  uint64            uReadVmMask2;
-  uint64            uWriteVmMask2;
-  ACMapAddrType     *p_attr;
-  uint64            uReadVmMask3;
-  uint64            uWriteVmMask3;
-  int64             value5;
-  int               value6;
-  uint32            value7;
-  ACSharedVMType    *acSharedVMList;
-  int64             value8;
-  int               value9;
-  uint32            value10;
-  ACSharedVMType    *acSharedVMList2;
-  int64             value11;
-  int               value12;
-  uint32            value13;
-  ACSharedVMType    *acSharedVMList3;
-  uint64            uReadVmMask4;
-  uint64            uVmMask;
-  _QWORD            buffer[3];
-  ACMapAddrType     attr;
+  ACMapAddrType     memory_info;
 
-  result = 89;
-  if (uHandle) {
-    pMemoryList = pSharedMemoryTableHead;
-    if (pSharedMemoryTableHead) {
-      result = 89;
-      while (pMemoryList->uHandle != uHandle) {
-        pMemoryList = pMemoryList->pNext;
-        if (!pMemoryList) {
-          return result;
-        }
-      }
+  if (uHandle == 0) {
+    return eRetVal;
+  }
 
-      if (pMemoryList->eCallerVmId != eCallerVmId) {
-        return 89;
-      }
-
-      value = ~(1LL << uVMToBeRemoved);
-      if (ACCalculateNumBitsSet (pMemoryList->uSharedVmMask & value) != 1) {
-        result                      = 0;
-        uReadVmMask3                = pMemoryList->uReadVmMask & value;
-        uWriteVmMask3               = pMemoryList->uWriteVmMask & value;
-        pMemoryList->uSharedVmMask &= value;
-        pMemoryList->uReadVmMask    = uReadVmMask3;
-        pMemoryList->uWriteVmMask   = uWriteVmMask3;
-        return result;
-      }
-
-      uMemoryStart = pMemoryList->uMemoryStart;
-      uSize        = pMemoryList->uSize;
-      value2       = 0;
-      while (!(pMemoryList->uSharedVmMask & value & (1LL << value2++))) {
-      }
-
-      if (ACTypeIs ((ACVirtualMachineId)(value2 - 1), AC_MASTER_XPU)) {
-        goto LABEL_18;
-      }
-
-      value3 = 0;
-      while (!(pMemoryList->uReadVmMask & value & (1LL << value3++))) {
-      }
-
-      if (ACTypeIs ((ACVirtualMachineId)(value3 - 1), AC_MASTER_XPU)) {
-        goto LABEL_18;
-      }
-
-      value4 = 0;
-      while (!(pMemoryList->uWriteVmMask & value & (1LL << value4++))) {
-      }
-
-      if (ACTypeIs ((ACVirtualMachineId)(value4 - 1), AC_MASTER_XPU)) {
-LABEL_18:
-        uSharedVmMask    = pMemoryList->uSharedVmMask;
-        uReadVmMask      = pMemoryList->uReadVmMask;
-        uWriteVmMask     = pMemoryList->uWriteVmMask;
-        attr.uSize       = uSize;
-        attr.uInputAddr  = uMemoryStart;
-        pMemoryListHead  = &pMasterSideMPUProtectedMemoryTableHead;
-        uSharedVmMask2   = uSharedVmMask & value;
-        attr.uOutputAddr = uMemoryStart;
-        uReadVmMask2     = uReadVmMask & value;
-        uWriteVmMask2    = uWriteVmMask & value;
-        p_attr           = &attr;
-      } else {
-        value5         = 0;
-        uSharedVmMask2 = pMemoryList->uSharedVmMask & value;
-        do {
-          value6 = value5;
-        } while (!(uSharedVmMask2 & (1LL << value5++)));
-
-        if (uACSharedVMListMapSize) {
-          value7         = 0;
-          acSharedVMList = ACSharedVMList;
-          while (acSharedVMList->eSharedVM != value6) {
-            ++value7;
-            ++acSharedVMList;
-            if (uACSharedVMListMapSize <= value7) {
-              goto LABEL_29;
-            }
-          }
-        } else {
-LABEL_29:
-          value8 = 0;
-          do {
-            value9 = value8;
-          } while (!(pMemoryList->uReadVmMask & value & (1LL << value8++)));
-
-          if (uACSharedVMListMapSize) {
-            value10         = 0;
-            acSharedVMList2 = ACSharedVMList;
-            while (acSharedVMList2->eSharedVM != value9) {
-              ++value10;
-              ++acSharedVMList2;
-              if (uACSharedVMListMapSize <= value10) {
-                goto LABEL_35;
-              }
-            }
-          } else {
-LABEL_35:
-            value11 = 0;
-            do {
-              value12 = value11;
-            } while (!(pMemoryList->uWriteVmMask & value & (1LL << value11++)));
-
-            if (!uACSharedVMListMapSize) {
-LABEL_41:
-              result = ACRemoveMemoryFromMemoryList (&pSharedMemoryTableHead, pMemoryList->uMemoryStart, pMemoryList->uSize);
-              if (result) {
-                return 20;
-              }
-
-              return result;
-            }
-
-            value13         = 0;
-            acSharedVMList3 = ACSharedVMList;
-            while (acSharedVMList3->eSharedVM != value12) {
-              ++value13;
-              ++acSharedVMList3;
-              if (uACSharedVMListMapSize <= value13) {
-                goto LABEL_41;
-              }
-            }
-          }
-        }
-
-        uReadVmMask4    = pMemoryList->uReadVmMask;
-        uVmMask         = pMemoryList->uWriteVmMask;
-        pMemoryListHead = &pSharedVMMemoryTableHead;
-        buffer[0]       = uSize;
-        buffer[1]       = uMemoryStart;
-        p_attr          = (ACMapAddrType *)buffer;
-        buffer[2]       = uMemoryStart;
-        uReadVmMask2    = uReadVmMask4 & value;
-        uWriteVmMask2   = uVmMask & value;
-      }
-
-      if ((uint32)ACAddMemoryInMemoryList (pMemoryListHead, p_attr, uSharedVmMask2, uReadVmMask2, uWriteVmMask2, AC_VM_NONE, 0, 0)) {
-        return 89;
-      }
-
-      goto LABEL_41;
+  for (pMemoryList = pSharedMemoryTableHead; pMemoryList != NULL; pMemoryList = pMemoryList->pNext) {
+    if (pMemoryList->uHandle == uHandle) {
+      bBridgeFound = TRUE;
+      break;
     }
   }
 
-  return result;
+  if (!bBridgeFound || (pMemoryList->eCallerVmId != eCallerVmId)) {
+    return AC_ERR_SHM_BRIDGE_NOT_FOUND;
+  }
+
+  if (ACCalculateNumBitsSet (pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved)) != 1) {
+    //
+    // Other VMs still share the region: only drop this one.
+    //
+    pMemoryList->uSharedVmMask &= ~(1ULL << uVMToBeRemoved);
+    pMemoryList->uReadVmMask   &= ~(1ULL << uVMToBeRemoved);
+    pMemoryList->uWriteVmMask  &= ~(1ULL << uVMToBeRemoved);
+    return AC_SUCCESS;
+  }
+
+  memory_info.uSize       = pMemoryList->uSize;
+  memory_info.uInputAddr  = pMemoryList->uMemoryStart;
+  memory_info.uOutputAddr = pMemoryList->uMemoryStart;
+
+  if (  ACTypeIs (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved)), AC_MASTER_XPU)
+     || ACTypeIs (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved)), AC_MASTER_XPU)
+     || ACTypeIs (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved)), AC_MASTER_XPU))
+  {
+    if (ACAddMemoryInMemoryList (
+          &pMasterSideMPUProtectedMemoryTableHead,
+          &memory_info,
+          pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved),
+          pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved),
+          pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved),
+          AC_VM_NONE,
+          0,
+          0
+          ) != AC_SUCCESS)
+    {
+      return AC_ERR_SHM_BRIDGE_NOT_FOUND;
+    }
+  } else if (  ACIsSharedVM (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved)))
+            || ACIsSharedVM (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved)))
+            || ACIsSharedVM (ACSmmuGetVmidFromMaskForSingleVM (pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved))))
+  {
+    if (ACAddMemoryInMemoryList (
+          &pSharedVMMemoryTableHead,
+          &memory_info,
+          pMemoryList->uSharedVmMask & ~(1ULL << uVMToBeRemoved),
+          pMemoryList->uReadVmMask & ~(1ULL << uVMToBeRemoved),
+          pMemoryList->uWriteVmMask & ~(1ULL << uVMToBeRemoved),
+          AC_VM_NONE,
+          0,
+          0
+          ) != AC_SUCCESS)
+    {
+      return AC_ERR_SHM_BRIDGE_NOT_FOUND;
+    }
+  }
+
+  if (ACRemoveMemoryFromMemoryList (&pSharedMemoryTableHead, pMemoryList->uMemoryStart, pMemoryList->uSize) != AC_SUCCESS) {
+    return AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL;
+  }
+
+  return AC_SUCCESS;
 }
 
 // Original: 0x857380a4
@@ -2773,7 +2375,54 @@ LABEL_10:
   return status;
 }
 
-// Original: 0x85738308
+/**
+  Append the entries of a memory list to a caller VM-info array.
+
+  Inlined into ACGetVMPermsFromList in stock (no symbol).
+
+  @param[in]  pMemoryList   First list entry to copy.
+  @param[out] pVMInfo       Destination array.
+  @param[in]  uEntryCount   Entries already used in pVMInfo.
+  @param[in]  uVMInfoSize   Capacity of pVMInfo.
+
+  @return Entries used in pVMInfo after the copy.
+**/
+static inline __attribute__ ((always_inline)) uint32
+ACAddEntryFromListWithCount (
+  ACMemoryInfoType  *pMemoryList,
+  ACMemoryVmInfo    *pVMInfo,
+  uint32            uEntryCount,
+  uint32            uVMInfoSize
+  )
+{
+  uint32  tempEntryCount = uEntryCount;
+
+  while ((pMemoryList != NULL) && (tempEntryCount < uVMInfoSize)) {
+    pVMInfo[tempEntryCount].uStart       = pMemoryList->uMemoryStart;
+    pVMInfo[tempEntryCount].uSize        = pMemoryList->uSize;
+    pVMInfo[tempEntryCount].uReadVmMask  = pMemoryList->uReadVmMask;
+    pVMInfo[tempEntryCount].uWriteVmMask = pMemoryList->uWriteVmMask;
+    tempEntryCount++;
+    pMemoryList = pMemoryList->pNext;
+  }
+
+  return tempEntryCount;
+}
+
+/**
+  Report the VM permissions of a memory list into pVMInfo, according to the
+  lookup status of the queried range.
+
+  @param[in]     MemoryList   List matching the range (AC_COMPLETE only).
+  @param[out]    pVMInfo      Destination array.
+  @param[in]     eStatus      Lookup status of the range.
+  @param[in]     uVMInfoSize  Capacity of pVMInfo.
+  @param[in,out] uEntryCount  Entries used in pVMInfo.
+
+  @return AC_SUCCESS, AC_ERR_OVERLAPPING_MEMORY or AC_ERR_STRUCT_SIZE_LESS_THAN_EXPECTED.
+
+  Original: 0x85738308
+**/
 AC_ERROR_CODE
 ACGetVMPermsFromList (
   ACMemoryInfoType  *MemoryList,
@@ -2783,50 +2432,18 @@ ACGetVMPermsFromList (
   uint32            *uEntryCount
   )
 {
-  uint64          value;
-  ACMemoryVmInfo  *pMemoryList;
-  uint64          *p_uReadVmMask;
-  uint64          uSize;
-  uint64          uReadVmMask;
-  uint64          uWriteVmMask;
-  uint64          value2;
+  AC_ERROR_CODE  eRetVal = AC_SUCCESS;
 
   if (eStatus == AC_PARTIAL) {
     return AC_ERR_OVERLAPPING_MEMORY;
   }
 
-  if (eStatus) {
-    return AC_SUCCESS;
+  if (eStatus == AC_COMPLETE) {
+    *uEntryCount = ACAddEntryFromListWithCount (MemoryList, pVMInfo, *uEntryCount, uVMInfoSize);
+    if (*uEntryCount >= uVMInfoSize) {
+      eRetVal = AC_ERR_STRUCT_SIZE_LESS_THAN_EXPECTED;
+    }
   }
 
-  value = *uEntryCount;
-  if (MemoryList && ((uint32)value < uVMInfoSize)) {
-    pMemoryList   = &pVMInfo[value++];
-    p_uReadVmMask = &pMemoryList->uReadVmMask;
-    do {
-      uSize                          = MemoryList->uSize;
-      uReadVmMask                    = MemoryList->uReadVmMask;
-      uWriteVmMask                   = MemoryList->uWriteVmMask;
-      value2                         = value++;
-      *(p_uReadVmMask - 2)           = MemoryList->uMemoryStart;
-      *((_DWORD *)p_uReadVmMask - 2) = uSize;
-      *p_uReadVmMask                 = uReadVmMask;
-      p_uReadVmMask[1]               = uWriteVmMask;
-      if (value2 >= uVMInfoSize) {
-        break;
-      }
-
-      MemoryList     = MemoryList->pNext;
-      p_uReadVmMask += 5;
-    } while (MemoryList);
-
-    LODWORD (value) = value - 1;
-  }
-
-  *uEntryCount = value;
-  if ((uint32)value < uVMInfoSize) {
-    return AC_SUCCESS;
-  }
-
-  return AC_ERR_STRUCT_SIZE_LESS_THAN_EXPECTED;
+  return eRetVal;
 }
