@@ -6,3 +6,7 @@
 
 [Includes]
   Include
+
+[LibraryClasses]
+  ## @libraryclass  Selects the secondary OS (dual boot) over UEFI.
+  DualBootLib|Include/Library/DualBootLib.h

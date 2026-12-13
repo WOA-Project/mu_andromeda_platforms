@@ -18,11 +18,22 @@
 
 [Sources.AARCH64]
   Start.S
+  BootShim.h
   Main.c
+  DualBoot.c
+  Uefi.c
+  Hypervisor.c
+  PeCoff.h
+  PeCoff.c
+  Memory.c
+  Cpu.c
 
 [Packages]
   MdePkg/MdePkg.dec
   BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  DualBootLib    # per SoC, selected by BootShim.<soc>.dsc
 
 [BuildOptions]
   # Runs with the MMU off (Device memory): no unaligned accesses, no stack

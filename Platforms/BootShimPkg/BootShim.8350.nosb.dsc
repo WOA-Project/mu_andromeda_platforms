@@ -9,8 +9,6 @@
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 ##
 
-!include SurfaceDuo2Pkg/SurfaceDuo2.dsc
-
 [Defines]
   PLATFORM_NAME                  = BootShimPkg
   PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
@@ -25,6 +23,10 @@
   #
   # Offsets are inside FD.SM8350_SHIM and must match BootShim.8350.nosb.fdf.
   #
+  # Size of FD.SM8350_SHIM (Size in the FDF). A multiple of 2 MiB, so that a
+  # kernel appended for dual boot lands at a valid arm64 Image base.
+  DEFINE SHIM_SIZE               = 0x00400000
+
   # BootShim itself (BootShim.dll, run in place, 4 KiB aligned).
   DEFINE LOADER_OFFSET           = 0x00001000
 
@@ -42,20 +44,37 @@
   DEFINE CONFIG_TARGET_ADDR      = 0x9FEF0000
   DEFINE CONFIG_SIZE             = 0x00010000
 
-[LibraryClasses]
-  BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
-  BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
-  DebugLib|MdePkg/Library/BaseDebugLibNull/BaseDebugLibNull.inf
-  IoLib|MdePkg/Library/BaseIoLibIntrinsic/BaseIoLibIntrinsic.inf
-  PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
-  PrintLib|MdePkg/Library/BasePrintLib/BasePrintLib.inf
-  RegisterFilterLib|MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf
+  # Dual boot: when DualBootLib selects the secondary OS (IsSecondaryBoot;
+  # DualBootLibSm8350 reads the dual-boot GPIO), BootShim boots the arm64 Linux
+  # Image appended to FD.SM8350_SHIM (cat FD Image), if any, with the boot
+  # loader's x0-x3, instead of UEFI. FALSE: DualBootLibNull, always UEFI.
+!ifndef ENABLE_DUALBOOT
+  DEFINE ENABLE_DUALBOOT         = TRUE
+!endif
+
+#
+# The SurfaceDuo2 platform (the UEFI FD). It must come after the first
+# [Defines]: BaseTools drops a DSC included before it. Its own [Defines]
+# then override ours, so the ones below restate them.
+#
+!include SurfaceDuo2Pkg/SurfaceDuo2.dsc
+
+[Defines]
+  PLATFORM_NAME                  = BootShimPkg
+  PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
+  FLASH_DEFINITION               = BootShimPkg/BootShim.8350.nosb.fdf
 
 [Components]
   #
   # No ENABLE_HYP: BootShim enters the UEFI FD directly at the current EL.
   #
   BootShimPkg/Application/BootShim/BootShim.inf {
+    <LibraryClasses>
+!if $(ENABLE_DUALBOOT) == TRUE
+      DualBootLib|BootShimPkg/Library/DualBootLibSm8350/DualBootLibSm8350.inf
+!else
+      DualBootLib|BootShimPkg/Library/DualBootLibNull/DualBootLibNull.inf
+!endif
     <BuildOptions>
-      *_*_AARCH64_CC_FLAGS = -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
+      *_*_AARCH64_CC_FLAGS = -DSHIM_SIZE=$(SHIM_SIZE)ULL -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
   }

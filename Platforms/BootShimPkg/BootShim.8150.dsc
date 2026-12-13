@@ -5,8 +5,6 @@
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 ##
 
-!include SurfaceDuo1Pkg/SurfaceDuo1.dsc
-
 [Defines]
   PLATFORM_NAME                  = BootShimPkg
   PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
@@ -21,6 +19,10 @@
   #
   # Offsets are inside FD.SM8150_SHIM and must match BootShim.8150.fdf.
   #
+  # Size of FD.SM8150_SHIM (Size in the FDF). A multiple of 2 MiB, so that a
+  # kernel appended for dual boot lands at a valid arm64 Image base.
+  DEFINE SHIM_SIZE               = 0x00600000
+
   # BootShim itself (BootShim.dll, run in place, 4 KiB aligned).
   DEFINE LOADER_OFFSET           = 0x00001000
 
@@ -57,19 +59,36 @@
   DEFINE SHIM_HYP_CC_FLAGS       = -UENABLE_HYP
 !endif
 
-[LibraryClasses]
-  BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
-  BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
-  DebugLib|MdePkg/Library/BaseDebugLibNull/BaseDebugLibNull.inf
-  IoLib|MdePkg/Library/BaseIoLibIntrinsic/BaseIoLibIntrinsic.inf
-  PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
-  PrintLib|MdePkg/Library/BasePrintLib/BasePrintLib.inf
-  RegisterFilterLib|MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf
+  # Dual boot: when DualBootLib selects the secondary OS (IsSecondaryBoot;
+  # DualBootLibSm8150 reads the dual-boot GPIO), BootShim boots the arm64 Linux
+  # Image appended to FD.SM8150_SHIM (cat FD Image), if any, with the boot
+  # loader's x0-x3, instead of UEFI. FALSE: DualBootLibNull, always UEFI.
+!ifndef ENABLE_DUALBOOT
+  DEFINE ENABLE_DUALBOOT         = TRUE
+!endif
+
+#
+# The SurfaceDuo1 platform (the UEFI FD). It must come after the first
+# [Defines]: BaseTools drops a DSC included before it. Its own [Defines]
+# then override ours, so the ones below restate them.
+#
+!include SurfaceDuo1Pkg/SurfaceDuo1.dsc
+
+[Defines]
+  PLATFORM_NAME                  = BootShimPkg
+  PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
+  FLASH_DEFINITION               = BootShimPkg/BootShim.8150.fdf
 
 [Components]
   BootShimPkg/Application/BootShim/BootShim.inf {
+    <LibraryClasses>
+!if $(ENABLE_DUALBOOT) == TRUE
+      DualBootLib|BootShimPkg/Library/DualBootLibSm8150/DualBootLibSm8150.inf
+!else
+      DualBootLib|BootShimPkg/Library/DualBootLibNull/DualBootLibNull.inf
+!endif
     <BuildOptions>
-      *_*_AARCH64_CC_FLAGS = -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL $(SHIM_HYP_CC_FLAGS)
+      *_*_AARCH64_CC_FLAGS = -DSHIM_SIZE=$(SHIM_SIZE)ULL -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL $(SHIM_HYP_CC_FLAGS)
   }
 
 !if $(ENABLE_HYP) == TRUE

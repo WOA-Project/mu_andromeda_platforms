@@ -1,7 +1,13 @@
 #!/bin/bash
+set -e
 
-# Andromeda855 UEFI as Boot (Dual Boot)
-cat ./Loaders/DualBoot/SurfaceDuo1/patchedkernel ./ImageResources/Epsilon/UEFIAppendPayloads/UefiPlatEpsilon.bin > ./ImageResources/Epsilon/boot.payload.bin
+# Android kernel (unmodified arm64 Image) appended to the BootShim FD
+KERNEL=${DUALBOOT_KERNEL:-./ImageResources/Epsilon/kernel}
+
+# Andromeda855 UEFI as Boot (Dual Boot): the BootShim FD (build_fd_epsilon.sh)
+# with the Android kernel appended. BootShim boots the kernel when the
+# dual-boot GPIO is set, UEFI otherwise.
+cat ./ImageResources/Epsilon/SM8150_SHIM.fd "$KERNEL" > ./ImageResources/Epsilon/boot.payload.bin
 python3 ./ImageResources/mkbootimg.py \
   --kernel ./ImageResources/Epsilon/boot.payload.bin \
   --ramdisk ./ImageResources/Epsilon/ramdisk \
@@ -16,7 +22,7 @@ python3 ./ImageResources/mkbootimg.py \
   --second_offset 0xf00000
 
 # Andromeda855 UEFI as Boot (Dual Boot) (SecureBoot Disabled)
-cat ./Loaders/DualBoot/SurfaceDuo1/patchedkernel ./ImageResources/Epsilon/UEFIAppendPayloads/UefiPlatEpsilonNoSb.bin > ./ImageResources/Epsilon/boot_nosb.payload.bin
+cat ./ImageResources/Epsilon/SM8150_SHIM_NoSb.fd "$KERNEL" > ./ImageResources/Epsilon/boot_nosb.payload.bin
 python3 ./ImageResources/mkbootimg.py \
   --kernel ./ImageResources/Epsilon/boot_nosb.payload.bin \
   --ramdisk ./ImageResources/Epsilon/ramdisk \
