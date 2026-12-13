@@ -8,10 +8,8 @@
   Include
 
 [LibraryClasses]
-  PlatformPrePiLib|Include/Library/PlatformPrePiLib.h
   PrePiDisplayLib|Include/Library/PrePiDisplayLib.h
   PrePiUfsLib|Include/Library/PrePiUfsLib.h
-  QcomMmuDetachHelperLib|Include/Library/QcomMmuDetachHelperLib.h
 
 [Guids.common]
   gPlatformReinitPkgTokenSpaceGuid = { 0x0321945b, 0xc95c, 0x474d, { 0xa2, 0xce, 0x69, 0x7b, 0x27, 0x82, 0x25, 0x6b } }

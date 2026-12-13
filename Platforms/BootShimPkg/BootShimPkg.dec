@@ -10,3 +10,9 @@
 [LibraryClasses]
   ## @libraryclass  Selects the secondary OS (dual boot) over UEFI.
   DualBootLib|Include/Library/DualBootLib.h
+
+  ## @libraryclass  Puts the hardware back into the state UEFI expects.
+  PlatformReinitLib|Include/Library/PlatformReinitLib.h
+
+  ## @libraryclass  Detaches the streams of an ARM SMMUv2.
+  SmmuDetachLib|Include/Library/SmmuDetachLib.h

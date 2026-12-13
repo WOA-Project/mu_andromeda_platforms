@@ -43,7 +43,6 @@
   AndromedaMemoryMapLib|QcomPkg/Library/AndromedaMemoryMapLib/AndromedaMemoryMapLib.inf
   PlatformDdrBankMapLib|QcomPkg/Library/PlatformDdrBankMapLib/PlatformDdrBankMapLib.inf
   PlatformPeiLib|QcomPkg/PlatformPei/PlatformPeiLib.inf
-  PlatformPrePiLib|PlatformReinitPkg/Library/Sm8150/PlatformPrePiLib/PlatformPrePiLib.inf
   PrePiBootMenuLib|BootMenuPkg/Library/PrePiBootMenuLib/PrePiBootMenuLib.inf
   PrePiDisplayDiagnosticLib|DisplayDiagnosticPkg/Library/Sm8150/PrePiDisplayDiagnosticLib/PrePiDisplayDiagnosticLib.inf
   PrePiDisplayLib|PlatformReinitPkg/Library/Sm8150/PrePiDisplayLib/PrePiDisplayLib.inf
@@ -66,7 +65,6 @@
 
   PlatformHobLib|QcomPkg/Library/PlatformHobLib/PlatformHobLib.inf
 
-  QcomMmuDetachHelperLib|PlatformReinitPkg/Library/Common/QcomMmuDetachHelperLib/QcomMmuDetachHelperLib.inf
 
 [Components.common]
   Cambria/BOOT.XF.3.0.1-00243-SC8180XWZB-2/QcomPkg/Drivers/CPRDxe/CPRDxe.inf

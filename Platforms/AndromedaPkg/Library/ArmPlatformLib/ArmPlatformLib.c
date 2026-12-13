@@ -10,7 +10,6 @@
 #include <Library/ArmPlatformLib.h>
 #include <Library/AndromedaArmPlatformLib.h>
 #include <Library/AndromedaBootConfigLib.h>
-#include <Library/PlatformPrePiLib.h>
 
 #include <Ppi/ArmMpCoreInfo.h>
 
@@ -151,13 +150,6 @@ ArmPlatformInitialize (
   IN  UINTN  MpId
   )
 {
-  if (!ArmPlatformIsPrimaryCore (MpId)) {
-    return RETURN_SUCCESS;
-  }
-
-  // Do platform specific initialization here
-  PlatformInitialize();
-
   return RETURN_SUCCESS;
 }
 

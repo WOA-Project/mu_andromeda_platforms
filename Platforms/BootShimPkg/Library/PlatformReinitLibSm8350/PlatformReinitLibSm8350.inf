@@ -1,0 +1,33 @@
+## @file
+#  PlatformReinitLib for SM8350 (Surface Duo 2).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = PlatformReinitLibSm8350
+  FILE_GUID                      = 6E1B9F42-3C8D-4A75-8B2F-4D9C7E3A8350
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PlatformReinitLib
+
+[Sources]
+  PlatformReinitLibSm8350.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  QcomCommonPkg/QcomCommonPkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  SmmuDetachLib
+
+[FixedPcd]
+  gArmTokenSpaceGuid.PcdGicRedistributorsBase
+  gQcomCommonPkgTokenSpaceGuid.PcdSMMUSIDsToKeep
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

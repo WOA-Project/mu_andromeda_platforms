@@ -64,6 +64,8 @@
   BootShimPkg/Application/BootShim/BootShim.inf {
     <LibraryClasses>
       DualBootLib|BootShimPkg/Library/DualBootLibSm8350/DualBootLibSm8350.inf
+      PlatformReinitLib|BootShimPkg/Library/PlatformReinitLibSm8350/PlatformReinitLibSm8350.inf
+      SmmuDetachLib|BootShimPkg/Library/SmmuDetachLib/SmmuDetachLib.inf
     <BuildOptions>
       *_*_AARCH64_CC_FLAGS = -DSHIM_SIZE=$(SHIM_SIZE)ULL -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
   }

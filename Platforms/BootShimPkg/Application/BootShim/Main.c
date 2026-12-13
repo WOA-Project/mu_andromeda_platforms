@@ -9,11 +9,13 @@
      Linux Image is appended to FD.SHIM, boot it with the boot loader's
      x0-x3. Nothing else is touched in that case (DualBoot.c).
   2. Apply BootShim's own base relocations (PeCoff.c).
-  3. Copy the UEFI FD and the boot configuration to their run-time addresses
+  3. Reinitialize the platform for UEFI (PlatformReinitLib): only now that
+     UEFI is known to boot, so the kernel above gets the boot loader's state.
+  4. Copy the UEFI FD and the boot configuration to their run-time addresses
      (Uefi.c).
-  4. ENABLE_HYP, entered at EL2: install the Qhyp hypervisor and start it at
+  5. ENABLE_HYP, entered at EL2: install the Qhyp hypervisor and start it at
      EL2; it enters UEFI at EL1 (Hypervisor.c).
-  5. Otherwise: enter UEFI at the current EL (Uefi.c).
+  6. Otherwise: enter UEFI at the current EL (Uefi.c).
 
   Source files:
 
@@ -27,6 +29,8 @@
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
+
+#include <Library/PlatformReinitLib.h>
 
 #include "BootShim.h"
 
@@ -51,6 +55,13 @@ BootShimMain (
   DualBootTryKernel (ShimBase, BootArgs);
 
   SelfRelocate (ShimBase + SHIM_LOADER_OFFSET);
+
+  //
+  // UEFI is booted from here on: put the hardware the boot loader left
+  // running (SMMU, display, watchdog, GIC...) back into the state UEFI
+  // expects. Never done for the dual-boot kernel, which gets it untouched.
+  //
+  PlatformReinit ();
 
   BootConfigSize = LoadUefi (ShimBase);
 

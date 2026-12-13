@@ -6,7 +6,6 @@
 #include <Library/BaseLib.h>
 #include <Library/DebugLib.h>
 #include <Library/PcdLib.h>
-#include <Library/PlatformPrePiLib.h>
 #include <Library/PrePiBootMenuLib.h>
 #include <Library/PrePiDisplayLib.h>
 #include <Library/PrePiPlatformHooksLib.h>

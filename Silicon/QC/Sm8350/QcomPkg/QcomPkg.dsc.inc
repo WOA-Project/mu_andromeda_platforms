@@ -49,7 +49,6 @@
   QcQheeHandBackLib|AndromedaPkg/Library/QcQheeHandBackLibNull/QcQheeHandBackLibNull.inf
   PlatformDdrBankMapLib|QcomPkg/Library/PlatformDdrBankMapLib/PlatformDdrBankMapLib.inf
   PlatformPeiLib|QcomPkg/PlatformPei/PlatformPeiLib.inf
-  PlatformPrePiLib|PlatformReinitPkg/Library/Sm8350/PlatformPrePiLib/PlatformPrePiLib.inf
   PrePiDisplayDiagnosticLib|DisplayDiagnosticPkg/Library/PrePiDisplayDiagnosticLibNull/PrePiDisplayDiagnosticLibNull.inf
   PrePiDisplayLib|PlatformReinitPkg/Library/Sm8350/PrePiDisplayLib/PrePiDisplayLib.inf
   PrePiUfsLib|PlatformReinitPkg/Library/Sm8350/PrePiUfsLib/PrePiUfsLib.inf
@@ -68,7 +67,6 @@
 
   PlatformHobLib|QcomPkg/Library/PlatformHobLib/PlatformHobLib.inf
 
-  QcomMmuDetachHelperLib|PlatformReinitPkg/Library/Common/QcomMmuDetachHelperLib/QcomMmuDetachHelperLib.inf
 
 [Components.common]
   Arcata/BOOT.MXF.1.1.c1-00127-MAKENA-2/ArcataPkg/GpioButtonsDxe/GpioButtons.inf

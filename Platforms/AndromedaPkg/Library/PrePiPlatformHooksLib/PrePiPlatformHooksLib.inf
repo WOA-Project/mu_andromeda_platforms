@@ -25,7 +25,6 @@
   BaseLib
   DebugLib
   PcdLib
-  PlatformPrePiLib
   PrePiBootMenuLib
   PrePiDisplayDiagnosticLib
   PrePiDisplayLib

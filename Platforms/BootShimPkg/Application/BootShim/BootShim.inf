@@ -33,7 +33,8 @@
   BootShimPkg/BootShimPkg.dec
 
 [LibraryClasses]
-  DualBootLib    # per SoC, selected by BootShim.<soc>.dsc
+  DualBootLib         # per SoC, selected by BootShim.<soc>.dsc
+  PlatformReinitLib   # per SoC, selected by BootShim.<soc>.dsc
 
 [BuildOptions]
   # Runs with the MMU off (Device memory): no unaligned accesses, no stack
