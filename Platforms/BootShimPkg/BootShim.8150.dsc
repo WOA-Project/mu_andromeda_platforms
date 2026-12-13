@@ -13,9 +13,9 @@
   DEFINE FD_TARGET_ADDR          = 0x9FC00000
   DEFINE FD_SIZE                 = 0x00300000
 
-  DEFINE HYP_OFFSET               = 0x00310000
-  DEFINE HYP_TARGET_ADDR          = 0x85700000
-  DEFINE HYP_SIZE                 = 0x00600000
+  DEFINE HYP_OFFSET              = 0x00310000
+  DEFINE HYP_TARGET_ADDR         = 0x85700000
+  DEFINE HYP_SIZE                = 0x00600000
 
 [LibraryClasses]
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
