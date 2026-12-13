@@ -97,4 +97,4 @@ $(CONFIG_OFFSET)|$(CONFIG_SIZE)
 FILE = BootConfig/UefiPlatEpsilonNoSb.cfg
 
 $(HYP_OFFSET)|$(HYP_SIZE)
-FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/QhypPkg/QhypImage/QhypImage/DEBUG/QhypImage.dll
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/QhypPkg/QhypImage/QhypImage/QhypImage.dll
