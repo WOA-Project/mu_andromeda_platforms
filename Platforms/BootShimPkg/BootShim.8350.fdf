@@ -7,10 +7,10 @@
 ##
 [FD.SHIM]
 BaseAddress   = 0x80000000
-Size          = 0x00310000
+Size          = 0x002CF000
 ErasePolarity = 1
 BlockSize     = 0x1000
-NumBlocks     = 0x310
+NumBlocks     = 0x2CF
 
 # from ArmVirtPkg/ArmVirtQemuKernel.fdf
 #

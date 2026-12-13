@@ -30,4 +30,13 @@
   BootShimPkg/Application/BootShim/BootShim.inf
 
 [BuildOptions]
-  *_*_AARCH64_CC_FLAGS = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib -DENABLE_HYP
+  *_*_AARCH64_CC_FLAGS = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib
+
+  *_*_AARCH64_CC_FLAGS = -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL \
+                             -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL \
+                             -DSHIM_FD_SIZE=$(FD_SIZE)ULL
+
+  *_*_AARCH64_CC_FLAGS = -DENABLE_HYP \
+                             -DSHIM_HYP_OFFSET=$(HYP_OFFSET)ULL \
+                             -DSHIM_HYP_TARGET_ADDR=$(HYP_TARGET_ADDR)ULL \
+                             -DSHIM_HYP_SIZE=$(HYP_SIZE)ULL

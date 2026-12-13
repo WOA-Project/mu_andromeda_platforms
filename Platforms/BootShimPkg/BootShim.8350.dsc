@@ -10,8 +10,8 @@
   FLASH_DEFINITION               = BootShimPkg/BootShim.8350.fdf
 
   DEFINE FD_OFFSET               = 0x00010000
-  DEFINE FD_TARGET_ADDR          = 0x9FC00000
-  DEFINE FD_SIZE                 = 0x00300000
+  DEFINE FD_TARGET_ADDR          = 0x9FC41000
+  DEFINE FD_SIZE                 = 0x002BF000
 
 [LibraryClasses]
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
@@ -27,3 +27,7 @@
 
 [BuildOptions]
   *_*_AARCH64_CC_FLAGS = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib
+
+  *_*_AARCH64_CC_FLAGS = -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL \
+                             -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL \
+                             -DSHIM_FD_SIZE=$(FD_SIZE)ULL
