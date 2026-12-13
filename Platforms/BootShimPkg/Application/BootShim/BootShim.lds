@@ -11,6 +11,7 @@ SECTIONS
 
   .rodata : ALIGN(8) {
     *(.rodata .rodata.*)
+    *(.got .got.*)
   }
 
   .data : ALIGN(8) {
