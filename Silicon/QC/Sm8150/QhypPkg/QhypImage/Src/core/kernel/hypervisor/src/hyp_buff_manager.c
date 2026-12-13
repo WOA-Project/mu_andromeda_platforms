@@ -10,9 +10,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define HYP_LOG_ERROR  3u
-#define HYP_LOG_FATAL  4u
-
 #define HYP_BUFF_BLOCK_SIZE   0x1000
 #define HYP_BUFF_REGION_SIZE  QHYP_BUFF_ALLOC_SIZE
 

@@ -18,7 +18,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_INFO  3u
 
 #define SHM_PAGE_MASK              0xFFFull
 #define SHM_PERM_MASK              0x7u
@@ -130,7 +129,7 @@ ACHypCreateSHMBridge (
     }
 
     if (uPerm == 0) {
-      hyp_log (HYP_LOG_INFO, "NS perm incorrect  failed 0x%x", eRetVal);
+      hyp_log (HYP_LOG_ERROR, "NS perm incorrect  failed 0x%x", eRetVal);
       eRetVal = AC_ERR_INCORRECT_PERM;
       goto exit;
     }
@@ -149,7 +148,7 @@ ACHypCreateSHMBridge (
   if (uSizeAndFlags & SHM_FLAG_CALLER_INCLUDED) {
     uPerm = ((uint32)uSizeAndFlags >> SHM_CALLER_PERM_SHIFT) & SHM_PERM_MASK;
     if (uPerm == 0) {
-      hyp_log (HYP_LOG_INFO, "Caller perm incorrect  failed 0x%x", eRetVal);
+      hyp_log (HYP_LOG_ERROR, "Caller perm incorrect  failed 0x%x", eRetVal);
       eRetVal = AC_ERR_INCORRECT_PERM;
       goto exit;
     }
@@ -208,7 +207,7 @@ ACHypCreateSHMBridge (
 
 exit:
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_INFO, "ACCreateSHMBridge  failed 0x%x", eRetVal);
+    hyp_log (HYP_LOG_ERROR, "ACCreateSHMBridge  failed 0x%x", eRetVal);
   }
 
   return eRetVal;

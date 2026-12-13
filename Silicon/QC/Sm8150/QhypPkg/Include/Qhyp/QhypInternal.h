@@ -17,4 +17,15 @@
 #include <Qhyp/QhypLibc.h>
 #include <Library/QhypTargetLib.h>
 
+//
+// hyp_log priorities (TZ message levels). Every level goes to the DIAG log;
+// HYP_LOG_FATAL then triggers the secure watchdog and hangs the CPU.
+//
+#define HYP_LOG_LOW    0u
+#define HYP_LOG_MED    1u
+#define HYP_LOG_HIGH   2u
+#define HYP_LOG_ERROR  3u
+#define HYP_LOG_FATAL  4u
+#define HYP_LOG_DEBUG  5u
+
 #endif

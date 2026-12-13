@@ -58,7 +58,7 @@ SMMUDriverInit (
   }
 
   if (SMMU_Initialize () != SMMU_ERR_OK) {
-    hyp_log (3u, "SMMU: Driver Init failed");
+    hyp_log (HYP_LOG_ERROR, "SMMU: Driver Init failed");
     return E_FAILURE;
   }
 
@@ -71,7 +71,7 @@ SMMUDriverInit (
 
     rc = SMMU_InitDevice ((SMMUDeviceId_t)devId, 0);
     if (rc != SMMU_ERR_OK) {
-      hyp_log (3u, "SMMU: Init dev %s failed, err=%d", pSMMUDeviceConfigEntry->szDevName, rc);
+      hyp_log (HYP_LOG_ERROR, "SMMU: Init dev %s failed, err=%d", pSMMUDeviceConfigEntry->szDevName, rc);
       return E_FAILURE;
     }
 
@@ -189,7 +189,7 @@ SMMUAttach (
       return E_SUCCESS;
     }
 
-    hyp_log (3u, "SMMU Info: VMID %d not support", vmid);
+    hyp_log (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 
@@ -210,7 +210,7 @@ SMMUAttach (
 
     if (!pt_attr.pt_base) {
       SMMU_disable_clock ((SMMUDeviceId_t)devId);
-      hyp_log (3u, "SMMU: Pagetable for VMID %d not set up", vmid);
+      hyp_log (HYP_LOG_ERROR, "SMMU: Pagetable for VMID %d not set up", vmid);
       return E_FAILURE;
     }
 
@@ -218,7 +218,7 @@ SMMUAttach (
     SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
     rc = SMMU_ConfigCBTranslation (vmid, (SMMUDeviceId_t)devId, cb, bTranslationEnable, bClkPwrDomainOn, &pt_attr);
     if (rc != SMMU_ERR_OK) {
-      hyp_log (3u, "SMMU: Config %s CB%d translation failed with VMID=%d, err=%d", pSMMUDeviceConfigEntry->szDevName, cb, vmid, rc);
+      hyp_log (HYP_LOG_ERROR, "SMMU: Config %s CB%d translation failed with VMID=%d, err=%d", pSMMUDeviceConfigEntry->szDevName, cb, vmid, rc);
     }
 
     SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
@@ -281,7 +281,7 @@ SMMUSetTranslationStatus (
       return E_SUCCESS;
     }
 
-    hyp_log (3u, "SMMU Info: VMID %d not support", vmid);
+    hyp_log (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 
@@ -305,7 +305,7 @@ SMMUSetTranslationStatus (
       sctlrVal.formatted.translation_stage.s1.M = (bEnable == TRUE);
       SMMUHAL_SetSCTLR (baseVirtAddr, cb, sctlrVal);
     } else {
-      hyp_log (3u, "SMMU: Dev %s CB%d TTBR0 not set", pSMMUDeviceConfigEntry->szDevName, cb);
+      hyp_log (HYP_LOG_ERROR, "SMMU: Dev %s CB%d TTBR0 not set", pSMMUDeviceConfigEntry->szDevName, cb);
     }
 
     SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);

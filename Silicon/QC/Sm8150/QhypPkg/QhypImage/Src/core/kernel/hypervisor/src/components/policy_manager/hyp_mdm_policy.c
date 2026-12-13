@@ -13,7 +13,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_ERROR  4u
 
 #define HYP_MSG_TRACKER_CPUS  8u
 
@@ -154,7 +153,7 @@ hyp_msg_tracker_set_interrupted_context (
   hyp_msg_tracker_t  *p;
 
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    hyp_log (HYP_LOG_FATAL, "NULL input msg_tracker ");
     return;
   }
 
@@ -173,7 +172,7 @@ hyp_msg_tracker_get_routing (
   )
 {
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    hyp_log (HYP_LOG_FATAL, "NULL input msg_tracker ");
     return MSG_ROUTE_TO_NULL;
   }
 
@@ -191,7 +190,7 @@ hyp_msg_tracker_get_smc_id (
   )
 {
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    hyp_log (HYP_LOG_FATAL, "NULL input msg_tracker ");
     return 0xFFFFFFFFu;
   }
 
@@ -221,7 +220,7 @@ hyp_msg_tracker_get_avmid (
   )
 {
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    hyp_log (HYP_LOG_FATAL, "NULL input msg_tracker ");
     return 0xFFFFFFFFu;
   }
 
@@ -240,7 +239,7 @@ hyp_msg_tracker_set_avmid (
   )
 {
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "NULL input msg_tracker ");
+    hyp_log (HYP_LOG_FATAL, "NULL input msg_tracker ");
     return;
   }
 

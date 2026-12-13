@@ -41,7 +41,7 @@
 //
 // Log an error with the name of the reporting function.
 //
-#define PILSUBSYS_LOG_ERR(err)  hyp_log (3u, "%s [%lx]\n", __func__, (int64)(err))
+#define PILSUBSYS_LOG_ERR(err)  hyp_log (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (int64)(err))
 
 //
 // Local functions
@@ -477,7 +477,7 @@ pil_unlock_area_api_ns (
   }
 
   if (ret != 0) {
-    hyp_log (4u, "Error shutting down subsystem [%d]", proc);
+    hyp_log (HYP_LOG_FATAL, "Error shutting down subsystem [%d]", proc);
   }
 
   return ret;

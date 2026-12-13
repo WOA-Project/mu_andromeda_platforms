@@ -102,7 +102,7 @@ pil_video_prng_fill (
     mem_attr.uCtxSize       = 0;
 
     if (ACMapMemoryRangeExt (&mem_attr, 1u, &intermediate_VM, 1u, &mapping, 1u)) {
-      hyp_log (3u, "%s Map to Hyp failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s Map to Hyp failed", __func__);
       return 1;
     }
 
@@ -110,14 +110,14 @@ pil_video_prng_fill (
     // TZ PRNG fill (SIP service 0x0A, function 0x02).
     //
     if (hyp_make_smc (0x2000A02u, 0x22u, 0x7FFFFFFFu, 1u, 0, addr, sz)) {
-      hyp_log (3u, "%s PRNG generation failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s PRNG generation failed", __func__);
       return 1;
     }
 
     mem_attr.eDestinationVm = intermediate_VM;
     mem_attr.uPermissions   = 7;
     if (ACMapMemoryRangeExt (&mem_attr, 1u, &hyp_VM, 1u, &mapping, 1u)) {
-      hyp_log (3u, "%s Unmap from Hyp failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s Unmap from Hyp failed", __func__);
       return 1;
     }
   }
@@ -170,7 +170,7 @@ video_prescan_seg_info (
   prev_seg_index   = 0;
 
   if (pEf == NULL) {
-    hyp_log (3u, "%s ElfFile pointer is NULL", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s ElfFile pointer is NULL", __func__);
     return 1;
   }
 
@@ -180,7 +180,7 @@ video_prescan_seg_info (
     for (i = 0; i < segCount; i++) {
       ret = ElfFile_getSegmentInfo (pEf, i, &seg);
       if (ret) {
-        hyp_log (3u, "%s ElfFile_getSegmentInfo failed", __func__);
+        hyp_log (HYP_LOG_ERROR, "%s ElfFile_getSegmentInfo failed", __func__);
         return 1;
       }
 
@@ -200,7 +200,7 @@ video_prescan_seg_info (
 
       if (mapped_seg_index == -1) {
         if (pCurSeg->seg.paddr & 0xFFF) {
-          hyp_log (3u, "%s first segment is not 4K aligned", __func__);
+          hyp_log (HYP_LOG_ERROR, "%s first segment is not 4K aligned", __func__);
           return 1;
         }
       } else {
@@ -222,11 +222,11 @@ video_prescan_seg_info (
           }
 
           if (pCurSeg->seg.paddr & 0xFFF) {
-            hyp_log (3u, "%s Invalid segment", __func__);
+            hyp_log (HYP_LOG_ERROR, "%s Invalid segment", __func__);
             return 1;
           }
         } else if (pCurSeg->seg.paddr & 0xFFF) {
-          hyp_log (3u, "%s Segment is not 4K aligned, returning failure", __func__);
+          hyp_log (HYP_LOG_ERROR, "%s Segment is not 4K aligned, returning failure", __func__);
           return 1;
         }
       }
@@ -293,7 +293,7 @@ pil_video_mem_assign (
   diff  = PILSubsys_getMemOffset (me);
 
   if (phNum > SEG_LIST_SIZE) {
-    hyp_log (3u, "%s Segment list count (0x%0x) is greater than SEG_LIST_SIZE (0x%0x)", __func__, phNum, SEG_LIST_SIZE);
+    hyp_log (HYP_LOG_ERROR, "%s Segment list count (0x%0x) is greater than SEG_LIST_SIZE (0x%0x)", __func__, phNum, SEG_LIST_SIZE);
     return 1;
   }
 
@@ -307,12 +307,12 @@ pil_video_mem_assign (
     }
 
     if (pil_map_memory (fromVM, num_from_VM, &intermediateVM, num_vmids, start, start, end - start, all_permissions, 0)) {
-      hyp_log (3u, "%s Map to intermediate VM failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s Map to intermediate VM failed", __func__);
       return 1;
     }
 
     if (video_prescan_seg_info (ef, vidseginfo, phNum)) {
-      hyp_log (3u, "%s video_prescan_seg_info failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s video_prescan_seg_info failed", __func__);
       return 1;
     }
 
@@ -334,14 +334,14 @@ pil_video_mem_assign (
         //
         if (i == phNum - 1) {
           if (pil_video_prng_fill (seg.paddr + diff, seg.memsz)) {
-            hyp_log (3u, "%s PRNG fill failed", __func__);
+            hyp_log (HYP_LOG_ERROR, "%s PRNG fill failed", __func__);
             return 1;
           }
         }
 
         if (vidseginfo[i].needsMapping == 1) {
           if (pil_map_memory (&intermediateVM, num_vmids, &img_vm, num_to_VM, seg.vaddr, seg.paddr + diff, seg.memsz, elf_to_ac_permissions ((uint32_t)seg.flags), 0)) {
-            hyp_log (3u, "%s Map to subsys VM failed", __func__);
+            hyp_log (HYP_LOG_ERROR, "%s Map to subsys VM failed", __func__);
             return 1;
           }
         }
@@ -370,7 +370,7 @@ pil_video_mem_assign (
     }
 
     if (video_prescan_seg_info (ef, vidseginfo, phNum)) {
-      hyp_log (3u, "%s video_prescan_seg_info failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s video_prescan_seg_info failed", __func__);
       return 1;
     }
 
@@ -383,7 +383,7 @@ pil_video_mem_assign (
         memcpy (&seg, &vidseginfo[i].seg, sizeof (seg));
         if ((vidseginfo[i].needsMapping == 1) && seg.memsz && pil_is_valid_segment (&seg)) {
           if (pil_map_memory (&img_vm, num_to_VM, &intermediateVM, num_vmids, seg.vaddr, seg.paddr + diff, seg.memsz, all_permissions, 0)) {
-            hyp_log (3u, "%s Map to intermediate VM failed", __func__);
+            hyp_log (HYP_LOG_ERROR, "%s Map to intermediate VM failed", __func__);
             return 1;
           }
         }
@@ -392,7 +392,7 @@ pil_video_mem_assign (
 
     ret = pil_map_memory (&intermediateVM, num_vmids, toVM, num_from_VM, start, start, end - start, permissions, 0);
     if (ret) {
-      hyp_log (3u, "%s Map to HLOS failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s Map to HLOS failed", __func__);
       return 1;
     }
   }
@@ -448,7 +448,7 @@ video_bring_up (
 
     for (i = 0; i < phNum; i++) {
       if (ElfFile_getSegmentInfo (ef, i, &seg)) {
-        hyp_log (3u, "%s Segment info failed", __func__);
+        hyp_log (HYP_LOG_ERROR, "%s Segment info failed", __func__);
         return 1;
       }
 
@@ -468,7 +468,7 @@ video_bring_up (
   }
 
   if (fw_start != 0) {
-    hyp_log (3u, "%s Invalid FW addresses", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s Invalid FW addresses", __func__);
     return 1;
   }
 
@@ -482,7 +482,7 @@ video_bring_up (
 
   err = video_init_and_start ();
   if (err) {
-    hyp_log (3u, "%s Enabling processor failed", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s Enabling processor failed", __func__);
     return 0;
   }
 
@@ -507,13 +507,13 @@ video_init_and_start (
   video_start_state_t  err;
 
   if (!(video_fw_loaded & 1)) {
-    hyp_log (3u, "%s FW not loaded", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s FW not loaded", __func__);
     return V_FW_NOT_LOADED;
   }
 
   video_enable_clks ();
   if (!pil_video_is_halted ()) {
-    hyp_log (3u, "%s Not halted", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s Not halted", __func__);
     return V_ALREADY_UP;
   }
 
@@ -550,18 +550,18 @@ video_set_va_ranges (
   boolean  video_has_nonpxl;
 
   if ((video_fw_loaded != 1) || (video_va_ranges_set == 1)) {
-    hyp_log (3u, "%s FW not loaded", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s FW not loaded", __func__);
     return 1;
   }
 
   video_has_nonpxl = (video_get_hw_ver () >> 17) >= 0x801;
   if (!cpa_size || (!cp_nonpixel_size && video_has_nonpxl)) {
-    hyp_log (3u, "%s CP/Nonpxl sizes invalid", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s CP/Nonpxl sizes invalid", __func__);
     return 1;
   }
 
   if (cpa_start) {
-    hyp_log (3u, "%s CPA start invalid", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s CPA start invalid", __func__);
     return 1;
   }
 
@@ -569,13 +569,13 @@ video_set_va_ranges (
   image_start   = video_vars[0].start;
   image_end     = video_vars[0].end;
   if ((cp_nonpxl_end < cp_nonpixel_start) && video_has_nonpxl) {
-    hyp_log (3u, "%s CPA start/end invalid", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s CPA start/end invalid", __func__);
     return 1;
   }
 
   cpa_end = cpa_size - 1;
   if (image_end > cpa_end) {
-    hyp_log (3u, "%s Image start/end invalid", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s Image start/end invalid", __func__);
     return 1;
   }
 
@@ -585,7 +585,7 @@ video_set_va_ranges (
         || ((image_start <= cp_nonpxl_end) && (cp_nonpxl_end <= image_end))
         || ((image_start >= cp_nonpixel_start) && (image_end <= cp_nonpxl_end))))
   {
-    hyp_log (3u, "%s CPnonpxl check failed", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s CPnonpxl check failed", __func__);
     return 1;
   }
 
@@ -691,7 +691,7 @@ video_set_state (
 
       ret = video_init_and_start ();
       if (ret > V_ALREADY_UP) {
-        hyp_log (3u, "%s Init-and-start failed", __func__);
+        hyp_log (HYP_LOG_ERROR, "%s Init-and-start failed", __func__);
         rsp = 1;
       }
 
@@ -704,7 +704,7 @@ video_set_state (
       break;
 
     default:
-      hyp_log (3u, "%s Invalid state", __func__);
+      hyp_log (HYP_LOG_ERROR, "%s Invalid state", __func__);
       rsp = 1;
       break;
   }

@@ -6,8 +6,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define HYP_LOG_ERROR  3u
-
 //
 // TCSR_SOC_HW_VERSION: platform (family) [31:28], chip id [27:16], major
 // [15:8], minor [7:0]. Major version 2 and later use the _V2 apertures.

@@ -12,8 +12,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_INFO   3u
-#define HYP_LOG_ERROR  4u
 
 #define TZ_PRNG_GETDATA_ID     0x02000A02u
 #define TZ_PRNG_GETDATA_PARAM  0x22u
@@ -65,7 +63,7 @@ hyp_prng_getdata (
   cache_d_clean_and_inval_region ((v_addr_t)out, out_len);
 
   if (hyp_make_smc (TZ_PRNG_GETDATA_ID, TZ_PRNG_GETDATA_PARAM, 0x7FFFFFFFu, 1u, 1u, out, out_len) != 0) {
-    hyp_log (HYP_LOG_ERROR, "TZ was unable to generate a random number for Hypervisor in hyp_prng_get_data");
+    hyp_log (HYP_LOG_FATAL, "TZ was unable to generate a random number for Hypervisor in hyp_prng_get_data");
   }
 
   cache_d_clean_and_inval_region ((v_addr_t)out, out_len);
@@ -85,7 +83,7 @@ hyp_malloc (
   )
 {
   if (dwSize > 0xFFFFFFFFu) {
-    hyp_log (HYP_LOG_INFO, "size requested more than 32 bits");
+    hyp_log (HYP_LOG_ERROR, "size requested more than 32 bits");
     return NULL;
   }
 

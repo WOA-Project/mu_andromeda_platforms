@@ -20,7 +20,7 @@ hyp_image_soc_config (
 
   smmuProgramGPUPRR = SMMU_Program_GPU_PRR ();
   if (smmuProgramGPUPRR) {
-    hyp_log (3u, "SMMU_Program_GPU_PRR: Failed with ecode %d", smmuProgramGPUPRR);
+    hyp_log (HYP_LOG_ERROR, "SMMU_Program_GPU_PRR: Failed with ecode %d", smmuProgramGPUPRR);
   }
 
   return smmuProgramGPUPRR;

@@ -9,8 +9,6 @@
 
 #include "smem_internal.h"
 
-#define HYP_LOG_FATAL  4u
-
 //
 // 'SIII': marks a valid SMEM target info block.
 //

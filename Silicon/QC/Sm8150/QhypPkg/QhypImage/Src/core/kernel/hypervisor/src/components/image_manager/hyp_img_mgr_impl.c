@@ -12,8 +12,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_WARN   2u
-#define HYP_LOG_INFO   3u
 
 #define MSSECAPP_NAME      "qcom.tz.mssecapp"
 #define MSSECAPP_NAME_LEN  16 /* sent without its terminator */
@@ -101,23 +99,23 @@ hyp_manager_lookup_mssecapp_id (
 
     status = hyp_make_smc (TZ_APP_LOOKUP_SMC_ID, TZ_APP_LOOKUP_PARAM_ID, 0, 1, 0, app_name, MSSECAPP_NAME_LEN, rsp);
     if (status != E_SUCCESS) {
-      hyp_log (HYP_LOG_INFO, "hyp_manager_lookup_mssecapp_id: SMC Call to look up APP ID for qcom.tz.mssecapp Failed\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_lookup_mssecapp_id: SMC Call to look up APP ID for qcom.tz.mssecapp Failed\n");
       status = E_FAILURE;
     }
   } else {
     //
     // As in stock, the message names hyp_manager_tzapp_send.
     //
-    hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
     status = E_NO_MEMORY;
   }
 
   if (status == E_SUCCESS) {
     if ((rsp->data[0] != 0) || (rsp->data[1] != TZ_APP_LOOKUP_RSP_APPID)) {
-      hyp_log (HYP_LOG_INFO, "hyp_manager_lookup_mssecapp_id: Failed to look up APP ID for qcom.tz.mssecapp\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_lookup_mssecapp_id: Failed to look up APP ID for qcom.tz.mssecapp\n");
       status = E_FAILURE;
     } else {
-      hyp_log (HYP_LOG_WARN, "hyp_manager_lookup_mssecapp_id: qcom.tz.mssecapp APP ID:0x%lx\n", rsp->data[2]);
+      hyp_log (HYP_LOG_HIGH, "hyp_manager_lookup_mssecapp_id: qcom.tz.mssecapp APP ID:0x%lx\n", rsp->data[2]);
       gMSSecAppID = rsp->data[2];
     }
   }
@@ -168,14 +166,14 @@ hyp_manager_tzapp_send (
       rsp_size    = MSSECAPP_AUTH_RSP_SIZE;
       imgauth_rsp = (mssecapp_auth_rsp_t *)hyp_alloc_buffer_shm_bridge (rsp_size);
       if ((imgauth_req != NULL) && (imgauth_rsp != NULL)) {
-        hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send:  skAction: HYP_IMG_AUTHENTICATE");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send:  skAction: HYP_IMG_AUTHENTICATE");
         imgauth_req->commandId = MSSECAPP_CMD_AUTHENTICATE;
         imgauth_req->imagePtr  = params->Authenticate.ImageBase;
         imgauth_req->imageSize = (uint32)params->Authenticate.ImageSize;
         imgauth_req->dataPtr   = params->Authenticate.TzAppDataBase;
         imgauth_req->dataSize  = (uint32)params->Authenticate.TzAppDataSize;
       } else {
-        hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
         status = E_NO_MEMORY;
       }
 
@@ -187,7 +185,7 @@ hyp_manager_tzapp_send (
       rsp_size    = MSSECAPP_LAUNCH_RSP_SIZE;
       imgauth_rsp = (mssecapp_auth_rsp_t *)hyp_alloc_buffer_shm_bridge (rsp_size);
       if ((imgauth_req != NULL) && (imgauth_rsp != NULL)) {
-        hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send:  skAction: HYP_IMG_LAUNCH");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send:  skAction: HYP_IMG_LAUNCH");
         imgauth_req->commandId = MSSECAPP_CMD_LAUNCH;
         imgauth_req->imagePtr  = params->Launch.ImageBase;
         imgauth_req->imageSize = (uint32)params->Launch.ImageSize;
@@ -195,7 +193,7 @@ hyp_manager_tzapp_send (
         imgauth_req->dataSize  = (uint32)params->Launch.ImgDataSize;
         imgauth_rsp->tableSize = MSSECAPP_MAX_EL2_REGIONS;
       } else {
-        hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: hyp_alloc_buffer_shm_bridge allocation failed");
         status = E_NO_MEMORY;
       }
 
@@ -222,14 +220,14 @@ hyp_manager_tzapp_send (
                rsp_size
                );
     if (status != E_SUCCESS) {
-      hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: SMC Call to qcom.tz.mssecapp Failed 0x%x\n", status);
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: SMC Call to qcom.tz.mssecapp Failed 0x%x\n", status);
     }
 
     if (imgauth_rsp->status != 0) {
-      hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: SK Command to qcom.tz.mssecapp Failed 0x%x\n", imgauth_rsp->status);
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: SK Command to qcom.tz.mssecapp Failed 0x%x\n", imgauth_rsp->status);
       status = imgauth_rsp->status;
     } else if ((action == HYP_IMG_LAUNCH) && (status == E_SUCCESS)) {
-      hyp_log (HYP_LOG_INFO, "hyp_manager_tzapp_send: Mapping 0x%x Memory regions\n", imgauth_rsp->tableSize);
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: Mapping 0x%x Memory regions\n", imgauth_rsp->tableSize);
       status     = hyp_manager_update_perm (&imgauth_rsp->pEL2MappingTable, imgauth_rsp->tableSize);
       *entryAddr = imgauth_rsp->imgLaunchAddr;
     }

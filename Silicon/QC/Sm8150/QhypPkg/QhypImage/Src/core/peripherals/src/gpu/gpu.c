@@ -30,6 +30,6 @@ gpu_ucode_set_state (
     return gpu_ucode_bring_up (subsys);
   }
 
-  hyp_log (3u, "%s Invalid state", "gpu_ucode_set_state");
+  hyp_log (HYP_LOG_ERROR, "%s Invalid state", "gpu_ucode_set_state");
   return 1;
 }

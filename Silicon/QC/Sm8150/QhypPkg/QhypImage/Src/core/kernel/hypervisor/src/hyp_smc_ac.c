@@ -192,7 +192,7 @@ hyp_add_shared_heap_entry (
         }
 
         if (hyp_adsp_local_table[slot].address || hyp_adsp_local_table[slot].size) {
-          hyp_log (3u, "ADSP Table: Mismatch with Hyp copy at index %d, possible corruption !", slot);
+          hyp_log (HYP_LOG_ERROR, "ADSP Table: Mismatch with Hyp copy at index %d, possible corruption !", slot);
           ret = 1;
           goto Unlock;
         }
@@ -216,7 +216,7 @@ CheckFound:
     hyp_populate_table_entries (IPAinfo, num_entries, free_slots);
     ret = 0;
   } else {
-    hyp_log (3u, "ADSP Table: Could not populate requested number of entries %d - only populated %d entries!", num_entries, found);
+    hyp_log (HYP_LOG_ERROR, "ADSP Table: Could not populate requested number of entries %d - only populated %d entries!", num_entries, found);
     ret = 15;
   }
 
@@ -284,7 +284,7 @@ hyp_remove_shared_heap_entry (
          || (hyp_adsp_local_table[slot].size != secure_entry->size)
          || (secure_entry->is_done != 1))
       {
-        hyp_log (3u, "ADSP Table: Attempt to clear entry at index %d while it is in use!", slot);
+        hyp_log (HYP_LOG_ERROR, "ADSP Table: Attempt to clear entry at index %d while it is in use!", slot);
         ret = 20;
         goto Unlock;
       }
@@ -301,7 +301,7 @@ NextSlot:
     hyp_clear_table_entries (num_entries, slots);
     ret = 0;
   } else {
-    hyp_log (3u, "ADSP Table: Could not find requested number of entries %d - only removed %d entries!", num_entries, removed);
+    hyp_log (HYP_LOG_ERROR, "ADSP Table: Could not find requested number of entries %d - only removed %d entries!", num_entries, removed);
     ret = 118;
   }
 

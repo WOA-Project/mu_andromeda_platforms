@@ -17,7 +17,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_ERROR  4u
 
 #define HYP_MAX_CPUS  8u
 
@@ -190,7 +189,7 @@ hyp_get_int_data (
   }
 
   if (i >= cur_int_session_num) {
-    hyp_log (HYP_LOG_ERROR, "Can't find sid.\n");
+    hyp_log (HYP_LOG_FATAL, "Can't find sid.\n");
   }
 
   g_hyp_tzCommData.executing_id[cpu_id]  = g_hyp_tzCommData.session_list[i].smc_id;
@@ -275,7 +274,7 @@ hyp_get_dynamic_stack (
   }
 
   if (stack_id == HYP_DYNAMIC_STACK_COUNT) {
-    hyp_log (HYP_LOG_ERROR, "Failed to allocate dynamic stack for CPU %d", cpu_id);
+    hyp_log (HYP_LOG_FATAL, "Failed to allocate dynamic stack for CPU %d", cpu_id);
     return sp_base;
   }
 
@@ -377,17 +376,17 @@ hyp_return_dynamic_stack (
 
   stack_id = g_hyp_tzCommData.dynamic_sp_id[cpu_id];
   if (stack_id != ind) {
-    hyp_log (HYP_LOG_ERROR, "Stack free: stack id mismatch error for cpu %x", cpu_id);
+    hyp_log (HYP_LOG_FATAL, "Stack free: stack id mismatch error for cpu %x", cpu_id);
   }
 
   if (stack_id >= HYP_DYNAMIC_STACK_COUNT) {
-    hyp_log (HYP_LOG_ERROR, "Stack ID is non-existent");
+    hyp_log (HYP_LOG_FATAL, "Stack ID is non-existent");
   }
 
   if (g_hyp_tzCommData.dynamic_stack_usage[stack_id] == HYP_DYNAMIC_STACK_IN_USE) {
     g_hyp_tzCommData.dynamic_stack_usage[stack_id] = 0;
   } else {
-    hyp_log (HYP_LOG_ERROR, "Attempted to release a free dynamic stack with id %d", stack_id);
+    hyp_log (HYP_LOG_FATAL, "Attempted to release a free dynamic stack with id %d", stack_id);
   }
 
   g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
@@ -420,11 +419,11 @@ hyp_free_dynamic_stack (
 
   /* As in stock, this bound is one past the last stack. */
   if (stack_id >= HYP_DYNAMIC_STACK_COUNT + 1) {
-    hyp_log (HYP_LOG_ERROR, "Recycle stack failed for CPU %d", cpu_id);
+    hyp_log (HYP_LOG_FATAL, "Recycle stack failed for CPU %d", cpu_id);
   } else if (g_hyp_tzCommData.dynamic_stack_usage[stack_id] == HYP_DYNAMIC_STACK_IN_USE) {
     g_hyp_tzCommData.dynamic_stack_usage[stack_id] = 0;
   } else {
-    hyp_log (HYP_LOG_ERROR, "Attempted to recycle a free dynamic stack with id %d", stack_id);
+    hyp_log (HYP_LOG_FATAL, "Attempted to recycle a free dynamic stack with id %d", stack_id);
   }
 
   g_hyp_tzCommData.dynamic_sp_id[cpu_id] = HYP_NO_DYNAMIC_STACK;
@@ -478,7 +477,7 @@ hyp_smc_set_el1_spinfo (
   )
 {
   if (cpu_id >= HYP_MAX_CPUS) {
-    hyp_log (HYP_LOG_ERROR, "Parameter cpu_id out of boundary.");
+    hyp_log (HYP_LOG_FATAL, "Parameter cpu_id out of boundary.");
   }
 
   g_hyp_el1_spInfo.percore_sp_stg[cpu_id] = sp_percore;
@@ -500,7 +499,7 @@ hyp_smc_set_ctx_sp (
   )
 {
   if (cpu_id >= HYP_MAX_CPUS) {
-    hyp_log (HYP_LOG_ERROR, "Parameter cpu_id out of boundary.");
+    hyp_log (HYP_LOG_FATAL, "Parameter cpu_id out of boundary.");
   }
 
   g_hyp_tzCommData.percore_stg[cpu_id].ctx_p       = ctx_p;
@@ -569,7 +568,7 @@ hyp_tzComm_wrapper (
   uint64     hyp_session_id;
 
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "Bad input arg: msg tracker cannot be NULL\n");
+    hyp_log (HYP_LOG_FATAL, "Bad input arg: msg tracker cannot be NULL\n");
   }
 
   lock_flag = hyp_isLockSyscall (smc_id);
@@ -611,7 +610,7 @@ hyp_tzComm_wrapper (
 
       session_ind = g_hyp_tzCommData.cur_int_session_ind;
       if (session_ind != 0) {
-        hyp_log (HYP_LOG_ERROR, "Interrupt session exceeds maximum support.\n");
+        hyp_log (HYP_LOG_FATAL, "Interrupt session exceeds maximum support.\n");
       }
 
       *global_param_resume_data = (el2_reg_t)hyp_msg_tracker_get_interrupted_context ();
@@ -723,7 +722,7 @@ hyp_make_smc (
 
   tracker = hyp_msg_tracker_get_from_current_cpu_context ((hyp_msg_id_t)id);
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_ERROR, "Can't create hyp originated msg tracker.\n");
+    hyp_log (HYP_LOG_FATAL, "Can't create hyp originated msg tracker.\n");
   }
 
   if (avmid != HYP_SMC_DEFAULT_AVMID) {

@@ -27,9 +27,9 @@ hyp_alloc_buffer_aligned (
       return result;
     }
 
-    hyp_log (3u, "Unabled to find space for the memory requested");
+    hyp_log (HYP_LOG_ERROR, "Unabled to find space for the memory requested");
   } else {
-    hyp_log (3u, "Size parameter cannot be NULL");
+    hyp_log (HYP_LOG_ERROR, "Size parameter cannot be NULL");
   }
 
   return 0;
@@ -62,11 +62,11 @@ hyp_free_buffer_aligned (
 
   len = size;
   if (!buffer || !size) {
-    hyp_log (4u, "buffer and/or size parameter cannot be NULL");
+    hyp_log (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
   }
 
   if (hyp_free_pages_aligned ((uint64)buffer, len)) {
-    hyp_log (4u, "Unable to clear bits in memory mask");
+    hyp_log (HYP_LOG_FATAL, "Unable to clear bits in memory mask");
   }
 }
 
@@ -90,7 +90,7 @@ hyp_alloc_buffer_shm_bridge (
       return hyp_alloc_buffer_aligned (size, 0, 0, 0); // perm/share/cache are unused (stock passes stale x1..x3)
     }
   } else {
-    hyp_log (3u, "Size parameter cannot be NULL");
+    hyp_log (HYP_LOG_ERROR, "Size parameter cannot be NULL");
     return 0;
   }
 }
@@ -105,7 +105,7 @@ hyp_free_buffer_shm_bridge (
   teec_shm_t  shm_handle;
 
   if (!buffer || !size) {
-    hyp_log (4u, "buffer and/or size parameter cannot be NULL");
+    hyp_log (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
   }
 
   if (hypShmInitDone) {

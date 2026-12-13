@@ -9,8 +9,6 @@
 
 #include "smem_internal.h"
 
-#define HYP_LOG_FATAL  4u
-
 //
 // Version words in the static allocation header.
 //

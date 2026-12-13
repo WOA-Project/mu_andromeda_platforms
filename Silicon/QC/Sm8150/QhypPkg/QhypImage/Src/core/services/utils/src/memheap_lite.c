@@ -38,7 +38,7 @@
 #define MEMHEAP_ASSERT(xx_exp)                                       \
   do {                                                               \
     if (!(xx_exp)) {                                                 \
-      hyp_log (4u, "Memheap Assertion " #xx_exp " failed");          \
+      hyp_log (HYP_LOG_FATAL, "Memheap Assertion " #xx_exp " failed");          \
       return 0;                                                      \
     }                                                                \
   } while (0)

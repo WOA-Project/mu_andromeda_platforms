@@ -14,7 +14,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_INFO  3u
 
 #define HYP_DYNAMIC_LOG_SIZE    100
 #define HYP_QTIMER_CNTPCT_ADDR  0x17C23000u /* QTimer frame physical count */
@@ -230,7 +229,7 @@ program_ns_entries (
 
   if (sid_counter != num_entries) {
     hyp_log (
-      HYP_LOG_INFO,
+      HYP_LOG_ERROR,
       "SMMU Dynamic SID Error: Failed to program NS SID, insufficient space, log index %d",
       hyp_dynamic_log_index
       );

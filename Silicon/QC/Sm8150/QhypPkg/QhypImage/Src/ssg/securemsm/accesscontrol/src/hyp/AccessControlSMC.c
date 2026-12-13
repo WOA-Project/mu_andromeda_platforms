@@ -13,8 +13,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define HYP_LOG_ERROR  3u
-
 //
 // Buffer limits enforced on the HLOS lists. Stock compiles the IPA list
 // limit as "> 0x2000F": the list size is already known to be a multiple

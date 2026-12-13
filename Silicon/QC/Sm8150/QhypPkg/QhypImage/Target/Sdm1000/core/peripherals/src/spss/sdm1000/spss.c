@@ -25,7 +25,7 @@ spss_bring_up (
   ImageRange = PILSubsys_getImageRange (subsys);
   if (Clock_SetupProcessor (CLOCK_PROCESSOR_SPSS)) {
     if (hyp_make_smc (0x2000C02u, 2u, 0x7FFFFFFFu, 1u, 0, 33, 0)) {
-      hyp_log (3u, "%s PIL_EC_RESTORE_SEC_STATE_FAIL", "spss_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s PIL_EC_RESTORE_SEC_STATE_FAIL", "spss_bring_up");
     } else {
       ((volatile uint32 *)0x163008ULL)[6060030] = MemOffset + entry;
       ((volatile uint32 *)0x163008ULL)[6060031] = (uint16)((MemOffset + entry) >> 32);
@@ -38,10 +38,10 @@ spss_bring_up (
         return 0;
       }
 
-      hyp_log (3u, "%s ClockEnable failed", "spss_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s ClockEnable failed", "spss_bring_up");
     }
   } else {
-    hyp_log (3u, "%s ClockSetup failed", "spss_bring_up");
+    hyp_log (HYP_LOG_ERROR, "%s ClockSetup failed", "spss_bring_up");
   }
 
   return 1;
@@ -57,6 +57,6 @@ spss_tear_down (
     return 0;
   }
 
-  hyp_log (3u, "%s ClockReset failed", "spss_tear_down");
+  hyp_log (HYP_LOG_ERROR, "%s ClockReset failed", "spss_tear_down");
   return 1;
 }

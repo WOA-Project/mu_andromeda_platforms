@@ -127,7 +127,7 @@ hyp_manager_add_memory_node (
 
   memory = (hyp_memory_node_t *)hyp_malloc (sizeof (hyp_memory_node_t));
   if (memory == NULL) {
-    hyp_log (3u, "hyp_manager_add_memory_node: Failed to allocate memory for hyp_memory_node");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_add_memory_node: Failed to allocate memory for hyp_memory_node");
     return E_NO_MEMORY;
   }
 
@@ -239,7 +239,7 @@ hyp_manager_map (
   }
 
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_map: ACMapMemoryRangeExt failed status: 0x%x", status);
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_map: ACMapMemoryRangeExt failed status: 0x%x", status);
     return status;
   }
 
@@ -272,7 +272,7 @@ hyp_manager_map_memory_hlos_to_el2 (
   // Only VM_PERM_R or VM_PERM_RW are accepted.
   //
   if ((permission | VM_PERM_W) != VM_PERM_RW) {
-    hyp_log (3u, "Invalid permission parameter. Map memory HLOS to EL2 FAILED\n");
+    hyp_log (HYP_LOG_ERROR, "Invalid permission parameter. Map memory HLOS to EL2 FAILED\n");
     return E_FAILURE;
   }
 
@@ -315,7 +315,7 @@ hyp_manager_map_memory_el2_to_hlos (
 
   status = VMIsMappedExt (AC_VM_HYP, addr, size, &uVMInfo);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "VMIsMappedExt Failed");
+    hyp_log (HYP_LOG_ERROR, "VMIsMappedExt Failed");
     return status;
   }
 
@@ -386,7 +386,7 @@ hyp_manager_handle_map_memory (
 
   status = hyp_manager_map_memory_hlos_to_el2 ((uint64_t)memmap->MemoryMappings, el2_map_size, VM_PERM_R);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_map_memory: hyp_manager_map_memory_hlos_to_el2 failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_map_memory: hyp_manager_map_memory_hlos_to_el2 failed\n");
     return status;
   }
 
@@ -437,7 +437,7 @@ hyp_manager_handle_map_memory (
 
   status = hyp_manager_map_memory_el2_to_hlos ((uint64_t)memmap->MemoryMappings, el2_map_size);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_map_memory: hyp_manager_map_memory_el2_to_hlos failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_map_memory: hyp_manager_map_memory_el2_to_hlos failed\n");
   }
 
   return status;
@@ -456,7 +456,7 @@ hyp_manager_validate_params (
      || (params->Header.Size != sizeof (SMC_TABLE_HEADER))
      || (params->Header.Action >= HYP_IMG_INVALID))
   {
-    hyp_log (3u, "hyp_manager_validate_params: Invalid revision or pointer\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_validate_params: Invalid revision or pointer\n");
     return E_INVALID_ARG;
   }
 
@@ -501,7 +501,7 @@ hyp_manager_add_region (
 
   count = ImgParams.MemoryRegionsCount;
   if (count >= HYP_MANAGER_MAX_MEMORY_REGIONS) {
-    hyp_log (3u, "hyp_manager_entry_params: Insufficent memory mapping parameters\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_entry_params: Insufficent memory mapping parameters\n");
     return E_NO_MEMORY;
   }
 
@@ -668,7 +668,7 @@ hyp_manager_entry_params (
     if (csrt_info->CsrtHeader.Signature == HYP_MANAGER_CSRT_SIGNATURE) {
       status = AddToAcpi_ACConfigNodes_CSRT (csrt_info);
       if (status != E_SUCCESS) {
-        hyp_log (3u, "hyp_manager_entry_params: AddToAcpi_ACConfigNodes_CSRT failed: 0x%x\n", status);
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_entry_params: AddToAcpi_ACConfigNodes_CSRT failed: 0x%x\n", status);
       }
 
       break;
@@ -676,14 +676,14 @@ hyp_manager_entry_params (
   }
 
   if (i >= xsdt_info->number_of_tables) {
-    hyp_log (3u, "hyp_manager_entry_params: CSRT table not found in XSDT\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_entry_params: CSRT table not found in XSDT\n");
     return E_NOT_FOUND;
   }
 
   if (status == E_SUCCESS) {
     status = hyp_manager_prepare_ns_mem ();
     if (status != E_SUCCESS) {
-      hyp_log (3u, "hyp_manager_entry_params: hyp_manager_prepare_ns_mem failed\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_entry_params: hyp_manager_prepare_ns_mem failed\n");
     }
   }
 
@@ -716,7 +716,7 @@ hyp_manager_validate_region (
   uint64_t  endaddr;
 
   if (size > (HYP_MANAGER_UINT64_MAX - base)) {
-    hyp_log (3u, "hyp_manager_validate_region: overflow\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_validate_region: overflow\n");
     return FALSE;
   }
 
@@ -731,7 +731,7 @@ hyp_manager_validate_region (
     }
   }
 
-  hyp_log (3u, "hyp_manager_validate_region: Failed region not mapped\n");
+  hyp_log (HYP_LOG_ERROR, "hyp_manager_validate_region: Failed region not mapped\n");
   return FALSE;
 }
 
@@ -750,14 +750,14 @@ hyp_manager_handle_auth (
   if (  !hyp_manager_validate_region (auth->ImageBase, auth->ImageSize)
      && (hyp_manager_map_memory_hlos_to_el2 (auth->ImageBase, auth->ImageSize, VM_PERM_RW) != E_SUCCESS))
   {
-    hyp_log (3u, "hyp_manager_handle_auth: Launch Image not fully mapped in EL2\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_auth: Launch Image not fully mapped in EL2\n");
     return E_OUT_OF_RANGE;
   }
 
   if (  !hyp_manager_validate_region (auth->TzAppDataBase, auth->TzAppDataSize)
      && (hyp_manager_map_memory_hlos_to_el2 (auth->TzAppDataBase, auth->TzAppDataSize, VM_PERM_RW) != E_SUCCESS))
   {
-    hyp_log (3u, "hyp_manager_handle_auth: TzAppData not fully mapped in EL2\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_auth: TzAppData not fully mapped in EL2\n");
     return E_OUT_OF_RANGE;
   }
 
@@ -767,7 +767,7 @@ hyp_manager_handle_auth (
 
   status = hyp_manager_tzapp_send ((SMC_PARAMETERS *)auth, HYP_IMG_AUTHENTICATE, NULL);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_auth: hyp_manager_tzapp_send failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_auth: hyp_manager_tzapp_send failed\n");
   }
 
   return status;
@@ -795,27 +795,27 @@ hyp_manager_assign_dcc_to_hlos (
     vmAttribs.uInputAddr   = hyp_dcc_sram_base;
     vmAttribs.uOutputAddr  = hyp_dcc_sram_base;
     vmAttribs.uSize        = hyp_dcc_sram_size;
-    hyp_log (3u, "hyp_manager_handle_launch: Mapping dcc SRAM region to HLOS.....\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Mapping dcc SRAM region to HLOS.....\n");
     status = ACMapIoRange (AC_VM_HLOS, &vmAttribs, 1u);
     if (status != AC_SUCCESS) {
-      hyp_log (3u, "hyp_manager_handle_launch: Failure mapping DCC SRAM region to HLOS.\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Failure mapping DCC SRAM region to HLOS.\n");
       return E_FAILURE;
     }
 
-    hyp_log (3u, "hyp_manager_handle_launch: Successfully mapped DCC  SRAM region to HLOS.\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Successfully mapped DCC  SRAM region to HLOS.\n");
 
     vmAttribs.uPermissions = VM_PERM_RW;
     vmAttribs.uInputAddr   = hyp_dcc_config_base;
     vmAttribs.uOutputAddr  = hyp_dcc_config_base;
     vmAttribs.uSize        = hyp_dcc_config_size;
-    hyp_log (3u, "hyp_manager_handle_launch: Mapping dcc config region to HLOS.....\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Mapping dcc config region to HLOS.....\n");
     status = ACMapIoRange (AC_VM_HLOS, &vmAttribs, 1u);
     if (status != AC_SUCCESS) {
-      hyp_log (3u, "hyp_manager_handle_launch: Failure mapping DCC config region to HLOS.\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Failure mapping DCC config region to HLOS.\n");
       return E_FAILURE;
     }
 
-    hyp_log (3u, "hyp_manager_handle_launch: Successfully mapped DCC config region to HLOS.\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Successfully mapped DCC config region to HLOS.\n");
   }
 
   return E_SUCCESS;
@@ -842,14 +842,14 @@ hyp_manager_handle_launch (
   if (  !hyp_manager_validate_region (launch->ImageBase, launch->ImageSize)
      && (hyp_manager_map_memory_hlos_to_el2 (launch->ImageBase, launch->ImageSize, VM_PERM_RW) != E_SUCCESS))
   {
-    hyp_log (3u, "hyp_manager_handle_launch: Launch Image not fully mapped in EL2\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: Launch Image not fully mapped in EL2\n");
     return E_OUT_OF_RANGE;
   }
 
   if (  !hyp_manager_validate_region (launch->ImgDataBase, launch->ImgDataSize)
      && (hyp_manager_map_memory_hlos_to_el2 (launch->ImgDataBase, launch->ImgDataSize, VM_PERM_RW) != E_SUCCESS))
   {
-    hyp_log (3u, "hyp_manager_handle_launch: SecLaunchData not fully mapped in EL2\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: SecLaunchData not fully mapped in EL2\n");
     return E_OUT_OF_RANGE;
   }
 
@@ -859,27 +859,27 @@ hyp_manager_handle_launch (
 
   status = hyp_manager_tzapp_send ((SMC_PARAMETERS *)launch, HYP_IMG_LAUNCH, &entryAddr);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_launch: hyp_manager_tzapp_send failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: hyp_manager_tzapp_send failed\n");
     return status;
   }
 
   status = hyp_image_soc_config ();
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_launch: hyp_image_soc_config failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: hyp_image_soc_config failed\n");
     return status;
   }
 
   if (bIsNonSecureDevice) {
     status = hyp_manager_assign_dcc_to_hlos ();
     if (status != E_SUCCESS) {
-      hyp_log (3u, "hyp_manager_handle_launch: dcc assign to HLOS failed.\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: dcc assign to HLOS failed.\n");
       return status;
     }
   }
 
   status = hyp_manager_entry_params (launch);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_launch: hyp_manager_entry_params failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: hyp_manager_entry_params failed\n");
     return status;
   }
 
@@ -894,7 +894,7 @@ hyp_manager_handle_launch (
     hyp_enable_shm_bridge (&smc_rsp);
     if (!bSHMBridgeHypEnabled) {
       status = E_FAILURE;
-      hyp_log (3u, "hyp_manager_tzapp_send: hyp_enable_shm_bridge status 0x%x\n", status);
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: hyp_enable_shm_bridge status 0x%x\n", status);
       return status;
     }
   }
@@ -904,21 +904,21 @@ hyp_manager_handle_launch (
 
     for (i = 1; i < HYP_MANAGER_NUM_CPUS; i++) {
       if (hyp_cpu_boot_state_array[i] == 1) {
-        hyp_log (3u, "hyp_manager_handle_launch: cores in addition to 0 active\n");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: cores in addition to 0 active\n");
         return E_FAILURE;
       }
     }
   }
 
-  hyp_log (2u, "hyp_manager_handle_launch: Jumping to Image:0x%x", entryAddr);
-  hyp_log (2u, "hyp_manager_handle_launch: Address of params:0x%x", (uint32)(uintnt)&ImgParams);
+  hyp_log (HYP_LOG_HIGH, "hyp_manager_handle_launch: Jumping to Image:0x%x", entryAddr);
+  hyp_log (HYP_LOG_HIGH, "hyp_manager_handle_launch: Address of params:0x%x", (uint32)(uintnt)&ImgParams);
   hyp_int_disable_all ();
 
   //
   // Stock passes stale x2/x3 (don't-care) as the 2nd/3rd image arguments.
   //
   hyp_execute_image ((uint64)entryAddr, (uint64)&ImgParams, 0, 0);
-  hyp_log (4u, "Secure Launch should never return!");
+  hyp_log (HYP_LOG_FATAL, "Secure Launch should never return!");
 
   return status;
 }
@@ -938,16 +938,16 @@ hyp_image_manager (
   static uint32_t  gHypManagerState;  /* 0x858a3744 HYP_ZI */
   int              status;
 
-  hyp_log (2u, "hyp_manager_launch: smcParams:0x%lx action:0x%x", smcParams, action);
+  hyp_log (HYP_LOG_HIGH, "hyp_manager_launch: smcParams:0x%lx action:0x%x", smcParams, action);
 
   if (hyp_secure_launch_enabled != 1) {
-    hyp_log (3u, "hyp_manager_launch: hyp_secure_launch_enabled=0 in devcfg");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_launch: hyp_secure_launch_enabled=0 in devcfg");
     return E_NOT_SUPPORTED;
   }
 
   status = hyp_manager_map_memory_hlos_to_el2 ((uint64_t)smcParams, HYP_MANAGER_SMC_PARAMS_SIZE, VM_PERM_RW);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_handle_map_memory: Failed to map structure to EL2\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_map_memory: Failed to map structure to EL2\n");
     return status;
   }
 
@@ -959,14 +959,14 @@ hyp_image_manager (
 
   status = hyp_manager_validate_params (smcParams);
   if (status != E_SUCCESS) {
-    hyp_log (3u, "hyp_manager_launch: hyp_manager_validate_params failed\n");
+    hyp_log (HYP_LOG_ERROR, "hyp_manager_launch: hyp_manager_validate_params failed\n");
     goto Exit;
   }
 
   if (ImgParams.MemoryRegions == NULL) {
     status = hyp_manager_init_memory_regions ();
     if (status != E_SUCCESS) {
-      hyp_log (3u, "hyp_manager_launch: hyp_manager_init_memory_regions failed\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_launch: hyp_manager_init_memory_regions failed\n");
       goto Exit;
     }
   }
@@ -996,7 +996,7 @@ hyp_image_manager (
           gHypManagerState = 0;
         }
       } else {
-        hyp_log (3u, "hyp_manager_launch: invalid request\n");
+        hyp_log (HYP_LOG_ERROR, "hyp_manager_launch: invalid request\n");
         status = E_NOT_SUPPORTED;
       }
 
@@ -1009,14 +1009,14 @@ hyp_image_manager (
       break;
 
     default:
-      hyp_log (3u, "hyp_manager_launch: invalid request\n");
+      hyp_log (HYP_LOG_ERROR, "hyp_manager_launch: invalid request\n");
       status = E_NOT_SUPPORTED;
       break;
   }
 
 Exit:
   hyp_manager_map_memory_el2_to_hlos ((uint64_t)smcParams, HYP_MANAGER_SMC_PARAMS_SIZE);
-  hyp_log (2u, "hyp_manager_launch: status:0x%x", status);
+  hyp_log (HYP_LOG_HIGH, "hyp_manager_launch: status:0x%x", status);
 
   return status;
 }

@@ -11,9 +11,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define HYP_LOG_ERROR  3u
-#define HYP_LOG_FATAL  4u
-
 #define DAL_SUCCESS  0
 
 //

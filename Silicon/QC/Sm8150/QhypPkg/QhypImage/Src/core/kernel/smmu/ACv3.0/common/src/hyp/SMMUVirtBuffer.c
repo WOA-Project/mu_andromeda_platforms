@@ -50,7 +50,7 @@ SMMU_HYP_InitVirtBuffer (
       secure_memset (buffer, 0, 4 * (uint32)LOBYTE (idr1Val.raw));
       ret = SMMU_ERR_OK;
     } else {
-      hyp_log (3u, "SMMU VirtBuff: malloc dev %s VCBAR failed", DeviceConfigEntry->szDevName);
+      hyp_log (HYP_LOG_ERROR, "SMMU VirtBuff: malloc dev %s VCBAR failed", DeviceConfigEntry->szDevName);
       ret = SMMU_ERR_MALLOC_FAILED;
     }
 

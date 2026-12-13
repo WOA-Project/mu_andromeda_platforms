@@ -26,16 +26,16 @@ ssc_bring_up (
     ((volatile uint32 *)0x2B05014ULL)[6139] = 1;
     __dsb (0xFu);
     if (hyp_make_smc (0x2000C02u, 2u, 0x7FFFFFFFu, 1u, 0, 28, 0)) {
-      hyp_log (3u, "%s SLPI xPU setup failed", "ssc_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s SLPI xPU setup failed", "ssc_bring_up");
     } else {
       if (Clock_EnableProcessor (CLOCK_PROCESSOR_SSC)) {
         return 0;
       }
 
-      hyp_log (3u, "%s ClockEnable failed", "ssc_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s ClockEnable failed", "ssc_bring_up");
     }
   } else {
-    hyp_log (3u, "%s ClockSetup failed", "ssc_bring_up");
+    hyp_log (HYP_LOG_ERROR, "%s ClockSetup failed", "ssc_bring_up");
   }
 
   return 1;
@@ -51,6 +51,6 @@ ssc_tear_down (
     return 0;
   }
 
-  hyp_log (3u, "%s ClockReset failed", "ssc_tear_down");
+  hyp_log (HYP_LOG_ERROR, "%s ClockReset failed", "ssc_tear_down");
   return 1;
 }

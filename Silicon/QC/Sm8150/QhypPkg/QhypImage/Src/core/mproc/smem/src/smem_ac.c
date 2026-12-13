@@ -10,8 +10,6 @@
 
 #include "smem_internal.h"
 
-#define HYP_LOG_FATAL  4u
-
 #define SMEM_TOC_SIZE  0x1000u
 
 //

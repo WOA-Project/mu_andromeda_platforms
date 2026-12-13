@@ -121,7 +121,7 @@ pil_acpi_map_memory (
   ACDestinationVmAndMemAttrType  *mem_attr;
 
   if ((num_src_vm == 0) || (num_dest_vm == 0)) {
-    hyp_log (3u, "Invalid src/destVm", __func__);
+    hyp_log (HYP_LOG_ERROR, "Invalid src/destVm", __func__);
     ret = 1;
   } else {
     ACMapAddrType  mapping;
@@ -148,7 +148,7 @@ pil_acpi_map_memory (
                                                   num_dest_vm * sizeof (ACDestinationVmAndMemAttrType)
                                                   );
     if (mem_attr == NULL) {
-      hyp_log (3u, "Invalid Memory attributes", __func__);
+      hyp_log (HYP_LOG_ERROR, "Invalid Memory attributes", __func__);
       return 1;
     }
 
@@ -169,7 +169,7 @@ pil_acpi_map_memory (
 
     ret = ACMapMemoryRangeExt (mem_attr, num_dest_vm, (ACVirtualMachineId *)srcVM, num_src_vm, &mapping, 1);
     if (ret != 0) {
-      hyp_log (3u, "ACMapMemoryRangeExt failed", __func__);
+      hyp_log (HYP_LOG_ERROR, "ACMapMemoryRangeExt failed", __func__);
       ret = 1;
     } else if (vaddr != NULL) {
       *vaddr = mapping.uInputAddr;
@@ -656,25 +656,25 @@ hyp_acpi_preprocess_image (
 
   ret = hyp_acpi_update_soc_data (subsys_info_ptr);
   if (ret != 0) {
-    hyp_log (3u, "%s failure updating soc data", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s failure updating soc data", __func__);
     return ret;
   }
 
   ret = hyp_acpi_update_madt (subsys_info_ptr);
   if (ret != 0) {
-    hyp_log (3u, "%s failure updating MADT ACPI table", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s failure updating MADT ACPI table", __func__);
     return ret;
   }
 
   ret = hyp_update_elf_acpi_checksum (subsys_info_ptr);
   if (ret != 0) {
-    hyp_log (3u, "%s updating checksum of ACPI tables failed", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s updating checksum of ACPI tables failed", __func__);
     return ret;
   }
 
   ret = hyp_acpi_build_xsdt (subsys_info_ptr);
   if (ret != 0) {
-    hyp_log (3u, "%s failure updating XSDT info", __func__);
+    hyp_log (HYP_LOG_ERROR, "%s failure updating XSDT info", __func__);
     return ret;
   }
 
@@ -715,12 +715,12 @@ acpi_bring_up (
           NULL
           );
   if (ret != 0) {
-    hyp_log (3u, "Failure mapping memory from HLOS to HYP VM in %s.", __func__);
+    hyp_log (HYP_LOG_ERROR, "Failure mapping memory from HLOS to HYP VM in %s.", __func__);
     return ret;
   }
 
   if (hyp_acpi_preprocess_image (subsys) != 0) {
-    hyp_log (3u, "Failure preprocessing ACPI table.");
+    hyp_log (HYP_LOG_ERROR, "Failure preprocessing ACPI table.");
     return 1;
   }
 
@@ -736,7 +736,7 @@ acpi_bring_up (
           NULL
           );
   if (ret != 0) {
-    hyp_log (3u, "Failure unmapping memory from HYP to HLOS VM in %s.", __func__);
+    hyp_log (HYP_LOG_ERROR, "Failure unmapping memory from HYP to HLOS VM in %s.", __func__);
     return ret;
   }
 
@@ -749,7 +749,7 @@ acpi_bring_up (
           (uint32)PILSubsys_getImageID (subsys)
           );
   if (ret != 0) {
-    hyp_log (3u, "Failure unlocking ACPI in %s", __func__);
+    hyp_log (HYP_LOG_ERROR, "Failure unlocking ACPI in %s", __func__);
   }
 
   return ret;

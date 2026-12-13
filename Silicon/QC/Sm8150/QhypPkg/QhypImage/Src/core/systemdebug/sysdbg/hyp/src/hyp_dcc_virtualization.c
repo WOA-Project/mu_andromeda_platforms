@@ -14,8 +14,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_INFO   3u
-#define HYP_LOG_ERROR  4u
 
 #define DCC_NUM_LISTS  8
 
@@ -167,7 +165,7 @@ DCC_HYP_Parser (
     } while ((uint32)keyword == DCC_DESC_NOP);
 
     if ((uint32)keyword == DCC_DESC_END) {
-      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: Parsing completed\n");
+      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: Parsing completed\n");
       if (bl_flag) {
         for (i = location_backup; i < location; i++) {
           ((uint32 *)(uintptr_t)ll_start_addr)[i] = DCC_DESC_NOP;
@@ -180,7 +178,7 @@ DCC_HYP_Parser (
     desc_type      = (uint32)keyword >> DCC_DESC_TYPE_SHIFT;
     desc_type_mask = 1u << desc_type;
     if (!(desc_type_mask & exp_next_desc)) {
-      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", exp_next_desc, desc_type_mask);
+      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", exp_next_desc, desc_type_mask);
       return E_NOT_ALLOWED;
     }
 
@@ -282,7 +280,7 @@ DCC_HYP_CheckForEnable (
 
   for (i = 0; i < DCC_NUM_LISTS; i++) {
     if (DCC_LL_LOCKn[i] == regAddr) {
-      hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", (uint32)buf & 1, 0);
+      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", (uint32)buf & 1, 0);
       dcc_configured = 0;
       rc             = E_SUCCESS;
       dcc_list_index = i;
@@ -306,7 +304,7 @@ DCC_HYP_CheckForEnable (
   locked                           = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[i] & 1;
   trigger                          = (int)buf;
   *(uint32 *)(uintptr_t)regAddr    = (uint32)buf;
-  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
+  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
 
   if (!trigger || !locked) {
     dcc_configured = 0;
@@ -314,7 +312,7 @@ DCC_HYP_CheckForEnable (
     goto exit;
   }
 
-  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser Configured: lock:%x, trigger:%x\n", locked, trigger);
+  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser Configured: lock:%x, trigger:%x\n", locked, trigger);
 
   {
     uint32  sram_offset = *(uint32 *)((uintptr_t)regAddr + 4);
@@ -326,9 +324,9 @@ DCC_HYP_CheckForEnable (
     ll_start_addr = ((DCC_SRAM_BASE + sram_offset * 4) < DCC_LL_SRAM_START) ? (DCC_LL_SRAM_START + sram_offset * 4) : (DCC_SRAM_BASE + sram_offset * 4);
   }
 
-  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: Start");
+  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: Start");
   rc = DCC_HYP_Parser (ll_start_addr);
-  hyp_log (HYP_LOG_INFO, "DCC_HYP_Parser: End");
+  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: End");
   dcc_configured = 1;
 
 exit:
@@ -374,7 +372,7 @@ DCC_HYP_VirtualizeWrite (
     } while (smc_result == TZ_SMC_BUSY);
 
     if (smc_result) {
-      hyp_log (HYP_LOG_ERROR, "Error returned when enabling secure dcc.");
+      hyp_log (HYP_LOG_FATAL, "Error returned when enabling secure dcc.");
     }
 
     if (!assign_to_secure) {

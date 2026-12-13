@@ -127,15 +127,67 @@ ElfImage_getAddr (
   );
 
 //
-// Data without debug information (types and values recovered from the image)
+// Local definitions
 //
+#define ELF_CLASS_32         1   // e_ident[EI_CLASS]: ELFCLASS32
+#define ELF_CLASS_64         2   // e_ident[EI_CLASS]: ELFCLASS64
+#define ELF_EI_CLASS         4   // e_ident index of the class byte
+#define ELF_EV_CURRENT       1   // e_version
+#define ELFSOURCE_ENOMEMORY  (-97)
+
+#define EM_ARM            40    // e_machine: 32-bit ARM
+#define EM_AARCH64        183   // e_machine: AArch64
+#define PT_LOAD           1     // p_type: loadable segment
+#define PT_DYNAMIC        2     // p_type: dynamic linking table
+#define ELF_MAX_RANGES    8     // capacity of ElfImage.ranges[]
+
+#define DT_NEEDED    1          // d_tag values consumed by popRelocInfo32/64
+#define DT_PLTRELSZ  2
+#define DT_HASH      4
+#define DT_STRTAB    5
+#define DT_SYMTAB    6
+#define DT_RELA      7
+#define DT_RELASZ    8
+#define DT_RELAENT   9
+#define DT_STRSZ     10
+#define DT_REL       17
+#define DT_RELSZ     18
+#define DT_RELENT    19
+#define DT_PLTREL    20
+#define DT_JMPREL    23
+
+#define SHN_UNDEF  0            // st_shndx: undefined symbol
+#define SHN_ABS    0xFFF1       // st_shndx: absolute symbol, not relocated
+#define STT_OBJECT 1            // ELF_ST_TYPE: data object
+#define STT_FUNC   2            // ELF_ST_TYPE: function
+#define STB_WEAK   2            // ELF_ST_BIND: weak symbol
+
+#define ELF_ST_BIND(i)   ((uint8_t)(i) >> 4)
+#define ELF_ST_TYPE(i)   ((i) & 0xF)
+#define ELF64_R_SYM(i)   ((uint32_t)((i) >> 32))
+#define ELF64_R_TYPE(i)  ((uint32_t)(i))
+#define ELF32_R_SYM(i)   ((i) >> 8)
+#define ELF32_R_TYPE(i)  ((uint8_t)(i))
+
+#define R_ARM_ABS32          2
+#define R_ARM_GLOB_DAT       21
+#define R_ARM_JUMP_SLOT      22
+#define R_ARM_RELATIVE       23
+#define R_AARCH64_ABS64      257
+#define R_AARCH64_GLOB_DAT   1025
+#define R_AARCH64_JUMP_SLOT  1026
+#define R_AARCH64_RELATIVE   1027
 
 //
 // Code
 //
 
-// Inlined into ElfFile_ctor in stock (no symbol).
-static ElfStatus
+/**
+  Fetch a range of the ELF file through the ElfSource callbacks.
+
+  Inlined into the ElfFile constructors in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) ElfStatus
 ElfSource_getData (
   void       **meOut,
   ElfSource  *me,
@@ -150,22 +202,30 @@ ElfSource_getData (
     return ELFFILE_SUCCESS;
   }
 
-  return (ret == -97) ? ELFFILE_MALLOC_FAILURE : ELFFILE_ERROR;
+  return (ret == ELFSOURCE_ENOMEMORY) ? ELFFILE_MALLOC_FAILURE : ELFFILE_ERROR;
 }
 
-// Inlined into ElfFile_ctor in stock (no symbol).
-static void
+/**
+  Release a range obtained with ElfSource_getData.
+
+  Inlined into the ElfFile constructors and ElfFile_dtor in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
 ElfSource_freeData (
   ElfSource   *me,
   const void  *ptr
   )
 {
-  if (me) {
+  if (me != NULL) {
     me->freeData (me, ptr);
   }
 }
 
-// Original: 0x857398ac
+/**
+  Read and validate the ELF identification, then run the class constructor.
+
+  Original: 0x857398ac
+**/
 ElfStatus
 ElfFile_ctor (
   ElfFile    *me,
@@ -176,8 +236,12 @@ ElfFile_ctor (
   ElfMagic   magic;
   uint8_t    cls;
 
-  memset (me, 0, 0x48u);
+  //
+  // As in stock, the clear stops at source (0x48 bytes), which is set next.
+  //
+  memset (me, 0, OFFSET_OF (ElfFile, source));
   me->source = source;
+
   {
     const ElfMagic  *pm = NULL;
 
@@ -194,21 +258,23 @@ ElfFile_ctor (
     ElfSource_freeData (source, pm);
   }
 
-  if (strncmp (magic.ident, "\x7f" "ELF", 4) != 0) {
+  cls = (uint8_t)magic.ident[ELF_EI_CLASS];
+  if (  (strncmp (magic.ident, "\x7f" "ELF", 4) != 0)
+     || ((cls != ELF_CLASS_32) && (cls != ELF_CLASS_64)))
+  {
     return ELFFILE_ERROR;
   }
 
-  cls = (uint8_t)magic.ident[4];
-  if ((cls != 1) && (cls != 2)) {
-    return ELFFILE_ERROR;
-  }
-
-  me->is64 = (cls == 2);
-  return ((cls == 2) ? ElfFile64_ctor : ElfFile32_ctor)(me, source);
+  me->is64 = (cls == ELF_CLASS_64);
+  return (me->is64 ? ElfFile64_ctor : ElfFile32_ctor)(me, source);
 }
 
-// Inlined into the ElfFile constructors in stock (no symbol).
-static size_t
+/**
+  Saturating size_t multiplication.
+
+  Inlined into the ElfFile constructors in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) size_t
 satMul (
   size_t  a,
   size_t  b
@@ -221,8 +287,12 @@ satMul (
   return a * b;
 }
 
-// Original: 0x85739a30
-ElfStatus
+/**
+  Parse a 64-bit ELF header and map its program header table.
+
+  Original: 0x85739a30
+**/
+static ElfStatus
 ElfFile64_ctor (
   ElfFile    *me,
   ElfSource  *source
@@ -248,21 +318,22 @@ ElfFile64_ctor (
     ElfSource_freeData (me->source, pehdr);
   }
 
-  if (  (ehdr.e_version != 1)
+  if (  (ehdr.e_version != ELF_EV_CURRENT)
      || (ehdr.e_ehsize != sizeof (Elf64_Ehdr))
      || (ehdr.e_phentsize != sizeof (Elf64_Phdr)))
   {
     return ELFFILE_ERROR;
   }
 
-  me->ehSize    = ehdr.e_ehsize;
-  me->machine   = ehdr.e_machine;
   me->entry     = ehdr.e_entry;
+  me->machine   = ehdr.e_machine;
   me->flags     = ehdr.e_flags;
+  me->ehSize    = ehdr.e_ehsize;
   me->phentSize = ehdr.e_phentsize;
   me->phOff     = ehdr.e_phoff;
-  phtSize       = satMul (ehdr.e_phnum, ehdr.e_phentsize);
-  retval        = ElfSource_getData ((void **)&me->pht, source, me->phOff, phtSize);
+
+  phtSize = satMul (ehdr.e_phnum, ehdr.e_phentsize);
+  retval  = ElfSource_getData ((void **)&me->pht, source, me->phOff, phtSize);
   if (retval != ELFFILE_SUCCESS) {
     return retval;
   }
@@ -275,8 +346,12 @@ ElfFile64_ctor (
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739b7c
-ElfStatus
+/**
+  Parse a 32-bit ELF header and map its program header table.
+
+  Original: 0x85739b7c
+**/
+static ElfStatus
 ElfFile32_ctor (
   ElfFile    *me,
   ElfSource  *source
@@ -302,21 +377,22 @@ ElfFile32_ctor (
     ElfSource_freeData (me->source, pehdr);
   }
 
-  if (  (ehdr.e_version != 1)
+  if (  (ehdr.e_version != ELF_EV_CURRENT)
      || (ehdr.e_ehsize != sizeof (Elf32_Ehdr))
      || (ehdr.e_phentsize != sizeof (Elf32_Phdr)))
   {
     return ELFFILE_ERROR;
   }
 
-  me->ehSize    = ehdr.e_ehsize;
-  me->machine   = ehdr.e_machine;
   me->entry     = ehdr.e_entry;
+  me->machine   = ehdr.e_machine;
   me->flags     = ehdr.e_flags;
+  me->ehSize    = ehdr.e_ehsize;
   me->phentSize = ehdr.e_phentsize;
   me->phOff     = ehdr.e_phoff;
-  phtSize       = satMul (ehdr.e_phnum, ehdr.e_phentsize);
-  retval        = ElfSource_getData ((void **)&me->pht, source, me->phOff, phtSize);
+
+  phtSize = satMul (ehdr.e_phnum, ehdr.e_phentsize);
+  retval  = ElfSource_getData ((void **)&me->pht, source, me->phOff, phtSize);
   if (retval != ELFFILE_SUCCESS) {
     return retval;
   }
@@ -329,7 +405,9 @@ ElfFile32_ctor (
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739cc8
+/**
+  Original: 0x85739cc8
+**/
 size_t
 ElfFile_getSegmentCount (
   const ElfFile  *me
@@ -338,7 +416,9 @@ ElfFile_getSegmentCount (
   return me->phNum;
 }
 
-// Original: 0x85739cd0
+/**
+  Original: 0x85739cd0
+**/
 ElfStatus
 ElfFile_getSegmentInfo (
   const ElfFile  *me,
@@ -346,110 +426,80 @@ ElfFile_getSegmentInfo (
   ElfSegment     *seg
   )
 {
-  ElfStatus  (*value)(
-    void
-    );
-
-  if (me->is64) {
-    value = (ElfStatus (*)(void)) ElfFile64_getSegmentInfo;
-  } else {
-    value = (ElfStatus (*)(void)) ElfFile32_getSegmentInfo;
-  }
-
-  return value ();
+  return (me->is64 ? ElfFile64_getSegmentInfo : ElfFile32_getSegmentInfo)(me, ndx, seg);
 }
 
-// Original: 0x85739cf0
-ElfStatus
+/**
+  Original: 0x85739cf0
+**/
+static ElfStatus
 ElfFile64_getSegmentInfo (
   const ElfFile  *me,
   size_t         ndx,
   ElfSegment     *seg
   )
 {
-  char      *str;
-  uint64_t  flags2;
-  uint64_t  offset2;
-  uint64_t  vaddr2;
-  uint64_t  paddr2;
-  uint64_t  filesz2;
-  uint64_t  memsz2;
-  uint64_t  align2;
+  const Elf64_Phdr  *phdr;
 
-  if (me->phNum <= ndx) {
+  if (ndx >= me->phNum) {
     return ELFFILE_ERROR;
   }
 
-  str         = (char *)me->pht + 56 * ndx;
-  flags2      = *((uint32 *)str + 1);
-  offset2     = *((_QWORD *)str + 1);
-  vaddr2      = *((_QWORD *)str + 2);
-  seg->type   = *(_DWORD *)str;
-  seg->offset = offset2;
-  paddr2      = *((_QWORD *)str + 3);
-  filesz2     = *((_QWORD *)str + 4);
-  seg->vaddr  = vaddr2;
-  memsz2      = *((_QWORD *)str + 5);
-  seg->paddr  = paddr2;
-  align2      = *((_QWORD *)str + 6);
-  seg->filesz = filesz2;
-  seg->memsz  = memsz2;
-  seg->flags  = flags2;
-  seg->align  = align2;
+  phdr = &((const Elf64_Phdr *)me->pht)[ndx];
+
+  seg->type   = phdr->p_type;
+  seg->offset = phdr->p_offset;
+  seg->vaddr  = phdr->p_vaddr;
+  seg->paddr  = phdr->p_paddr;
+  seg->filesz = phdr->p_filesz;
+  seg->memsz  = phdr->p_memsz;
+  seg->flags  = phdr->p_flags;
+  seg->align  = phdr->p_align;
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739d48
-ElfStatus
+/**
+  Original: 0x85739d48
+**/
+static ElfStatus
 ElfFile32_getSegmentInfo (
   const ElfFile  *me,
   size_t         ndx,
   ElfSegment     *seg
   )
 {
-  uint32_t  *uint322;
-  uint64_t  offset2;
-  uint64_t  vaddr2;
-  uint64_t  paddr2;
-  uint64_t  filesz2;
-  uint64_t  memsz2;
-  uint64_t  align2;
-  uint64_t  flags2;
+  const Elf32_Phdr  *phdr;
 
-  if (me->phNum <= ndx) {
+  if (ndx >= me->phNum) {
     return ELFFILE_ERROR;
   }
 
-  uint322     = (uint32_t *)((char *)me->pht + 32 * ndx);
-  offset2     = uint322[1];
-  vaddr2      = uint322[2];
-  seg->type   = *uint322;
-  paddr2      = uint322[3];
-  seg->offset = offset2;
-  seg->vaddr  = vaddr2;
-  filesz2     = uint322[4];
-  memsz2      = uint322[5];
-  seg->paddr  = paddr2;
-  flags2      = uint322[6];
-  align2      = uint322[7];
-  seg->filesz = filesz2;
-  seg->memsz  = memsz2;
-  seg->flags  = flags2;
-  seg->align  = align2;
+  phdr = &((const Elf32_Phdr *)me->pht)[ndx];
+
+  seg->type   = phdr->p_type;
+  seg->offset = phdr->p_offset;
+  seg->vaddr  = phdr->p_vaddr;
+  seg->paddr  = phdr->p_paddr;
+  seg->filesz = phdr->p_filesz;
+  seg->memsz  = phdr->p_memsz;
+  seg->flags  = phdr->p_flags;
+  seg->align  = phdr->p_align;
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739d9c
+/**
+  Compare the headers of two ELF files.
+
+  @return ELFFILE_SUCCESS if they match, ELFFILE_ERROR otherwise.
+
+  Original: 0x85739d9c
+**/
 ElfStatus
 ElfFile_compare (
   const ElfFile  *me,
   const ElfFile  *other
   )
 {
-  ElfStatus  (*value)(
-    void
-    );
-
   if (  (me->ehSize != other->ehSize)
      || (me->entry != other->entry)
      || (me->flags != other->flags)
@@ -459,48 +509,58 @@ ElfFile_compare (
     return ELFFILE_ERROR;
   }
 
-  if (me->is64) {
-    value = (ElfStatus (*)(void)) ElfFile64_compare;
-  } else {
-    value = (ElfStatus (*)(void)) ElfFile32_compare;
-  }
-
-  return value ();
+  return (me->is64 ? ElfFile64_compare : ElfFile32_compare)(me, other);
 }
 
-// Original: 0x85739e14
-ElfStatus
+/**
+  Original: 0x85739e14
+**/
+static ElfStatus
 ElfFile64_compare (
   const ElfFile  *me,
   const ElfFile  *other
   )
 {
-  size_t  phNum;
+  size_t  phtSize;
 
-  if ((me->is64 == other->is64) && (phNum = me->phNum, (phNum == other->phNum))) {
-    return memcmp ((uint8 *)me->pht, (uint8 *)other->pht, 56 * phNum) != 0;
-  } else {
+  if ((me->is64 != other->is64) || (me->phNum != other->phNum)) {
     return ELFFILE_ERROR;
   }
+
+  phtSize = me->phNum * sizeof (Elf64_Phdr);
+  if (memcmp (me->pht, other->pht, phtSize) != 0) {
+    return ELFFILE_ERROR;
+  }
+
+  return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739e68
-ElfStatus
+/**
+  Original: 0x85739e68
+**/
+static ElfStatus
 ElfFile32_compare (
   const ElfFile  *me,
   const ElfFile  *other
   )
 {
-  size_t  phNum;
+  size_t  phtSize;
 
-  if ((me->is64 == other->is64) && (phNum = me->phNum, (phNum == other->phNum))) {
-    return memcmp ((uint8 *)me->pht, (uint8 *)other->pht, 32 * phNum) != 0;
-  } else {
+  if ((me->is64 != other->is64) || (me->phNum != other->phNum)) {
     return ELFFILE_ERROR;
   }
+
+  phtSize = me->phNum * sizeof (Elf32_Phdr);
+  if (memcmp (me->pht, other->pht, phtSize) != 0) {
+    return ELFFILE_ERROR;
+  }
+
+  return ELFFILE_SUCCESS;
 }
 
-// Original: 0x85739eb8
+/**
+  Original: 0x85739eb8
+**/
 void
 ElfFile_dtor (
   ElfFile  *me
@@ -509,7 +569,11 @@ ElfFile_dtor (
   ElfSource_freeData (me->source, me->pht);
 }
 
-// Original: 0x85739ed4
+/**
+  Build the runtime view of a loaded image from its ELF file.
+
+  Original: 0x85739ed4
+**/
 ElfStatus
 ElfImage_ctor (
   ElfImage   *me,
@@ -517,49 +581,10 @@ ElfImage_ctor (
   uintptr_t  base
   )
 {
-  _BOOL4  is64;
-
-  ElfStatus  (*elfImage64Ctor)(
-    ElfImage *,
-    ElfFile *,
-    uintptr_t
-    );
-
   memset (me, 0, sizeof (ElfImage));
-  is64     = ef->is64;
-  me->is64 = is64;
-  if (is64) {
-    elfImage64Ctor = ElfImage64_ctor;
-  } else {
-    elfImage64Ctor = ElfImage32_ctor;
-  }
-
-  return elfImage64Ctor (me, ef, base);
+  me->is64 = ef->is64;
+  return (me->is64 ? ElfImage64_ctor : ElfImage32_ctor)(me, ef, base);
 }
-
-//
-// ELF constants used by the image constructors.
-//
-#define EM_ARM            40    // e_machine: 32-bit ARM
-#define EM_AARCH64        183   // e_machine: AArch64
-#define PT_LOAD           1     // p_type: loadable segment
-#define PT_DYNAMIC        2     // p_type: dynamic linking table
-#define ELF_MAX_RANGES    8     // capacity of ElfImage.ranges[]
-
-#define DT_NEEDED    1          // d_tag values consumed by popRelocInfo32/64
-#define DT_PLTRELSZ  2
-#define DT_HASH      4
-#define DT_STRTAB    5
-#define DT_SYMTAB    6
-#define DT_RELA      7
-#define DT_RELASZ    8
-#define DT_RELAENT   9
-#define DT_STRSZ     10
-#define DT_REL       17
-#define DT_RELSZ     18
-#define DT_RELENT    19
-#define DT_PLTREL    20
-#define DT_JMPREL    23
 
 /**
   Saturating size_t addition.
@@ -874,7 +899,7 @@ popRelocInfo32 (
 
   Original: 0x85739f38
 **/
-ElfStatus
+static ElfStatus
 ElfImage64_ctor (
   ElfImage   *me,
   ElfFile    *ef,
@@ -941,7 +966,7 @@ ElfImage64_ctor (
 
   Original: 0x8573a2c0
 **/
-ElfStatus
+static ElfStatus
 ElfImage32_ctor (
   ElfImage   *me,
   ElfFile    *ef,
@@ -1002,7 +1027,9 @@ ElfImage32_ctor (
   return popRelocInfo32 (me);
 }
 
-// Original: 0x8573a648
+/**
+  Original: 0x8573a648
+**/
 void
 ElfImage_dtor (
   ElfImage  *me
@@ -1011,7 +1038,9 @@ ElfImage_dtor (
   memset (me, 0, sizeof (ElfImage));
 }
 
-// Original: 0x8573a654
+/**
+  Original: 0x8573a654
+**/
 uint64_t
 ElfImage_getLibraryCount (
   ElfImage  *me
@@ -1020,7 +1049,11 @@ ElfImage_getLibraryCount (
   return me->libnum;
 }
 
-// Original: 0x8573a65c
+/**
+  Return the name of the ndx-th DT_NEEDED library.
+
+  Original: 0x8573a65c
+**/
 ElfStatus
 ElfImage_getLibraryName (
   ElfImage    *me,
@@ -1028,116 +1061,92 @@ ElfImage_getLibraryName (
   const char  **nameOut
   )
 {
-  ElfStatus  (*value)(
-    void
-    );
-
-  if (me->is64) {
-    value = (ElfStatus (*)(void)) ElfImage64_getLibraryName;
-  } else {
-    value = (ElfStatus (*)(void)) ElfImage32_getLibraryName;
-  }
-
-  return value ();
+  return (me->is64 ? ElfImage64_getLibraryName : ElfImage32_getLibraryName)(me, ndx, nameOut);
 }
 
-// Original: 0x8573a67c
-ElfStatus
+/**
+  Original: 0x8573a67c
+**/
+static ElfStatus
 ElfImage64_getLibraryName (
   ElfImage    *me,
   int         ndx,
   const char  **name
   )
 {
-  size_t      dynLen;
-  _QWORD      *dynTable;
-  int64       dyns;
-  int         cur_ndx;
-  uint32      value;
-  size_t      offset;
-  const char  *stringTable;
+  int        cur_ndx = 0;
+  Elf64_Dyn  *dyns   = (Elf64_Dyn *)me->dynTable;
 
-  dynLen = me->dynLen;
-  if (!dynLen) {
-    return ELFFILE_ERROR;
-  }
+  {
+    uint32_t  i;
 
-  dynTable = me->dynTable;
-  dyns     = 0;
-  cur_ndx  = 0;
-  value    = 1;
-  while (dynTable[2 * dyns] != 1) {
-LABEL_6:
-    dyns = value;
-    if (dynLen <= value++) {
-      return ELFFILE_ERROR;
+    for (i = 0; i < me->dynLen; i++) {
+      if (dyns[i].d_tag == DT_NEEDED) {
+        if (cur_ndx == ndx) {
+          uint64_t  offset = dyns[i].d_un.d_val;
+
+          if (offset >= me->stringLen) {
+            return ELFFILE_ERROR;
+          }
+
+          *name = &me->stringTable[offset];
+          return ELFFILE_SUCCESS;
+        }
+
+        cur_ndx++;
+      }
     }
-  }
-
-  if (cur_ndx != ndx) {
-    ++cur_ndx;
-    goto LABEL_6;
-  }
-
-  offset = dynTable[2 * dyns + 1];
-  if (offset < me->stringLen) {
-    stringTable = me->stringTable;
-    *name       = &stringTable[offset];
-    return ELFFILE_SUCCESS;
   }
 
   return ELFFILE_ERROR;
 }
 
-// Original: 0x8573a6f8
-ElfStatus
+/**
+  Original: 0x8573a6f8
+**/
+static ElfStatus
 ElfImage32_getLibraryName (
   ElfImage    *me,
   int         ndx,
   const char  **name
   )
 {
-  size_t      dynLen;
-  _DWORD      *dynTable;
-  int64       value;
-  int         cur_ndx;
-  uint32      offset;
-  size_t      size;
-  const char  *stringTable;
+  int        cur_ndx = 0;
+  Elf32_Dyn  *dyns   = (Elf32_Dyn *)me->dynTable;
 
-  dynLen = me->dynLen;
-  if (!dynLen) {
-    return ELFFILE_ERROR;
-  }
+  {
+    uint32_t  i;
 
-  dynTable = me->dynTable;
-  value    = 0;
-  cur_ndx  = 0;
-  offset   = 1;
-  while (dynTable[2 * value] != 1) {
-LABEL_6:
-    value = offset;
-    if (dynLen <= offset++) {
-      return ELFFILE_ERROR;
+    for (i = 0; i < me->dynLen; i++) {
+      if (dyns[i].d_tag == DT_NEEDED) {
+        if (cur_ndx == ndx) {
+          uint32_t  offset = dyns[i].d_un.d_val;
+
+          if (offset >= me->stringLen) {
+            return ELFFILE_ERROR;
+          }
+
+          *name = &me->stringTable[offset];
+          return ELFFILE_SUCCESS;
+        }
+
+        cur_ndx++;
+      }
     }
-  }
-
-  if (cur_ndx != ndx) {
-    ++cur_ndx;
-    goto LABEL_6;
-  }
-
-  size = (uint32)dynTable[2 * value + 1];
-  if (me->stringLen > size) {
-    stringTable = me->stringTable;
-    *name       = &stringTable[size];
-    return ELFFILE_SUCCESS;
   }
 
   return ELFFILE_ERROR;
 }
 
-// Original: 0x8573a774
+/**
+  Apply the image relocations, stopping at the first symbol that needs an
+  external lookup. Call again after resolving symInOut to resume.
+
+  @return ELFFILE_SUCCESS when all relocations are applied, ELFFILE_LOOKUP
+          when symInOut must be resolved, or an error.
+
+  Original: 0x8573a774
+**/
 ElfStatus
 ElfImage_relocate (
   ElfImage   *me,
@@ -1148,15 +1157,18 @@ ElfImage_relocate (
   ElfStatus  status;
 
   for ( ; ;) {
+    size_t  ndx;
+
     if (me->relIndex != 0) {
       int  _st = (me->is64 ? ElfImage64_updateRel : ElfImage32_updateRel)(me, base, &me->relInfo, symInOut);
 
-      if (_st) {
+      if (_st != ELFFILE_SUCCESS) {
         return _st;
       }
     }
 
-    status = (me->is64 ? ElfImage64_getRelInfo : ElfImage32_getRelInfo)(me, ++me->relIndex, &me->relInfo);
+    ndx    = ++me->relIndex;
+    status = (me->is64 ? ElfImage64_getRelInfo : ElfImage32_getRelInfo)(me, ndx, &me->relInfo);
     if (status != ELFFILE_SUCCESS) {
       break;
     }
@@ -1164,7 +1176,7 @@ ElfImage_relocate (
     {
       int  _st = (me->is64 ? ElfImage64_getSymbol : ElfImage32_getSymbol)(me, me->relInfo.symIndex, symInOut);
 
-      if (_st) {
+      if (_st != ELFFILE_SUCCESS) {
         return _st;
       }
     }
@@ -1177,8 +1189,12 @@ ElfImage_relocate (
   return (status == ELFFILE_RELOC_OUT_OF_RANGE) ? ELFFILE_SUCCESS : status;
 }
 
-// Original: 0x8573a880
-ElfStatus
+/**
+  Apply one 64-bit relocation (AArch64 ABS64, GLOB_DAT, JUMP_SLOT, RELATIVE).
+
+  Original: 0x8573a880
+**/
+static ElfStatus
 ElfImage64_updateRel (
   ElfImage    *me,
   uintptr_t   base,
@@ -1186,64 +1202,68 @@ ElfImage64_updateRel (
   ElfSymbol   *sym
   )
 {
-  char       *ptr;
-  void       *Addr;
-  int        rtype;
-  uint64_t   value;
-  uint32_t   type;
-  uintptr_t  *place;
-  bool       flag;
-  uint64_t   value2;
-  uintptr_t  uintptr;
-  uint64_t   value3;
-  uintptr_t  dst;
+  uint64_t   B;
+  Elf64_Rel  *rel;
+  uint64_t   T;
+  uint64_t   S;
+  uint64_t   A;
+  uint32_t   rtype;
+  uint64_t   place_val;
+  uint64_t   *place;
 
-  ptr  = relInfo->ptr;
-  Addr = ElfImage_getAddr (me, *(_QWORD *)relInfo->ptr, 8u);
-  if (!Addr) {
+  rel   = (Elf64_Rel *)relInfo->ptr;
+  place = (uint64_t *)ElfImage_getAddr (me, rel->r_offset, sizeof (uint64_t));
+  if (place == NULL) {
     return ELFFILE_ERROR;
   }
 
-  rtype = *((_DWORD *)ptr + 2);
-  value = sym->value;
-  memscpy (&dst, 8u, Addr, 8u);
-  type = sym->type;
-  if (relInfo->isRela) {
-    place = (uintptr_t *)(ptr + 16);
-  } else {
-    place = &dst;
+  rtype = ELF64_R_TYPE (rel->r_info);
+  B     = base;
+  S     = sym->value;
+
+  memscpy (&place_val, sizeof (place_val), place, sizeof (place_val));
+  A = relInfo->isRela ? (uint64_t)((Elf64_Rela *)rel)->r_addend : place_val;
+
+  //
+  // Thumb bit of a function symbol.
+  //
+  T = (sym->type == STT_FUNC) ? (S & 1) : 0;
+  if (T != 0) {
+    //
+    // As in stock, ~1u is a 32-bit mask, so this also clears the upper
+    // half of S.
+    //
+    S &= ~1u;
   }
 
-  flag    = type != 2 || (value & 1) == 0;
-  value2  = (uint32)value & 0xFFFFFFFE;
-  uintptr = *place;
-  if (flag) {
-    value2 = value;
+  switch (rtype) {
+    case R_AARCH64_RELATIVE:
+      place_val = B + A;
+      break;
+
+    case R_AARCH64_ABS64:
+      place_val = S + A;
+      break;
+
+    case R_AARCH64_GLOB_DAT:
+    case R_AARCH64_JUMP_SLOT:
+      place_val = (S + A) | T;
+      break;
+
+    default:
+      return ELFFILE_ERROR;
   }
 
-  if ((uint32)(rtype - 1025) < 2) {
-    value3 = (value2 + uintptr) | (uint8)value & (type == 2);
-    goto LABEL_17;
-  }
-
-  if (rtype == 257) {
-    value3 = value2 + uintptr;
-    goto LABEL_17;
-  }
-
-  if (rtype != 1027) {
-    return ELFFILE_ERROR;
-  }
-
-  value3 = uintptr + base;
-LABEL_17:
-  dst = value3;
-  memscpy (Addr, 8u, &dst, 8u);
+  memscpy (place, sizeof (place_val), &place_val, sizeof (place_val));
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x8573a9b0
-ElfStatus
+/**
+  Apply one 32-bit relocation (ARM ABS32, GLOB_DAT, JUMP_SLOT, RELATIVE).
+
+  Original: 0x8573a9b0
+**/
+static ElfStatus
 ElfImage32_updateRel (
   ElfImage    *me,
   uintptr_t   base,
@@ -1251,310 +1271,230 @@ ElfImage32_updateRel (
   ElfSymbol   *sym
   )
 {
-  int       value2;
-  char      *ptr;
-  void      *Addr;
-  uint32    value;
-  int       value3;
-  uint32_t  type;
-  int       *p_dst;
-  bool      flag;
-  uint32    value4;
-  int       value5;
-  int       value6;
-  int       dst;
+  Elf32_Rel  *rel;
+  uint32_t   T;
+  uint32_t   S;
+  uint32_t   A;
+  uint32_t   B;
+  uint32_t   place_val;
+  uint32_t   *place;
+  uint32_t   rtype;
 
-  value2 = base;
-  ptr    = relInfo->ptr;
-  Addr   = ElfImage_getAddr (me, *(uint32 *)relInfo->ptr, 4u);
-  if (!Addr) {
+  rel   = (Elf32_Rel *)relInfo->ptr;
+  place = (uint32_t *)ElfImage_getAddr (me, rel->r_offset, sizeof (uint32_t));
+  if (place == NULL) {
     return ELFFILE_ERROR;
   }
 
-  value  = sym->value;
-  value3 = (uint8)ptr[4];
-  memscpy (&dst, 4u, Addr, 4u);
-  type = sym->type;
-  if (relInfo->isRela) {
-    p_dst = (int *)(ptr + 8);
-  } else {
-    p_dst = &dst;
+  rtype = ELF32_R_TYPE (rel->r_info);
+  B     = (uint32_t)base;
+  S     = (uint32_t)sym->value;
+
+  memscpy (&place_val, sizeof (place_val), place, sizeof (place_val));
+  A = relInfo->isRela ? (uint32_t)((Elf32_Rela *)rel)->r_addend : place_val;
+
+  //
+  // Thumb bit of a function symbol.
+  //
+  T = (sym->type == STT_FUNC) ? (S & 1) : 0;
+  if (T != 0) {
+    S &= ~1u;
   }
 
-  flag   = type != 2 || (value & 1) == 0;
-  value4 = value & 0xFFFFFFFE;
-  value5 = *p_dst;
-  if (flag) {
-    value4 = value;
+  switch (rtype) {
+    case R_ARM_RELATIVE:
+      place_val = B + A;
+      break;
+
+    case R_ARM_ABS32:
+      place_val = S + A;
+      break;
+
+    case R_ARM_GLOB_DAT:
+    case R_ARM_JUMP_SLOT:
+      place_val = (S + A) | T;
+      break;
+
+    default:
+      return ELFFILE_ERROR;
   }
 
-  if ((uint32)(value3 - 21) < 2) {
-    value6 = (value4 + value5) | (uint8)value & (type == 2);
-    goto LABEL_17;
-  }
-
-  if (value3 == 2) {
-    value6 = value4 + value5;
-    goto LABEL_17;
-  }
-
-  if (value3 != 23) {
-    return ELFFILE_ERROR;
-  }
-
-  value6 = value5 + value2;
-LABEL_17:
-  dst = value6;
-  memscpy (Addr, 4u, &dst, 4u);
+  memscpy (place, sizeof (place_val), &place_val, sizeof (place_val));
   return ELFFILE_SUCCESS;
 }
 
-// Original: 0x8573aae0
-ElfStatus
+/**
+  Locate relocation globalIndex (1-based) across the REL, RELA and PLT
+  tables, in that order.
+
+  Original: 0x8573aae0
+**/
+static ElfStatus
 ElfImage64_getRelInfo (
   ElfImage    *me,
   size_t      globalIndex,
   ElfRelInfo  *infoOut
   )
 {
-  size_t  relLen;
-  bool    flag;
-  size_t  size;
-  char    *relTable;
-  char    *ptr2;
-  size_t  relaLen;
-  size_t  size2;
-  int64   value;
+  size_t  index = globalIndex - 1;
 
-  relLen = me->relLen;
-  flag   = globalIndex - 1 >= relLen;
-  size   = globalIndex - 1 - relLen;
-  if (!flag) {
-    relTable        = (char *)me->relTable;
-    infoOut->isRela = 0;
-    ptr2            = &relTable[16 * globalIndex - 16];
-LABEL_9:
-    infoOut->ptr      = ptr2;
-    infoOut->symIndex = *((uint32 *)ptr2 + 3);
-    return ELFFILE_SUCCESS;
-  }
+  if (index < me->relLen) {
+    infoOut->ptr    = (char *)&((Elf64_Rel *)me->relTable)[index];
+    infoOut->isRela = FALSE;
+  } else {
+    index -= me->relLen;
+    if (index < me->relaLen) {
+      infoOut->ptr    = (char *)&((Elf64_Rela *)me->relaTable)[index];
+      infoOut->isRela = TRUE;
+    } else {
+      index -= me->relaLen;
+      if (index >= me->pltrelLen) {
+        infoOut->ptr = NULL;
+        return ELFFILE_RELOC_OUT_OF_RANGE;
+      }
 
-  relaLen = me->relaLen;
-  flag    = size >= relaLen;
-  size2   = size - relaLen;
-  if (!flag) {
-    ptr2            = (char *)me->relaTable + 24 * size;
-    infoOut->isRela = 1;
-    goto LABEL_9;
-  }
-
-  if (size2 < me->pltrelLen) {
-    value = 24;
-    if (!me->isPltRela) {
-      value = 16;
+      //
+      // As in stock, isRela is left as it was for PLT relocations.
+      //
+      infoOut->ptr = (char *)me->pltrelTable +
+                     index * (me->isPltRela ? sizeof (Elf64_Rela) : sizeof (Elf64_Rel));
     }
-
-    ptr2 = (char *)me->pltrelTable + value * size2;
-    goto LABEL_9;
   }
 
-  infoOut->ptr = 0;
-  return ELFFILE_RELOC_OUT_OF_RANGE;
+  infoOut->symIndex = ELF64_R_SYM (((Elf64_Rel *)infoOut->ptr)->r_info);
+  return ELFFILE_SUCCESS;
 }
 
-// Original: 0x8573ab6c
-ElfStatus
+/**
+  Original: 0x8573ab6c
+**/
+static ElfStatus
 ElfImage32_getRelInfo (
   ElfImage    *me,
   size_t      globalIndex,
   ElfRelInfo  *infoOut
   )
 {
-  size_t  relLen;
-  bool    flag;
-  size_t  size;
-  char    *relTable;
-  char    *ptr2;
-  size_t  relaLen;
-  size_t  size2;
-  int64   value;
+  size_t  index = globalIndex - 1;
 
-  relLen = me->relLen;
-  flag   = globalIndex - 1 >= relLen;
-  size   = globalIndex - 1 - relLen;
-  if (!flag) {
-    relTable        = (char *)me->relTable;
-    infoOut->isRela = 0;
-    ptr2            = &relTable[8 * globalIndex - 8];
-LABEL_9:
-    infoOut->ptr      = ptr2;
-    infoOut->symIndex = *((_DWORD *)ptr2 + 1) >> 8;
-    return ELFFILE_SUCCESS;
-  }
+  if (index < me->relLen) {
+    infoOut->ptr    = (char *)&((Elf32_Rel *)me->relTable)[index];
+    infoOut->isRela = FALSE;
+  } else {
+    index -= me->relLen;
+    if (index < me->relaLen) {
+      infoOut->ptr    = (char *)&((Elf32_Rela *)me->relaTable)[index];
+      infoOut->isRela = TRUE;
+    } else {
+      index -= me->relaLen;
+      if (index >= me->pltrelLen) {
+        infoOut->ptr = NULL;
+        return ELFFILE_RELOC_OUT_OF_RANGE;
+      }
 
-  relaLen = me->relaLen;
-  flag    = size >= relaLen;
-  size2   = size - relaLen;
-  if (!flag) {
-    ptr2            = (char *)me->relaTable + 12 * size;
-    infoOut->isRela = 1;
-    goto LABEL_9;
-  }
-
-  if (size2 < me->pltrelLen) {
-    value = 12;
-    if (!me->isPltRela) {
-      value = 8;
+      //
+      // As in stock, isRela is left as it was for PLT relocations.
+      //
+      infoOut->ptr = (char *)me->pltrelTable +
+                     index * (me->isPltRela ? sizeof (Elf32_Rela) : sizeof (Elf32_Rel));
     }
-
-    ptr2 = (char *)me->pltrelTable + value * size2;
-    goto LABEL_9;
   }
 
-  infoOut->ptr = 0;
-  return ELFFILE_RELOC_OUT_OF_RANGE;
+  infoOut->symIndex = ELF32_R_SYM (((Elf32_Rel *)infoOut->ptr)->r_info);
+  return ELFFILE_SUCCESS;
 }
 
-// Original: 0x8573abfc
-ElfStatus
+/**
+  Read symbol symIndex. Defined symbols are relocated by the image base
+  (SHN_ABS ones are not); undefined non-weak symbols need a lookup.
+
+  Original: 0x8573abfc
+**/
+static ElfStatus
 ElfImage64_getSymbol (
   ElfImage   *me,
   size_t     symIndex,
   ElfSymbol  *symOut
   )
 {
-  _QWORD     *symTable;
-  size_t     lodword;
-  int        hiword;
-  _QWORD     *ptr;
-  uintptr_t  base;
-  ElfStatus  result;
-  uint32     bYTE4;
-  uint64_t   value2;
-  bool       needsLookup2;
-  size_t     size2;
+  const char  *name;
+  Elf64_Sym   *sym;
 
-  if (me->symLen <= symIndex) {
+  if (symIndex >= me->symLen) {
     return ELFFILE_ERROR;
   }
 
-  symTable = me->symTable;
-  lodword  = LODWORD (symTable[3 * symIndex]);
-  if (me->stringLen <= lodword) {
+  sym = &((Elf64_Sym *)me->symTable)[symIndex];
+  if (sym->st_name >= me->stringLen) {
     return ELFFILE_ERROR;
   }
 
-  hiword       = HIWORD (symTable[3 * symIndex]);
-  symOut->name = &me->stringTable[lodword];
-  ptr          = &symTable[3 * symIndex];
-  if (hiword) {
-    if (hiword == 65521) {
-      base = 0;
-    } else {
-      base = me->base;
-    }
+  name         = &me->stringTable[sym->st_name];
+  symOut->name = name;
 
-    value2 = base + ptr[1];
-    bYTE4  = BYTE4 (symTable[3 * symIndex]);
+  if (sym->st_shndx != SHN_UNDEF) {
+    symOut->value       = sym->st_value + ((sym->st_shndx == SHN_ABS) ? 0 : me->base);
+    symOut->needsLookup = FALSE;
+  } else if (ELF_ST_BIND (sym->st_info) == STB_WEAK) {
+    symOut->value       = sym->st_value;
+    symOut->needsLookup = FALSE;
   } else {
-    bYTE4 = *((uint8 *)ptr + 4);
-    if ((bYTE4 & 0xF0) != 0x20) {
-      needsLookup2 = 1;
-      goto LABEL_12;
-    }
-
-    value2 = symTable[3 * symIndex + 1];
+    symOut->needsLookup = TRUE;
   }
 
-  needsLookup2  = 0;
-  symOut->value = value2;
-LABEL_12:
-  symOut->needsLookup = needsLookup2;
-  result              = ELFFILE_SUCCESS;
-  size2               = symTable[3 * symIndex + 2];
-  symOut->type        = bYTE4 & 0xF;
-  symOut->binding     = bYTE4 >> 4;
-  if ((bYTE4 & 0xF) != 1) {
-    size2 = 0;
-  }
-
-  symOut->size = size2;
-  return result;
+  symOut->type    = ELF_ST_TYPE (sym->st_info);
+  symOut->binding = ELF_ST_BIND (sym->st_info);
+  symOut->size    = (ELF_ST_TYPE (sym->st_info) == STT_OBJECT) ? sym->st_size : 0;
+  return ELFFILE_SUCCESS;
 }
 
-// Original: 0x8573acd8
-ElfStatus
+/**
+  Original: 0x8573acd8
+**/
+static ElfStatus
 ElfImage32_getSymbol (
   ElfImage   *me,
   size_t     symIndex,
   ElfSymbol  *symOut
   )
 {
-  uint32     *symTable;
-  size_t     size2;
-  uint32     *ptr;
-  int        value2;
-  uintptr_t  base;
-  ElfStatus  result;
-  uint32     value3;
-  uint64_t   value4;
-  bool       needsLookup2;
-  size_t     size3;
-  uint32_t   type2;
-  uint32_t   binding2;
+  const char  *name;
+  Elf32_Sym   *sym;
 
-  if (me->symLen <= symIndex) {
+  if (symIndex >= me->symLen) {
     return ELFFILE_ERROR;
   }
 
-  symTable = (uint32 *)me->symTable;
-  size2    = symTable[4 * symIndex];
-  if (me->stringLen <= size2) {
+  sym = &((Elf32_Sym *)me->symTable)[symIndex];
+  if (sym->st_name >= me->stringLen) {
     return ELFFILE_ERROR;
   }
 
-  ptr          = &symTable[4 * symIndex];
-  value2       = *((uint16 *)ptr + 7);
-  symOut->name = &me->stringTable[size2];
-  if (value2) {
-    if (value2 == 65521) {
-      base = 0;
-    } else {
-      base = me->base;
-    }
+  name         = &me->stringTable[sym->st_name];
+  symOut->name = name;
 
-    value3 = *((uint8 *)ptr + 12);
-    value4 = base + ptr[1];
+  if (sym->st_shndx != SHN_UNDEF) {
+    symOut->value       = sym->st_value + ((sym->st_shndx == SHN_ABS) ? 0 : me->base);
+    symOut->needsLookup = FALSE;
+  } else if (ELF_ST_BIND (sym->st_info) == STB_WEAK) {
+    symOut->value       = sym->st_value;
+    symOut->needsLookup = FALSE;
   } else {
-    value3 = *((uint8 *)ptr + 12);
-    if ((value3 & 0xF0) != 0x20) {
-      needsLookup2 = 1;
-      goto LABEL_12;
-    }
-
-    value4 = ptr[1];
+    symOut->needsLookup = TRUE;
   }
 
-  needsLookup2  = 0;
-  symOut->value = value4;
-LABEL_12:
-  size3               = ptr[2];
-  type2               = value3 & 0xF;
-  symOut->needsLookup = needsLookup2;
-  result              = ELFFILE_SUCCESS;
-  binding2            = value3 >> 4;
-  if (type2 != 1) {
-    size3 = 0;
-  }
-
-  symOut->type    = type2;
-  symOut->binding = binding2;
-  symOut->size    = size3;
-  return result;
+  symOut->type    = ELF_ST_TYPE (sym->st_info);
+  symOut->binding = ELF_ST_BIND (sym->st_info);
+  symOut->size    = (ELF_ST_TYPE (sym->st_info) == STT_OBJECT) ? sym->st_size : 0;
+  return ELFFILE_SUCCESS;
 }
 
-// Inlined into ElfImage_findSymbol in stock (no symbol).
-static uint32_t
+/**
+  SysV ELF hash of a symbol name.
+
+  Inlined into ElfImage_findSymbol in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) uint32_t
 elfHash (
   const char  *name
   )
@@ -1563,10 +1503,10 @@ elfHash (
   uint32_t  g;
 
   h = 0;
-  while (*name) {
+  while (*name != '\0') {
     h = (h << 4) + (uint8)*name++;
-    g = h & 0xF0000000;
-    if (g) {
+    g = h & 0xF0000000u;
+    if (g != 0) {
       h ^= g >> 24;
     }
 
@@ -1576,7 +1516,13 @@ elfHash (
   return h;
 }
 
-// Original: 0x8573ad8c
+/**
+  Look a symbol up by name through the DT_HASH table.
+
+  @return ELFFILE_SUCCESS if a defined, non-local symbol is found.
+
+  Original: 0x8573ad8c
+**/
 ElfStatus
 ElfImage_findSymbol (
   ElfImage    *me,
@@ -1605,7 +1551,7 @@ ElfImage_findSymbol (
       {
         int  _st = (me->is64 ? ElfImage64_getSymbol : ElfImage32_getSymbol)(me, symIndex, symOut);
 
-        if (_st) {
+        if (_st != ELFFILE_SUCCESS) {
           return _st;
         }
       }
@@ -1627,7 +1573,7 @@ ElfImage_findSymbol (
 
   Original: 0x8573aeb8
 **/
-void *
+static void *
 ElfImage_getAddr (
   ElfImage   *me,
   uintptr_t  offset,

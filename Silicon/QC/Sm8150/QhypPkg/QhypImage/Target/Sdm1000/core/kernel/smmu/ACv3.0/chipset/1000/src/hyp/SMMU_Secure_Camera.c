@@ -8,9 +8,6 @@
 
 #define DAL_SUCCESS  0
 
-#define HYP_LOG_INFO   3u
-#define HYP_LOG_ERROR  4u
-
 //
 // Secure state bits (SMMUSecState_t): one per SID group that can be moved
 // into a content protection VM.
@@ -423,7 +420,7 @@ SMMUSecureModeSwitch (
      || (g_cpp_rot_s1_cb_idx == -1))
   {
     hyp_log (
-      HYP_LOG_INFO,
+      HYP_LOG_ERROR,
       "SMMUSecureModeSwitch: Could not find one or more context bank indecies.\n"
       " HLOS=%d\n"
       " CPPix=%d\n"
@@ -451,16 +448,16 @@ SMMUSecureModeSwitch (
   //
   if ((dsi_config == -1) && (secdisp_config == -1)) {
     if (DALSYS_GetDALPropertyHandleStrEx ("secdisp_config", secdisp_handle, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
-      hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: Could not find oem secdisp_config devcfg");
+      hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Could not find oem secdisp_config devcfg");
       secdisp_config = 0;
     } else if (DALSYS_GetPropertyValue (secdisp_handle, "secdisp_config_LM_idx", 0, &secdisp_prop) != DAL_SUCCESS) {
-      hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: Could not find secdisp_config_LM_idx property");
+      hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Could not find secdisp_config_LM_idx property");
       secdisp_config = 0;
     } else {
       secdisp_config = secdisp_prop.Val.dwVal;
 
       if (DALSYS_GetPropertyValue (secdisp_handle, "secdisp_config_dsi", 0, &secdisp_prop) != DAL_SUCCESS) {
-        hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: Could not find secdisp_config_dsi property");
+        hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Could not find secdisp_config_dsi property");
         return E_FAILURE;
       }
 
@@ -485,7 +482,7 @@ SMMUSecureModeSwitch (
     // As in stock, a hypervisor buffer returns ret, which is E_SUCCESS.
     //
     hyp_log (
-      HYP_LOG_INFO,
+      HYP_LOG_ERROR,
       "SMMUSecureModeSwitch: HLOS has attempted to pass Hypervisor memory as an indirect pointer - EC: %d is_hyp_mem: %d",
       ret,
       is_hyp_mem
@@ -502,7 +499,7 @@ SMMUSecureModeSwitch (
 
   ret = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: Failed to map HLOS supplied SID list buffer");
+    hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Failed to map HLOS supplied SID list buffer");
     return ret;
   }
 
@@ -529,7 +526,7 @@ SMMUSecureModeSwitch (
     //
     for ( ; ;) {
       if (!tz_fail && ((g_sec_state & mode_mask) == 0)) {
-        hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: SIDs passed in are not currently secure. State = %x, Req=%x.\n", g_sec_state, mode_mask);
+        hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: SIDs passed in are not currently secure. State = %x, Req=%x.\n", g_sec_state, mode_mask);
         ret = E_INVALID_ARG;
         goto cleanup;
       }
@@ -547,20 +544,20 @@ SMMUSecureModeSwitch (
           pSMMUCtxBankConfigEntry = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[cp_sec_disp_s2_cb_idx];
           break;
         default:
-          hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: Unexpected Mode Encountered!!\n");
+          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Unexpected Mode Encountered!!\n");
           ret = E_FAILURE;
           goto cleanup;
       }
 
       if (!tz_fail) {
         if (SMMU_SetDynamicSID2VMID_Lockless (SMMU_INSTANCE_VFE, sid_list_copy, num_sids, AC_VM_UNMAPPED) != E_SUCCESS) {
-          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Unexpected error while removing SIDs from S2!");
+          hyp_log (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Unexpected error while removing SIDs from S2!");
         }
 
         pSMMUCtxBankConfigEntry->uNumCfgSIDs -= num_sids;
       } else {
         if (SMMU_SetDynamicSID2VMID_Lockless (SMMU_INSTANCE_VFE, sid_list_copy, num_sids, pSMMUCtxBankConfigEntry->clientVMID) != E_SUCCESS) {
-          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Unexpected error while attempting to roll back S2 SIDs after TZ returned error!");
+          hyp_log (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Unexpected error while attempting to roll back S2 SIDs after TZ returned error!");
         }
 
         pSMMUCtxBankConfigEntry->uNumCfgSIDs += num_sids;
@@ -621,7 +618,7 @@ SMMUSecureModeSwitch (
     for ( ; ;) {
       if (!tz_fail) {
         if ((g_sec_state & mode_mask) != 0) {
-          hyp_log (HYP_LOG_INFO, "SMMUSecureModeSwitch: SIDs passed in are already secure. State = %x, Req=%x.\n", g_sec_state, mode_mask);
+          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: SIDs passed in are already secure. State = %x, Req=%x.\n", g_sec_state, mode_mask);
           ret = E_INVALID_ARG;
           goto cleanup;
         }
@@ -670,7 +667,7 @@ SMMUSecureModeSwitch (
       } else if (dest_vmid == AC_VM_CP_SECDISP) {
         pSMMUCtxBankConfigEntry = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[cp_sec_disp_s2_cb_idx];
       } else {
-        hyp_log (HYP_LOG_INFO, "SMMU_DynamicCfgSyscall: Unexpected VMID encountered!!!\n");
+        hyp_log (HYP_LOG_ERROR, "SMMU_DynamicCfgSyscall: Unexpected VMID encountered!!!\n");
         ret = E_FAILURE;
         goto cleanup;
       }
@@ -678,14 +675,14 @@ SMMUSecureModeSwitch (
       if (!tz_fail) {
         ret = SMMU_SetDynamicSID2VMID_Lockless (SMMU_INSTANCE_VFE, sid_list_copy, num_sids, dest_vmid);
         if (ret != E_SUCCESS) {
-          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Unexpected error while adding SIDs into S2!");
+          hyp_log (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Unexpected error while adding SIDs into S2!");
         }
 
         pSMMUCtxBankConfigEntry->uNumCfgSIDs += num_sids;
       } else {
         ret = SMMU_SetDynamicSID2VMID_Lockless (SMMU_INSTANCE_VFE, sid_list_copy, num_sids, AC_VM_UNMAPPED);
         if (ret != E_SUCCESS) {
-          hyp_log (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Unexpected error while attempting to roll back S2 SIDs after TZ returned error!");
+          hyp_log (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Unexpected error while attempting to roll back S2 SIDs after TZ returned error!");
         }
 
         pSMMUCtxBankConfigEntry->uNumCfgSIDs -= num_sids;
@@ -816,9 +813,9 @@ SMMU_DynamicCfgSyscall (
 
 done:
   if (ret == E_SUCCESS) {
-    hyp_log (HYP_LOG_INFO, "SMMU_DynamicCfgSyscall: Mode Switch SUCCESS!! -- New Mode = %x\n", g_sec_state);
+    hyp_log (HYP_LOG_ERROR, "SMMU_DynamicCfgSyscall: Mode Switch SUCCESS!! -- New Mode = %x\n", g_sec_state);
   } else {
-    hyp_log (HYP_LOG_INFO, "SMMU_DynamicCfgSyscall: Mode Switch FAILURE!! -- ret = %d\n", ret);
+    hyp_log (HYP_LOG_ERROR, "SMMU_DynamicCfgSyscall: Mode Switch FAILURE!! -- ret = %d\n", ret);
   }
 
   SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceId, 0, 0);

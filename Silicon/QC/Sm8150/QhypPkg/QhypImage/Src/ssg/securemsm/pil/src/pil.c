@@ -27,7 +27,7 @@
 #define PIL_ERR_GET_HASH_SEGMENT  0x30000E
 #define PIL_ERR_ELF_NO_MEMORY     0x30005B
 
-#define PIL_LOG_ERR(err)  hyp_log (3u, "%s [%lx]\n", __func__, (err))
+#define PIL_LOG_ERR(err)  hyp_log (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (err))
 
 //
 // Qualcomm program header flags: bit 20 marks a non-loadable segment,

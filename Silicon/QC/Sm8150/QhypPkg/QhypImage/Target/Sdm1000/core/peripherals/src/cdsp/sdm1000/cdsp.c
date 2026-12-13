@@ -28,9 +28,9 @@ cdsp_bring_up (
       return 0;
     }
 
-    hyp_log (3u, "%s ClockEnable failed", "cdsp_bring_up");
+    hyp_log (HYP_LOG_ERROR, "%s ClockEnable failed", "cdsp_bring_up");
   } else {
-    hyp_log (3u, "%s ClockSetup failed", "cdsp_bring_up");
+    hyp_log (HYP_LOG_ERROR, "%s ClockSetup failed", "cdsp_bring_up");
   }
 
   return 1;
@@ -46,6 +46,6 @@ cdsp_tear_down (
     return 0;
   }
 
-  hyp_log (3u, "%s ClockReset failed", "cdsp_tear_down");
+  hyp_log (HYP_LOG_ERROR, "%s ClockReset failed", "cdsp_tear_down");
   return 1;
 }

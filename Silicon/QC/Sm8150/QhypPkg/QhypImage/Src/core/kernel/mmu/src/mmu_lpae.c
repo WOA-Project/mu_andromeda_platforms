@@ -1612,7 +1612,7 @@ VM_Get_Output_Addr (
   }
 
   if (ret != E_SUCCESS) {
-    hyp_log (4u, "Failure encountered when looking up output address in VM_Get_Output_Addr");
+    hyp_log (HYP_LOG_FATAL, "Failure encountered when looking up output address in VM_Get_Output_Addr");
   }
 
   return map_status;
@@ -1714,12 +1714,12 @@ IterateThroughPageTableEntries (
   unsigned int          entry_type;
 
   if (pt_base == NULL) {
-    hyp_log (3u, "IterateThroughPageTableEntries() Error Invalid Arg  pt_base = NULL");
+    hyp_log (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_base = NULL");
     return E_INVALID_ARG;
   }
 
   if (pt_level >= PT_LEVEL_NUM) {
-    hyp_log (3u, "IterateThroughPageTableEntries() Error Invalid Arg  pt_level(%u) >= PT_LEVEL_NUM(%u)", pt_level, PT_LEVEL_NUM);
+    hyp_log (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_level(%u) >= PT_LEVEL_NUM(%u)", pt_level, PT_LEVEL_NUM);
     return E_INVALID_ARG;
   }
 
@@ -1754,7 +1754,7 @@ IterateThroughPageTableEntries (
         __builtin_memset (&CurrentACEntry, 0, sizeof (CurrentACEntry));
         ret = LPAE_ReadAttributesfromStage2PTE (&CurrentACEntry, pt_base[PageTable_Idx], u64BlockSize, u64InputAddress);
         if (ret != E_SUCCESS) {
-          hyp_log (4u, "LPAE_ReadAttributesfromStage2PTE returning (%d) failure", ret);
+          hyp_log (HYP_LOG_FATAL, "LPAE_ReadAttributesfromStage2PTE returning (%d) failure", ret);
         }
 
         if (bStaticCoalesced == TRUE) {
@@ -1771,7 +1771,7 @@ IterateThroughPageTableEntries (
 
               memcpy (&StaticCoalescedACEntry, &CurrentACEntry, sizeof (StaticCoalescedACEntry));
             } else {
-              hyp_log (4u, "LPAE_CoalesceACEntries returning (%d) failure other than E_NOT_ALLOWED ", ret);
+              hyp_log (HYP_LOG_FATAL, "LPAE_CoalesceACEntries returning (%d) failure other than E_NOT_ALLOWED ", ret);
             }
           }
         } else {
@@ -1826,11 +1826,11 @@ PopulatePageTableEntriesIntoAcpiForVM (
   p_context = &pt_context[VMId];
 
   if (p_context->attr.pt_base == NULL) {
-    hyp_log (3u, "PopulatePageTableEntriesIntoAcpiForVM() No pagetables for VMId=0x%x", VMId);
+    hyp_log (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() No pagetables for VMId=0x%x", VMId);
     return E_SUCCESS;
   }
 
-  hyp_log (3u, "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x", VMId);
+  hyp_log (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x", VMId);
 
   if (p_context->mutex != NULL) {
     hyp_mutex_lock (p_context->mutex);

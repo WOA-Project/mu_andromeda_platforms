@@ -7,10 +7,22 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define DAL_SUCCESS                       0
+#define DAL_ERROR                         (-1)
+#define DAL_ERROR_OUT_OF_RANGE_PARAMETER  (-100)
+#define CHIPINFO_MAX_ID_LENGTH            32u
+
+//
 // Code
 //
 
-// Original: 0x8573c6dc
+/**
+  Chip version (major.minor) read at init.
+
+  Original: 0x8573c6dc
+**/
 ChipInfoVersionType
 ChipInfo_GetChipVersion (
   void
@@ -19,7 +31,11 @@ ChipInfo_GetChipVersion (
   return ChipInfoCtxt.nVersion;
 }
 
-// Original: 0x8573c6ec
+/**
+  Raw revision number from the JTAG ID.
+
+  Original: 0x8573c6ec
+**/
 uint32
 ChipInfo_GetRawChipVersion (
   void
@@ -28,7 +44,11 @@ ChipInfo_GetRawChipVersion (
   return ChipInfoCtxt.nRevNumber;
 }
 
-// Original: 0x8573c6fc
+/**
+  Chip ID, decoded from the raw part number.
+
+  Original: 0x8573c6fc
+**/
 ChipInfoIdType
 ChipInfo_GetChipId (
   void
@@ -37,7 +57,11 @@ ChipInfo_GetChipId (
   return ChipInfoCtxt.eChipInfoId;
 }
 
-// Original: 0x8573c70c
+/**
+  Raw part number from the JTAG ID.
+
+  Original: 0x8573c70c
+**/
 uint32
 ChipInfo_GetRawChipId (
   void
@@ -46,7 +70,12 @@ ChipInfo_GetRawChipId (
   return ChipInfoCtxt.nRawPartNum;
 }
 
-// Original: 0x8573c71c
+/**
+  Copy the chip ID name (for example "SC8180X") into szChipIdStr, at most
+  nMaxLen bytes.
+
+  Original: 0x8573c71c
+**/
 DALResult
 ChipInfo_GetChipIdString (
   char    *szChipIdStr,
@@ -55,17 +84,21 @@ ChipInfo_GetChipIdString (
 {
   uint32  len;
 
-  if (nMaxLen >= 0x20) {
-    len = 32;
+  if (nMaxLen >= CHIPINFO_MAX_ID_LENGTH) {
+    len = CHIPINFO_MAX_ID_LENGTH;
   } else {
     len = nMaxLen;
   }
 
   ChipInfo_strcpy (szChipIdStr, ChipInfoCtxt.szChipIdString, len);
-  return 0;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x8573c74c
+/**
+  Chip family, decoded from the raw family ID.
+
+  Original: 0x8573c74c
+**/
 ChipInfoFamilyType
 ChipInfo_GetChipFamily (
   void
@@ -74,7 +107,13 @@ ChipInfo_GetChipFamily (
   return ChipInfoCtxt.eFamilyId;
 }
 
-// Original: 0x8573c75c
+/**
+  Copy the marketing name into pszMarketingNameStr, at most nMaxlen bytes.
+  As in stock, this is the chip ID string: there is no separate marketing
+  name.
+
+  Original: 0x8573c75c
+**/
 DALResult
 ChipInfo_GetMarketingNameString (
   char    *pszMarketingNameStr,
@@ -83,17 +122,21 @@ ChipInfo_GetMarketingNameString (
 {
   uint32  nMaxLen;
 
-  if (nMaxlen >= 0x20) {
-    nMaxLen = 32;
+  if (nMaxlen >= CHIPINFO_MAX_ID_LENGTH) {
+    nMaxLen = CHIPINFO_MAX_ID_LENGTH;
   } else {
     nMaxLen = nMaxlen;
   }
 
   ChipInfo_strcpy (pszMarketingNameStr, ChipInfoCtxt.szChipIdString, nMaxLen);
-  return 0;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x8573c78c
+/**
+  Modem support bit mask.
+
+  Original: 0x8573c78c
+**/
 ChipInfoModemType
 ChipInfo_GetModemSupport (
   void
@@ -102,7 +145,11 @@ ChipInfo_GetModemSupport (
   return ChipInfoCtxt.nModemSupported;
 }
 
-// Original: 0x8573c79c
+/**
+  Chip serial number.
+
+  Original: 0x8573c79c
+**/
 ChipInfoSerialNumType
 ChipInfo_GetSerialNumber (
   void
@@ -111,7 +158,11 @@ ChipInfo_GetSerialNumber (
   return ChipInfoCtxt.nSerialNum;
 }
 
-// Original: 0x8573c7ac
+/**
+  Foundry ID.
+
+  Original: 0x8573c7ac
+**/
 ChipInfoFoundryIdType
 ChipInfo_GetFoundryId (
   void
@@ -120,7 +171,11 @@ ChipInfo_GetFoundryId (
   return ChipInfoCtxt.eFoundryId;
 }
 
-// Original: 0x8573c7bc
+/**
+  Raw family ID from the TCSR SOC HW version register.
+
+  Original: 0x8573c7bc
+**/
 uint32
 ChipInfo_GetRawDeviceFamily (
   void
@@ -129,7 +184,11 @@ ChipInfo_GetRawDeviceFamily (
   return ChipInfoCtxt.nRawFamilyId;
 }
 
-// Original: 0x8573c7cc
+/**
+  Raw device number within the family.
+
+  Original: 0x8573c7cc
+**/
 uint32
 ChipInfo_GetRawDeviceNumber (
   void
@@ -138,7 +197,11 @@ ChipInfo_GetRawDeviceNumber (
   return ChipInfoCtxt.nFamilyDeviceId;
 }
 
-// Original: 0x8573c7dc
+/**
+  QFPROM chip ID.
+
+  Original: 0x8573c7dc
+**/
 ChipInfoQFPROMChipIdType
 ChipInfo_GetQFPROMChipId (
   void
@@ -147,40 +210,48 @@ ChipInfo_GetQFPROMChipId (
   return ChipInfoCtxt.nQFPROMChipId;
 }
 
-// Original: 0x8573c7ec
+/**
+  Fuse mask of the defective blocks of one part.
+
+  Original: 0x8573c7ec
+**/
 DALResult
 ChipInfo_GetDefectivePart (
   ChipInfoPartType  ePart,
   uint32            *pnMask
   )
 {
-  if (!pnMask) {
-    return -1;
+  if (pnMask == NULL) {
+    return DAL_ERROR;
   }
 
   if ((uint32)ePart > CHIPINFO_PART_SPSS) {
-    return -100;
+    return DAL_ERROR_OUT_OF_RANGE_PARAMETER;
   }
 
   *pnMask = ChipInfoCtxt.aDefectiveParts[ePart];
-  return 0;
+  return DAL_SUCCESS;
 }
 
-// Original: 0x8573c824
+/**
+  Fuse mask of the defective cores of one CPU cluster.
+
+  Original: 0x8573c824
+**/
 DALResult
 ChipInfo_GetDefectiveCPUs (
   uint32  nCPUCluster,
   uint32  *pnMask
   )
 {
-  if (!pnMask) {
-    return -1;
+  if (pnMask == NULL) {
+    return DAL_ERROR;
   }
 
-  if (ChipInfoCtxt.nNumClusters <= nCPUCluster) {
-    return -100;
+  if (nCPUCluster >= ChipInfoCtxt.nNumClusters) {
+    return DAL_ERROR_OUT_OF_RANGE_PARAMETER;
   }
 
   *pnMask = ChipInfoCtxt.aCPUClusters[nCPUCluster];
-  return 0;
+  return DAL_SUCCESS;
 }

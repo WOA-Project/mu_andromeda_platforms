@@ -11,8 +11,6 @@
 
 #include "smem_internal.h"
 
-#define HYP_LOG_FATAL  4u
-
 //
 // Static items scanned in smem_legacy_buf_data_tbl (the last entry is the
 // SMEM_INVALID terminator).

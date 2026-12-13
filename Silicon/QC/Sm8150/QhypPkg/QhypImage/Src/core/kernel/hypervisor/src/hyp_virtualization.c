@@ -43,7 +43,7 @@ hyp_parseaddr_get_virtidx (
     return 1;
   }
 
-  hyp_log (3u, "HYP Virt: Illegal virtualization request for reg addr=0x%08x", ret);
+  hyp_log (HYP_LOG_ERROR, "HYP Virt: Illegal virtualization request for reg addr=0x%08x", ret);
   return 2;
 }
 

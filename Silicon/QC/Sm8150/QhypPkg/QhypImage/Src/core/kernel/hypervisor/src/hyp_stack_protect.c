@@ -39,7 +39,7 @@ generate_random_canary (
   canary_buf      = hyp_alloc_buffer_shm_bridge (0x1000u);
   save_random_buf = canary_buf;
   if (!canary_buf) {
-    hyp_log (4u, "Failed to allocate buffer for random canary!!!!");
+    hyp_log (HYP_LOG_FATAL, "Failed to allocate buffer for random canary!!!!");
     canary_buf = save_random_buf;
   }
 
@@ -79,7 +79,7 @@ __stack_chk_fail (
   void
   )
 {
-  hyp_log (4u, "Stack Protect has detected an incorrect Canary Value!");
+  hyp_log (HYP_LOG_FATAL, "Stack Protect has detected an incorrect Canary Value!");
 }
 
 /**

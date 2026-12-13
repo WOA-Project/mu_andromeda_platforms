@@ -1,6 +1,11 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/hyp/AccessControlRules.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Access control rule lookup: hyp_assign and SHM bridge requests are matched
+  against the target rule tables (ACRuleHashTable, ACSHMRuleHashTable), keyed
+  by the source and destination VM masks, and every lookup is recorded in a
+  small history ring.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -20,10 +25,25 @@ ACSetSHMRulesLogIndex (
   );
 
 //
+// Local definitions
+//
+
+#define AC_RULES_LOG_SIZE         100
+#define AC_ASSIGN_RULE_HASH_SIZE  81
+#define AC_SHM_RULE_HASH_SIZE     20
+#define AC_RULE_KEY_MULTIPLIER    17
+
+//
+// ACDestinationInfo.uPermission holds one 2-bit field per access type.
+//
+#define AC_RULE_PERM_X_MASK  0x03
+#define AC_RULE_PERM_W_MASK  0x0C
+#define AC_RULE_PERM_R_MASK  0x30
+#define AC_RULE_PERM_NONE    0xC0
+
+//
 // Data
 //
-static hyp_mutex_t  gAcAssignRuleLogMutex;
-static hyp_mutex_t  gAcSHMRuleLogMutex;
 
 /* 0x85772000 HYP_RW */
 int32  uACAssignRulesLogInfoIdx = -1;
@@ -38,43 +58,60 @@ static hyp_mutex_t  gAcAssignRuleLogMutex;
 static hyp_mutex_t  gAcSHMRuleLogMutex;
 
 /* 0x85777488 HYP_RW */
-ACAssignRulesLog  ACAssignRulesLogHistoryInfo[100];
+ACAssignRulesLog  ACAssignRulesLogHistoryInfo[AC_RULES_LOG_SIZE];
 
 /* 0x85777de8 HYP_RW */
-ACAssignRulesLog  ACSHMRulesLogHistoryInfo[100];
+ACAssignRulesLog  ACSHMRulesLogHistoryInfo[AC_RULES_LOG_SIZE];
 
 //
 // Code
 //
 
-// Original: 0x85734a28
-int64
+/**
+  Hash key of an assign rule.
+
+  @return Index into ACRuleHashTable, or -1 if the source mask overflows.
+
+  Original: 0x85734a28. Also inlined into ACHypAssignFindAndValidateRule in stock.
+**/
+__attribute__ ((always_inline)) int64
 ACGetKeyAssign (
   uint64  uSourceVMMask,
   uint64  uDestVMMask
   )
 {
-  if (17 * uSourceVMMask < uSourceVMMask) {
+  if (AC_RULE_KEY_MULTIPLIER * uSourceVMMask < uSourceVMMask) {
     return -1;
-  } else {
-    return ((17 * uSourceVMMask) ^ uDestVMMask) % 0x51;
   }
+
+  return ((AC_RULE_KEY_MULTIPLIER * uSourceVMMask) ^ uDestVMMask) % AC_ASSIGN_RULE_HASH_SIZE;
 }
 
-// Original: 0x85734a64
-int64
+/**
+  Hash key of an SHM bridge rule.
+
+  @return Index into ACSHMRuleHashTable, or -1 if the mask overflows.
+
+  Original: 0x85734a64. Also inlined into ACSHMFindAndValidateRule in stock.
+**/
+__attribute__ ((always_inline)) int64
 ACGetKeySHM (
   uint64  uDestVMMask
   )
 {
-  if (17 * uDestVMMask < uDestVMMask) {
+  if (AC_RULE_KEY_MULTIPLIER * uDestVMMask < uDestVMMask) {
     return -1;
-  } else {
-    return ((17 * uDestVMMask) ^ uDestVMMask) % 0x14;
   }
+
+  return ((AC_RULE_KEY_MULTIPLIER * uDestVMMask) ^ uDestVMMask) % AC_SHM_RULE_HASH_SIZE;
 }
 
-// Original: 0x85734a90
+/**
+  Check an assign request against one rule: same source and destination VM
+  sets, and every requested permission allowed by the rule.
+
+  Original: 0x85734a90
+**/
 AC_ERROR_CODE
 ACAssignCompareWithRule (
   ACRulesInfo                          *pCurrent,
@@ -85,83 +122,72 @@ ACAssignCompareWithRule (
   bool32                               bExternalFlag
   )
 {
-  int64               uNumDestinations;
-  ACDestinationInfo   *pDestinationVmAndPerm;
-  int64               value;
-  int64               value2;
-  ACVirtualMachineId  eDestinationVm;
-  AC_ERROR_CODE       ret;
-  int64               value3;
-  uint32              *i;
-  uint32              uNumDest;
-  ACDestinationInfo   *uRuleDestinationMask;
-  uint32              value4;
+  AC_ERROR_CODE  eRetVal              = AC_FAILURE;
+  uint64         uRuleDestinationMask = 0;
+  uint32         uNumDest;
+  uint32         j;
+  uint32         i;
 
-  if (!pCurrent || bExternalFlag && !pCurrent->bAllowExternalCalls) {
+  if (pCurrent == NULL) {
     return AC_FAILURE;
   }
 
-  uNumDestinations = pCurrent->uNumDestinations;
-  if ((_DWORD)uNumDestinations) {
-    pDestinationVmAndPerm = pCurrent->pDestinationVmAndPerm;
-    value                 = 0;
-    value2                = 0;
-    do {
-      eDestinationVm = pDestinationVmAndPerm->eDestinationVm;
-      ++pDestinationVmAndPerm;
-      ++value;
-      value2 |= 1LL << eDestinationVm;
-    } while (value != uNumDestinations);
-  } else {
-    value2 = 0;
+  if (bExternalFlag && !pCurrent->bAllowExternalCalls) {
+    return AC_FAILURE;
   }
 
-  ret = AC_FAILURE;
-  if ((value2 == uDestVMMask) && (pCurrent->uSourceMask == uSourceVMMask)) {
-    if (uNumDestVM) {
-      value3 = 0;
-      for (i = &destVMlist->dstVMperm; ; i += 6) {
-        uNumDest = pCurrent->uNumDestinations;
-        if ((_DWORD)uNumDestinations) {
-          uNumDest             = 0;
-          uRuleDestinationMask = pCurrent->pDestinationVmAndPerm;
-          do {
-            if (*(i - 1) == uRuleDestinationMask->eDestinationVm) {
-              break;
-            }
+  for (i = 0; i < pCurrent->uNumDestinations; i++) {
+    uRuleDestinationMask |= 1ULL << pCurrent->pDestinationVmAndPerm[i].eDestinationVm;
+  }
 
-            ++uNumDest;
-            ++uRuleDestinationMask;
-          } while (uNumDest < (uint32)uNumDestinations);
-        }
+  if ((uRuleDestinationMask != uDestVMMask) || (pCurrent->uSourceMask != uSourceVMMask)) {
+    return eRetVal;
+  }
 
-        value4 = *i;
-        if (((*i & 4) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 0x30) == 0)) {
-          break;
-        }
-
-        if (  ((value4 & 2) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 0xC) == 0)
-           || ((value4 & 1) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 3) == 0)
-           || !value4 && (pCurrent->pDestinationVmAndPerm[uNumDest].uPermission != 192))
-        {
-          break;
-        }
-
-        if (++value3 >= (uint64)uNumDestVM) {
-          return AC_SUCCESS;
-        }
+  for (i = 0; i < uNumDestVM; i++) {
+    for (j = 0; j < pCurrent->uNumDestinations; j++) {
+      if (destVMlist[i].dstVM == pCurrent->pDestinationVmAndPerm[j].eDestinationVm) {
+        break;
       }
-
-      return AC_FAILURE;
     }
 
-    return AC_SUCCESS;
+    uNumDest = j;
+
+    if ((destVMlist[i].dstVMperm & VM_PERM_R) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_R_MASK) == 0) {
+        return AC_FAILURE;
+      }
+    }
+
+    if ((destVMlist[i].dstVMperm & VM_PERM_W) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_W_MASK) == 0) {
+        return AC_FAILURE;
+      }
+    }
+
+    if ((destVMlist[i].dstVMperm & VM_PERM_X) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_X_MASK) == 0) {
+        return AC_FAILURE;
+      }
+    }
+
+    if (destVMlist[i].dstVMperm == 0) {
+      if (pCurrent->pDestinationVmAndPerm[uNumDest].uPermission != AC_RULE_PERM_NONE) {
+        return AC_FAILURE;
+      }
+    }
   }
 
-  return ret;
+  eRetVal = AC_SUCCESS;
+  return eRetVal;
 }
 
-// Original: 0x85734bbc
+/**
+  Check an SHM bridge request against one rule: same destination VM set, and
+  every requested permission allowed by the rule.
+
+  Original: 0x85734bbc
+**/
 AC_ERROR_CODE
 ACSHMCompareWithRule (
   ACRulesInfo                          *pCurrent,
@@ -171,77 +197,73 @@ ACSHMCompareWithRule (
   bool32                               bExternalFlag
   )
 {
-  int64               uNumDestinations;
-  ACDestinationInfo   *pDestinationVmAndPerm;
-  int64               value;
-  int64               value2;
-  ACVirtualMachineId  eDestinationVm;
-  int64               value3;
-  uint32              *i;
-  uint32              uNumDest;
-  ACDestinationInfo   *uRuleDestinationMask;
-  uint32              value4;
+  AC_ERROR_CODE  eRetVal              = AC_FAILURE;
+  uint64         uRuleDestinationMask = 0;
+  uint32         uNumDest;
+  uint32         j;
+  uint32         i;
 
-  if (pCurrent && (!bExternalFlag || pCurrent->bAllowExternalCalls)) {
-    uNumDestinations = pCurrent->uNumDestinations;
-    if ((_DWORD)uNumDestinations) {
-      pDestinationVmAndPerm = pCurrent->pDestinationVmAndPerm;
-      value                 = 0;
-      value2                = 0;
-      do {
-        eDestinationVm = pDestinationVmAndPerm->eDestinationVm;
-        ++pDestinationVmAndPerm;
-        ++value;
-        value2 |= 1LL << eDestinationVm;
-      } while (value != uNumDestinations);
-    } else {
-      value2 = 0;
+  if (pCurrent == NULL) {
+    return AC_FAILURE;
+  }
+
+  if (bExternalFlag && !pCurrent->bAllowExternalCalls) {
+    return AC_FAILURE;
+  }
+
+  for (i = 0; i < pCurrent->uNumDestinations; i++) {
+    uRuleDestinationMask |= 1ULL << pCurrent->pDestinationVmAndPerm[i].eDestinationVm;
+  }
+
+  if (uRuleDestinationMask != uDestVMMask) {
+    return eRetVal;
+  }
+
+  for (i = 0; i < uNumDestVM; i++) {
+    for (j = 0; j < pCurrent->uNumDestinations; j++) {
+      if (destVMlist[i].dstVM == pCurrent->pDestinationVmAndPerm[j].eDestinationVm) {
+        break;
+      }
     }
 
-    if (value2 == uDestVMMask) {
-      if (!uNumDestVM) {
-        return AC_SUCCESS;
+    uNumDest = j;
+
+    if ((destVMlist[i].dstVMperm & VM_PERM_R) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_R_MASK) == 0) {
+        return AC_FAILURE;
       }
+    }
 
-      value3 = 0;
-      for (i = &destVMlist->dstVMperm; ; i += 6) {
-        uNumDest = pCurrent->uNumDestinations;
-        if ((_DWORD)uNumDestinations) {
-          uNumDest             = 0;
-          uRuleDestinationMask = pCurrent->pDestinationVmAndPerm;
-          do {
-            if (*(i - 1) == uRuleDestinationMask->eDestinationVm) {
-              break;
-            }
+    if ((destVMlist[i].dstVMperm & VM_PERM_W) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_W_MASK) == 0) {
+        return AC_FAILURE;
+      }
+    }
 
-            ++uNumDest;
-            ++uRuleDestinationMask;
-          } while (uNumDest < (uint32)uNumDestinations);
-        }
+    if ((destVMlist[i].dstVMperm & VM_PERM_X) != 0) {
+      if ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & AC_RULE_PERM_X_MASK) == 0) {
+        return AC_FAILURE;
+      }
+    }
 
-        value4 = *i;
-        if (((*i & 4) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 0x30) == 0)) {
-          break;
-        }
-
-        if (  ((value4 & 2) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 0xC) == 0)
-           || ((value4 & 1) != 0) && ((pCurrent->pDestinationVmAndPerm[uNumDest].uPermission & 3) == 0)
-           || !value4 && (pCurrent->pDestinationVmAndPerm[uNumDest].uPermission != 192))
-        {
-          break;
-        }
-
-        if (++value3 >= (uint64)uNumDestVM) {
-          return AC_SUCCESS;
-        }
+    if (destVMlist[i].dstVMperm == 0) {
+      if (pCurrent->pDestinationVmAndPerm[uNumDest].uPermission != AC_RULE_PERM_NONE) {
+        return AC_FAILURE;
       }
     }
   }
 
-  return AC_FAILURE;
+  eRetVal = AC_SUCCESS;
+  return eRetVal;
 }
 
-// Original: 0x85734cd4
+/**
+  Find the assign rule matching a hyp_assign request and log the lookup.
+
+  @return The matching rule, or NULL if none allows the request.
+
+  Original: 0x85734cd4
+**/
 ACRulesInfo *
 ACHypAssignFindAndValidateRule (
   const uint32                         *sourceVMlist,
@@ -253,129 +275,84 @@ ACHypAssignFindAndValidateRule (
   uint32                               uNumMappings
   )
 {
-  int64                                value;
-  uint64                               uSourceVMMask;
-  int                                  value2;
-  int64                                value3;
-  uint64                               uDestVMMask;
-  const hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo;
-  uint32                               dstVM;
-  uint64                               value4;
-  ACRulesGroup                         *acRulesGroup;
-  ACRulesInfo                          *pRule;
-  uint64                               uNumRules;
-  bool                                 flag;
-  uint64                               value5;
-  uint8                                bYTE3;
-  uint8                                IPAaddr;
-  ACAssignRulesLog                     *acAssignRulesLog;
-  uint8                                bYTE2;
-  uint8                                bYTE1;
-  uint8                                *p_IPAsize;
-  uint8                                IPAsize;
+  uint32         i;
+  AC_ERROR_CODE  eRetVal       = AC_FAILURE;
+  uint64         uDestVMMask   = 0;
+  uint64         uSourceVMMask = 0;
+  int64          key;
+  ACRulesGroup   pCurrent;
+  ACRulesInfo    *pRule = NULL;
 
-  if (uNumSourceVM) {
-    value         = 0;
-    uSourceVMMask = 0;
-    do {
-      value2 = *sourceVMlist++;
-      ++value;
-      uSourceVMMask |= 1LL << value2;
-    } while (value != uNumSourceVM);
-  } else {
-    uSourceVMMask = 0;
+  for (i = 0; i < uNumSourceVM; i++) {
+    uSourceVMMask |= 1ULL << sourceVMlist[i];
   }
 
-  if (uNumDestVM) {
-    value3                  = 0;
-    uDestVMMask             = 0;
-    hypMemprotDstVMPermInfo = pDestVMlist;
-    do {
-      dstVM = hypMemprotDstVMPermInfo->dstVM;
-      ++hypMemprotDstVMPermInfo;
-      ++value3;
-      uDestVMMask |= 1LL << dstVM;
-    } while (value3 != uNumDestVM);
-  } else {
-    uDestVMMask = 0;
+  for (i = 0; i < uNumDestVM; i++) {
+    uDestVMMask |= 1ULL << pDestVMlist[i].dstVM;
   }
 
-  if (17 * uSourceVMMask < uSourceVMMask) {
-    value4 = -1;
-  } else {
-    value4 = (uDestVMMask ^ (17 * uSourceVMMask)) % 0x51;
-  }
-
-  if (  (17 * uSourceVMMask < uSourceVMMask)
-     || ((acRulesGroup = &ACRuleHashTable[value4], pRule = acRulesGroup->pRule, uNumRules = acRulesGroup->uNumRules, acRulesGroup->pRule)
-      ? (flag = (_DWORD)uNumRules == 0)
-      : (flag = 1),
-         flag))
-  {
-LABEL_22:
-    ACSetAssignRulesLogIndex ();
-    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uRuleIdx = -1;
-    hyp_log (3u, "Invalid rule or no rule found for hyp_assign call");
-    hyp_log (3u, "Source mask is 0x%x", uSourceVMMask);
-    hyp_log (3u, "Dest mask is 0x%x", uDestVMMask);
-    hyp_log (3u, "Calculated key is %d", value4);
-    return 0;
-  } else {
-    value5 = 0;
-    while (ACAssignCompareWithRule (pRule, uSourceVMMask, uDestVMMask, pDestVMlist, uNumDestVM, bExternalFlag)) {
-      ++value5;
-      ++pRule;
-      if (value5 >= uNumRules) {
-        goto LABEL_22;
+  key = ACGetKeyAssign (uSourceVMMask, uDestVMMask);
+  if (key != -1) {
+    pCurrent = ACRuleHashTable[key];
+    if ((pCurrent.pRule != NULL) && (pCurrent.uNumRules != 0)) {
+      for (i = 0; i < pCurrent.uNumRules; i++) {
+        pRule   = &pCurrent.pRule[i];
+        eRetVal = ACAssignCompareWithRule (pRule, uSourceVMMask, uDestVMMask, pDestVMlist, uNumDestVM, bExternalFlag);
+        if (eRetVal == AC_SUCCESS) {
+          break;
+        }
       }
     }
+  }
 
-    ACSetAssignRulesLogIndex ();
-    bYTE3                          = BYTE3 (pIPAinfo->IPAaddr);
-    IPAaddr                        = pIPAinfo->IPAaddr;
-    acAssignRulesLog               = &ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx];
-    bYTE2                          = BYTE2 (pIPAinfo->IPAaddr);
-    bYTE1                          = BYTE1 (pIPAinfo->IPAaddr);
-    acAssignRulesLog->uRuleIdx     = pRule->uRuleIndex;
-    acAssignRulesLog->uNumMappings = uNumMappings;
-    acAssignRulesLog->uIpaAddr     = IPAaddr
-                                     | (uint16)(bYTE1 << 8)
-                                     | ((uint16)(bYTE2 | (bYTE3 << 8)) << 16)
-                                     | ((uint64)((uint16)(BYTE4 (pIPAinfo->IPAaddr) | (BYTE5 (pIPAinfo->IPAaddr) << 8))
-                                                 | ((uint16)(BYTE6 (pIPAinfo->IPAaddr) | (HIBYTE (pIPAinfo->IPAaddr) << 8)) << 16)) << 32);
-    IPAsize                 = pIPAinfo->IPAsize;
-    p_IPAsize               = (uint8 *)&pIPAinfo->IPAsize;
-    acAssignRulesLog->uSize = IPAsize
-                              | (uint16)(p_IPAsize[1] << 8)
-                              | ((uint16)(p_IPAsize[2] | (p_IPAsize[3] << 8)) << 16)
-                              | ((uint64)((uint16)(p_IPAsize[4] | (p_IPAsize[5] << 8))
-                                          | ((uint16)(p_IPAsize[6] | (p_IPAsize[7] << 8)) << 16)) << 32);
+  ACSetAssignRulesLogIndex ();
+
+  if (eRetVal == AC_SUCCESS) {
+    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uRuleIdx     = pRule->uRuleIndex;
+    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uNumMappings = uNumMappings;
+    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uIpaAddr     = pIPAinfo->IPAaddr;
+    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uSize        = pIPAinfo->IPAsize;
+  } else {
+    ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uRuleIdx = -1;
+    hyp_log (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
+    hyp_log (HYP_LOG_ERROR, "Source mask is 0x%x", uSourceVMMask);
+    hyp_log (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
+    hyp_log (HYP_LOG_ERROR, "Calculated key is %d", key);
+    pRule = NULL;
   }
 
   return pRule;
 }
 
-// Original: 0x85734f54
-void
+/**
+  Advance the assign rule history ring and clear the new entry.
+
+  Original: 0x85734f54
+**/
+static void
 ACSetAssignRulesLogIndex (
   void
   )
 {
-  int  value;
-
   hyp_mutex_lock ((uint32 *)&gAcAssignRuleLogMutex.lock);
-  if (uACAssignRulesLogInfoIdx <= 98) {
-    value = uACAssignRulesLogInfoIdx + 1;
+
+  if (uACAssignRulesLogInfoIdx >= AC_RULES_LOG_SIZE - 1) {
+    uACAssignRulesLogInfoIdx = 0;
   } else {
-    value = 0;
+    uACAssignRulesLogInfoIdx++;
   }
 
-  uACAssignRulesLogInfoIdx = value;
-  secure_memset_dword (&ACAssignRulesLogHistoryInfo[value], 0, 0x18u);
+  secure_memset_dword (&ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx], 0, sizeof (ACAssignRulesLog));
   hyp_mutex_unlock ((uint32 *)&gAcAssignRuleLogMutex.lock);
 }
 
-// Original: 0x85734fb0
+/**
+  Find the SHM bridge rule matching a request and log the lookup.
+
+  @return The matching rule, or NULL if none allows the request.
+
+  Original: 0x85734fb0
+**/
 ACRulesInfo *
 ACSHMFindAndValidateRule (
   const hyp_memprot_dstVM_perm_info_t  *pDestVMlist,
@@ -385,108 +362,70 @@ ACSHMFindAndValidateRule (
   uint32                               uNumMappings
   )
 {
-  int64                                key;
-  uint64                               uDestVMMask;
-  const hyp_memprot_dstVM_perm_info_t  *hypMemprotDstVMPermInfo;
-  uint32                               dstVM;
-  uint64                               value;
-  ACRulesGroup                         *acRulesGroup;
-  ACRulesInfo                          *pRule;
-  uint64                               uNumRules;
-  bool                                 flag;
-  uint64                               value2;
-  uint8                                bYTE3;
-  uint8                                IPAaddr;
-  ACAssignRulesLog                     *acAssignRulesLog;
-  uint8                                bYTE2;
-  uint8                                bYTE1;
-  uint8                                *p_IPAsize;
-  uint8                                IPAsize;
+  uint32         i;
+  AC_ERROR_CODE  eRetVal     = AC_FAILURE;
+  uint64         uDestVMMask = 0;
+  int64          key;
+  ACRulesGroup   pCurrent;
+  ACRulesInfo    *pRule = NULL;
 
-  if (uNumDestVM) {
-    key                     = 0;
-    uDestVMMask             = 0;
-    hypMemprotDstVMPermInfo = pDestVMlist;
-    do {
-      dstVM = hypMemprotDstVMPermInfo->dstVM;
-      ++hypMemprotDstVMPermInfo;
-      ++key;
-      uDestVMMask |= 1LL << dstVM;
-    } while (key != uNumDestVM);
-  } else {
-    uDestVMMask = 0;
+  for (i = 0; i < uNumDestVM; i++) {
+    uDestVMMask |= 1ULL << pDestVMlist[i].dstVM;
   }
 
-  if (17 * uDestVMMask < uDestVMMask) {
-    value = -1;
-  } else {
-    value = ((17 * uDestVMMask) ^ uDestVMMask) % 0x14;
-  }
-
-  if (  (17 * uDestVMMask < uDestVMMask)
-     || ((acRulesGroup = &ACSHMRuleHashTable[value], pRule = acRulesGroup->pRule, uNumRules = acRulesGroup->uNumRules, acRulesGroup->pRule)
-      ? (flag = (_DWORD)uNumRules == 0)
-      : (flag = 1),
-         flag))
-  {
-LABEL_17:
-    ACSetSHMRulesLogIndex ();
-    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uRuleIdx = -1;
-    hyp_log (3u, "Invalid rule or no rule found for hyp_assign call");
-    hyp_log (3u, "Dest mask is 0x%x", uDestVMMask);
-    hyp_log (3u, "Calculated key is %d", value);
-    return 0;
-  } else {
-    value2 = 0;
-    while (ACSHMCompareWithRule (pRule, uDestVMMask, pDestVMlist, uNumDestVM, bExternalFlag)) {
-      ++value2;
-      ++pRule;
-      if (value2 >= uNumRules) {
-        goto LABEL_17;
+  key = ACGetKeySHM (uDestVMMask);
+  if (key != -1) {
+    pCurrent = ACSHMRuleHashTable[key];
+    if ((pCurrent.pRule != NULL) && (pCurrent.uNumRules != 0)) {
+      for (i = 0; i < pCurrent.uNumRules; i++) {
+        pRule   = &pCurrent.pRule[i];
+        eRetVal = ACSHMCompareWithRule (pRule, uDestVMMask, pDestVMlist, uNumDestVM, bExternalFlag);
+        if (eRetVal == AC_SUCCESS) {
+          break;
+        }
       }
     }
+  }
 
-    ACSetSHMRulesLogIndex ();
-    bYTE3                          = BYTE3 (pIPAinfo->IPAaddr);
-    IPAaddr                        = pIPAinfo->IPAaddr;
-    acAssignRulesLog               = &ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx];
-    bYTE2                          = BYTE2 (pIPAinfo->IPAaddr);
-    bYTE1                          = BYTE1 (pIPAinfo->IPAaddr);
-    acAssignRulesLog->uRuleIdx     = pRule->uRuleIndex;
-    acAssignRulesLog->uNumMappings = uNumMappings;
-    acAssignRulesLog->uIpaAddr     = IPAaddr
-                                     | (uint16)(bYTE1 << 8)
-                                     | ((uint16)(bYTE2 | (bYTE3 << 8)) << 16)
-                                     | ((uint64)((uint16)(BYTE4 (pIPAinfo->IPAaddr) | (BYTE5 (pIPAinfo->IPAaddr) << 8))
-                                                 | ((uint16)(BYTE6 (pIPAinfo->IPAaddr) | (HIBYTE (pIPAinfo->IPAaddr) << 8)) << 16)) << 32);
-    IPAsize                 = pIPAinfo->IPAsize;
-    p_IPAsize               = (uint8 *)&pIPAinfo->IPAsize;
-    acAssignRulesLog->uSize = IPAsize
-                              | (uint16)(p_IPAsize[1] << 8)
-                              | ((uint16)(p_IPAsize[2] | (p_IPAsize[3] << 8)) << 16)
-                              | ((uint64)((uint16)(p_IPAsize[4] | (p_IPAsize[5] << 8))
-                                          | ((uint16)(p_IPAsize[6] | (p_IPAsize[7] << 8)) << 16)) << 32);
+  ACSetSHMRulesLogIndex ();
+
+  if (eRetVal == AC_SUCCESS) {
+    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uRuleIdx     = pRule->uRuleIndex;
+    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uNumMappings = uNumMappings;
+    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uIpaAddr     = pIPAinfo->IPAaddr;
+    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uSize        = pIPAinfo->IPAsize;
+  } else {
+    //
+    // As in stock, the SHM path logs the hyp_assign message.
+    //
+    ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uRuleIdx = -1;
+    hyp_log (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
+    hyp_log (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
+    hyp_log (HYP_LOG_ERROR, "Calculated key is %d", key);
+    pRule = NULL;
   }
 
   return pRule;
 }
 
-// Original: 0x857351c4
-void
+/**
+  Advance the SHM rule history ring and clear the new entry.
+
+  Original: 0x857351c4
+**/
+static void
 ACSetSHMRulesLogIndex (
   void
   )
 {
-  int  value;
-
   hyp_mutex_lock ((uint32 *)&gAcSHMRuleLogMutex.lock);
-  if (uACSHMRulesLogInfoIdx <= 98) {
-    value = uACSHMRulesLogInfoIdx + 1;
+
+  if (uACSHMRulesLogInfoIdx >= AC_RULES_LOG_SIZE - 1) {
+    uACSHMRulesLogInfoIdx = 0;
   } else {
-    value = 0;
+    uACSHMRulesLogInfoIdx++;
   }
 
-  uACSHMRulesLogInfoIdx = value;
-  secure_memset_dword (&ACSHMRulesLogHistoryInfo[value], 0, 0x18u);
+  secure_memset_dword (&ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx], 0, sizeof (ACAssignRulesLog));
   hyp_mutex_unlock ((uint32 *)&gAcSHMRuleLogMutex.lock);
 }

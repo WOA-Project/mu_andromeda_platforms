@@ -10,8 +10,6 @@
 
 #include "smem_internal.h"
 
-#define HYP_LOG_FATAL  4u
-
 #define DAL_SUCCESS                     0
 #define DALSYS_SYNC_ATTR_NO_PREEMPTION  0x40u
 

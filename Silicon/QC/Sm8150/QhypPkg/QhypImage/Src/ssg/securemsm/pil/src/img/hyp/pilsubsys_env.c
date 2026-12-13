@@ -11,7 +11,7 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define PIL_LOG_ERR(err)  hyp_log (3u, "%s [%lx]\n", __func__, (err))
+#define PIL_LOG_ERR(err)  hyp_log (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (err))
 
 //
 // Error codes of this file.
@@ -743,7 +743,7 @@ pil_zero_peripheral_memory (
 
       ret = VMMap (AC_VM_HYP, &vm_map_attr);
       if (ret != 0) {
-        hyp_log (3u, "%s: Failed to map peripheral memory\n", __func__);
+        hyp_log (HYP_LOG_ERROR, "%s: Failed to map peripheral memory\n", __func__);
         break;
       }
 
@@ -757,7 +757,7 @@ pil_zero_peripheral_memory (
 
       ret = VMUnmap (AC_VM_HYP, subsys_start_addr, subsys_size);
       if (ret != 0) {
-        hyp_log (3u, "%s: Failed to unmap peripheral memory\n", __func__);
+        hyp_log (HYP_LOG_ERROR, "%s: Failed to unmap peripheral memory\n", __func__);
         break;
       }
     }

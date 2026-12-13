@@ -12,7 +12,6 @@
 //
 // Local definitions
 //
-#define HYP_LOG_ERROR      4u
 #define HYP_SHM_HEAP_SIZE  0x10000u
 
 //
@@ -76,7 +75,7 @@ hypSharedMemoryBridgeInit (
 
   ret = ACCreateSHMBridge (&hypShmAddr, &hypDstVMList, 1, VM_PERM_R, FALSE, &sharedBridgeHandle);
   if (ret != AC_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "Failed to create the  hyp shared memory bridge region");
+    hyp_log (HYP_LOG_FATAL, "Failed to create the  hyp shared memory bridge region");
   }
 }
 
