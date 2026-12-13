@@ -14,6 +14,6 @@
   BootShimPkg/BootShimPkg.dec
 
 [BuildOptions]
-  *_*_AARCH64_CC_FLAGS   = -fpie -fno-stack-protector -ffreestanding -nostdlib
-  *_*_AARCH64_DLINK_FLAGS = -Wl,-T,$(MODULE_DIR)/BootShim.lds,-pie,--no-dynamic-linker,--build-id=none
+  *_*_AARCH64_CC_FLAGS      = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib
+  *_*_AARCH64_DLINK_FLAGS   = -Wl,-T,$(MODULE_DIR)/BootShim.lds,-pie,--no-dynamic-linker,--build-id=none
   *_*_AARCH64_OBJCOPY_FLAGS = -O binary

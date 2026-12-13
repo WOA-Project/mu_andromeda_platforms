@@ -26,8 +26,6 @@
   BootShimPkg/Application/BootShim/BootShim.inf
 
 [BuildOptions]
-  *_*_AARCH64_CC_FLAGS = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib
-
   *_*_AARCH64_CC_FLAGS = -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL \
                              -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL \
                              -DSHIM_FD_SIZE=$(FD_SIZE)ULL

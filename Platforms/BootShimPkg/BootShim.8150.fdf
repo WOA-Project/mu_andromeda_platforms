@@ -5,7 +5,10 @@
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 #
 ##
-[FD.SHIM]
+
+!include SurfaceDuo1Pkg/SurfaceDuo1.fdf
+
+[FD.SM8150_SHIM]
 BaseAddress   = 0x80000000
 Size          = 0x00910000
 ErasePolarity = 1
@@ -35,7 +38,7 @@ DATA = {
 FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/OUTPUT/BootShim.bin
 
 $(FD_OFFSET)|$(FD_SIZE)
-FILE = Build/SurfaceDuo1Pkg/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8150_EFI.fd
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8150_EFI.fd
 
 $(HYP_OFFSET)|$(HYP_SIZE)
 FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/SM8150_HYP.elf
