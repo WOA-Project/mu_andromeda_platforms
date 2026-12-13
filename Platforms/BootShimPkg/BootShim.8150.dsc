@@ -1,0 +1,33 @@
+[Defines]
+  PLATFORM_NAME                  = BootShimPkg
+  PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
+  PLATFORM_VERSION               = 0.1
+  DSC_SPECIFICATION              = 0x0001001A
+  OUTPUT_DIRECTORY               = Build/BootShimPkg
+  SUPPORTED_ARCHITECTURES        = AARCH64
+  BUILD_TARGETS                  = DEBUG|RELEASE|NOOPT
+  SKUID_IDENTIFIER               = DEFAULT
+  FLASH_DEFINITION               = BootShimPkg/BootShim.8150.fdf
+
+  DEFINE FD_OFFSET               = 0x00010000
+  DEFINE FD_TARGET_ADDR          = 0x9FC00000
+  DEFINE FD_SIZE                 = 0x00300000
+
+  DEFINE HYP_OFFSET               = 0x00310000
+  DEFINE HYP_TARGET_ADDR          = 0x85700000
+  DEFINE HYP_SIZE                 = 0x00600000
+
+[LibraryClasses]
+  BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
+  BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
+  DebugLib|MdePkg/Library/BaseDebugLibNull/BaseDebugLibNull.inf
+  IoLib|MdePkg/Library/BaseIoLibIntrinsic/BaseIoLibIntrinsic.inf
+  PcdLib|MdePkg/Library/BasePcdLibNull/BasePcdLibNull.inf
+  PrintLib|MdePkg/Library/BasePrintLib/BasePrintLib.inf
+  RegisterFilterLib|MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf
+
+[Components]
+  BootShimPkg/Application/BootShim/BootShim.inf
+
+[BuildOptions]
+  *_*_AARCH64_CC_FLAGS = -fpie -fno-jump-tables -fno-stack-protector -ffreestanding -nostdlib -DENABLE_HYP

@@ -1,0 +1,19 @@
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = BootShim
+  FILE_GUID                      = 4C9D3A12-7E8B-4F01-9D2C-1A3B5C7D9E0F
+  MODULE_TYPE                    = SEC
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  Start.S
+  Main.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[BuildOptions]
+  *_*_AARCH64_CC_FLAGS   = -fpie -fno-stack-protector -ffreestanding -nostdlib
+  *_*_AARCH64_DLINK_FLAGS = -Wl,-T,$(MODULE_DIR)/BootShim.lds,-pie,--no-dynamic-linker,--build-id=none
+  *_*_AARCH64_OBJCOPY_FLAGS = -O binary

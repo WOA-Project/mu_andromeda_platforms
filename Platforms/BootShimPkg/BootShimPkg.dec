@@ -1,0 +1,8 @@
+[Defines]
+  DEC_SPECIFICATION              = 0x0001001A
+  PACKAGE_NAME                   = BootShimPkg
+  PACKAGE_GUID                   = 8B2E4F10-9C3A-4E7D-B1A5-6F8E2D0C4A11
+  PACKAGE_VERSION                = 1.0
+
+[Includes]
+  Include
