@@ -14,6 +14,12 @@
 #define AC_PERM_R  0x4
 
 //
+// ACFatalError code for a range to remove that overflows (not an
+// AC_ERROR_CODE value).
+//
+#define AC_ERR_REMOVE_RANGE_OVERFLOW  ((AC_ERROR_CODE)0x1001CA)
+
+//
 // Code
 //
 
@@ -314,6 +320,13 @@ ACRemoveAndModifyPartialNode (
   )
 {
   ACMemoryInfoType  *pNewNode;
+
+  //
+  // As in stock, an overflowing range is only reported.
+  //
+  if (uStartAddr > ~(uint64)uSize) {
+    ACFatalError (AC_ERR_REMOVE_RANGE_OVERFLOW);
+  }
 
   pNewNode = (ACMemoryInfoType *)ACAllocateMemory (sizeof (ACMemoryInfoType));
   if (pNewNode == NULL) {

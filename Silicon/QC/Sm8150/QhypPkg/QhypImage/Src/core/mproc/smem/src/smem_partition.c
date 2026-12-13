@@ -7,9 +7,6 @@
 
     header | hdr item | hdr item | ... free ... | item hdr | item hdr | end
 
-  As in stock, item addresses are compared through their low 32 bits
-  (hypervisor virtual addresses are below 4 GB).
-
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -105,13 +102,15 @@ smem_part_ensure_cached_mapping (
 
 /**
   Check one item header and step *item_hdr to the next item (up for
-  uncached items, down for cached ones). Returns TRUE, with params filled,
-  if the item is the one requested; FALSE on a mismatch or a corrupted
-  header.
+  uncached items, down for cached ones).
+
+  @retval SMEM_STATUS_SUCCESS    The item is the one requested; params filled.
+  @retval SMEM_STATUS_NOT_FOUND  Another item.
+  @retval SMEM_STATUS_FAILURE    Corrupted header (*item_hdr not stepped).
 
   Original: 0x8572d7b8
 **/
-static boolean
+static int32
 smem_part_process_item (
   smem_partition_info_type               *info,
   smem_alloc_params_type                 *params,
@@ -121,14 +120,14 @@ smem_part_process_item (
   boolean                                cached
   )
 {
-  boolean  found;
-  uint32   size_item;
-  uint32   size_total;
-  uint32   padding_data;
-  uint16   smem_type;
-  uint16   canary;
+  int32   status;
+  uint32  size_item;
+  uint32  size_total;
+  uint32  padding_data;
+  uint16  smem_type;
+  uint16  canary;
 
-  found = FALSE;
+  status = SMEM_STATUS_NOT_FOUND;
 
   canary     = (*item_hdr)->canary;
   smem_type  = (*item_hdr)->smem_type;
@@ -136,15 +135,15 @@ smem_part_process_item (
   size_total = size_item + padding_header + sizeof (smem_partition_allocation_header_type);
 
   if (canary != SMEM_ALLOC_HDR_CANARY) {
-    return FALSE;
+    return SMEM_STATUS_FAILURE;
   }
 
   if (size_item > info->size) {
-    return FALSE;
+    return SMEM_STATUS_FAILURE;
   }
 
   if (*size_remaining < size_total) {
-    return FALSE;
+    return SMEM_STATUS_FAILURE;
   }
 
   *size_remaining -= size_total;
@@ -160,11 +159,11 @@ smem_part_process_item (
 
     padding_data = (*item_hdr)->padding_data;
     if (size_item < padding_data) {
-      return FALSE;
+      return SMEM_STATUS_FAILURE;
     }
 
     params->size = SMEM_ROUND_UP_8 (size_item - padding_data);
-    found        = TRUE;
+    status       = SMEM_STATUS_SUCCESS;
   }
 
   if (cached) {
@@ -173,7 +172,7 @@ smem_part_process_item (
     *item_hdr = (smem_partition_allocation_header_type *)((uint8 *)*item_hdr + size_total);
   }
 
-  return found;
+  return status;
 }
 
 /**
@@ -212,17 +211,17 @@ smem_part_alloc_ex (
     info = &smem_info_prt[params->remote_host];
   }
 
-  if (info->size == 0) {
+  //
+  // As in stock, info is checked for NULL although it cannot be.
+  //
+  if ((info == NULL) || (info->size == 0)) {
     params->buffer = NULL;
     return SMEM_STATUS_OUT_OF_RESOURCES;
   }
 
   size_rounded8 = SMEM_ROUND_UP_8 (params->size);
 
-  //
-  // As in stock, info is checked for NULL although it cannot be.
-  //
-  if ((info != NULL) && ((params->flags & SMEM_ALLOC_FLAG_CACHED) != 0)) {
+  if ((params->flags & SMEM_ALLOC_FLAG_CACHED) != 0) {
     size_item  = SMEM_ROUND_UP (params->size, info->size_cacheline);
     size_total = size_item +
                  SMEM_ROUND_UP (sizeof (smem_partition_allocation_header_type), info->size_cacheline);
@@ -320,9 +319,10 @@ smem_part_get_addr_ex (
   )
 {
   smem_partition_info_type               *info;
+  int32                                  status;
   uint32                                 size_remaining;
   smem_partition_allocation_header_type  *item_hdr;
-  uint32                                 limit_addr;
+  uint8                                  *limit_addr;
   uint16                                 padding_header;
 
   if ((params->remote_host != SMEM_INVALID_HOST) && (params->remote_host >= SMEM_NUM_HOSTS)) {
@@ -350,6 +350,7 @@ smem_part_get_addr_ex (
   info->offset_free_uncached = info->header->offset_free_uncached;
 
   if (  (info->offset_free_uncached > info->offset_free_cached)
+     || (info->offset_free_uncached < sizeof (smem_partition_header_type))
      || (info->offset_free_uncached > info->size)
      || (info->offset_free_cached > info->size))
   {
@@ -358,38 +359,46 @@ smem_part_get_addr_ex (
   }
 
   //
-  // Uncached items, bottom-up.
+  // Uncached items, bottom-up. A whole item header must fit below the
+  // free offset.
   //
   smem_part_ensure_uncached_mapping (info, info->offset_free_uncached);
 
   size_remaining = info->size - sizeof (smem_partition_header_type);
 
-  item_hdr   = (smem_partition_allocation_header_type *)((uint32)(uintptr_t)info->header + sizeof (smem_partition_header_type));
-  limit_addr = (uint32)(uintptr_t)info->header + info->offset_free_uncached;
+  item_hdr   = (smem_partition_allocation_header_type *)((uint8 *)info->header + sizeof (smem_partition_header_type));
+  limit_addr = (uint8 *)info->header + info->offset_free_uncached;
 
-  while ((uint32)(uintptr_t)item_hdr < limit_addr) {
-    if (smem_part_process_item (info, params, &item_hdr, 0, &size_remaining, FALSE)) {
+  while ((uint8 *)item_hdr + sizeof (smem_partition_allocation_header_type) <= limit_addr) {
+    status = smem_part_process_item (info, params, &item_hdr, 0, &size_remaining, FALSE);
+    if ((status == SMEM_STATUS_SUCCESS) || (status == SMEM_STATUS_FAILURE)) {
       smem_spin_unlock (SMEM_SPINLOCK_SMEM_ALLOC);
-      return SMEM_STATUS_SUCCESS;
+      return status;
     }
   }
 
   //
-  // Cached items, top-down.
+  // Cached items, top-down, as long as the item header lies inside the
+  // partition.
   //
   smem_part_ensure_cached_mapping (info, info->offset_free_cached);
 
   padding_header = SMEM_ROUND_UP (sizeof (smem_partition_allocation_header_type), info->size_cacheline) -
                    sizeof (smem_partition_allocation_header_type);
 
-  item_hdr = (smem_partition_allocation_header_type *)((uint32)(uintptr_t)info->header + info->size - padding_header -
+  item_hdr = (smem_partition_allocation_header_type *)((uint8 *)info->header + info->size - padding_header -
                                                        sizeof (smem_partition_allocation_header_type));
-  limit_addr = (uint32)(uintptr_t)info->header + info->offset_free_cached;
+  limit_addr = (uint8 *)info->header + info->offset_free_cached;
 
-  while ((uint32)(uintptr_t)item_hdr >= limit_addr) {
-    if (smem_part_process_item (info, params, &item_hdr, padding_header, &size_remaining, TRUE)) {
+  while ((uint8 *)item_hdr >= limit_addr) {
+    if ((uint8 *)item_hdr + sizeof (smem_partition_allocation_header_type) > (uint8 *)info->header + info->size) {
+      break;
+    }
+
+    status = smem_part_process_item (info, params, &item_hdr, padding_header, &size_remaining, TRUE);
+    if ((status == SMEM_STATUS_SUCCESS) || (status == SMEM_STATUS_FAILURE)) {
       smem_spin_unlock (SMEM_SPINLOCK_SMEM_ALLOC);
-      return SMEM_STATUS_SUCCESS;
+      return status;
     }
   }
 
@@ -488,8 +497,8 @@ smem_part_init (
     return;
   }
 
-  SMEM_ASSERT_AT_LINE (toc->version == SMEM_TOC_VERSION, 931);
-  SMEM_ASSERT_AT_LINE (toc->num_entries <= SMEM_TOC_MAX_ENTRIES, 932);
+  SMEM_ASSERT_AT_LINE (toc->version == SMEM_TOC_VERSION, 939);
+  SMEM_ASSERT_AT_LINE (toc->num_entries <= SMEM_TOC_MAX_ENTRIES, 940);
 
   for (i = 0; i < toc->num_entries; i++) {
     smem_host_type       remote_host;
@@ -513,12 +522,12 @@ smem_part_init (
       }
 
       if (remote_host >= SMEM_NUM_HOSTS) {
-        continue;
+        remote_host = SMEM_INVALID_HOST;
       }
     }
 
     size = entry->size;
-    if ((remote_host == SMEM_INVALID_HOST) || (size == 0)) {
+    if ((size == 0) || (remote_host == SMEM_INVALID_HOST) || (size >= smem_size)) {
       continue;
     }
 
@@ -531,12 +540,14 @@ smem_part_init (
 
       partition_offset = entry->offset;
       size_cacheline   = entry->size_cacheline;
-      hdr              = (smem_partition_header_type *)(smem_base + partition_offset);
 
-      SMEM_ASSERT_AT_LINE (((uintptr_t)hdr & (SMEM_PAGE_SIZE - 1)) == 0, 985);
-      SMEM_ASSERT_AT_LINE (hdr->identifier == SMEM_PARTITION_HEADER_IDENTIFIER, 986);
-      SMEM_ASSERT_AT_LINE (partition_offset != 0, 987);
-      SMEM_ASSERT_AT_LINE (partition_offset < smem_size - SMEM_TOC_SIZE, 988);
+      SMEM_ASSERT_AT_LINE (partition_offset != 0, 988);
+      SMEM_ASSERT_AT_LINE (partition_offset < smem_size - SMEM_TOC_SIZE, 989);
+
+      hdr = (smem_partition_header_type *)(smem_base + partition_offset);
+
+      SMEM_ASSERT_AT_LINE (((uintptr_t)hdr & (SMEM_PAGE_SIZE - 1)) == 0, 996);
+      SMEM_ASSERT_AT_LINE (hdr->identifier == SMEM_PARTITION_HEADER_IDENTIFIER, 997);
 
       part_size = hdr->size;
       if (part_size != size) {

@@ -209,8 +209,8 @@ validate_dstVMlistBuffer (
   The destination list is optional (dstVMlistsize == 0). Each HLOS buffer
   is rejected if it overlaps hypervisor memory.
 
-  On failure every allocated copy is freed but, as in stock, the caller's
-  pointers are not cleared.
+  On failure every allocated copy is freed and the caller's pointer to it
+  cleared.
 
   Original: 0x857230f0
 **/
@@ -334,14 +334,17 @@ mapBuffersToHyp (
 cleanup:
   if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
     hyp_free (*IPAinfo_hyp);
+    *IPAinfo_hyp = NULL;
   }
 
   if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
     hyp_free (*srcVMlist_hyp);
+    *srcVMlist_hyp = NULL;
   }
 
   if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
     hyp_free (*destVMlist_hyp);
+    *destVMlist_hyp = NULL;
   }
 
   return err;
@@ -391,10 +394,8 @@ copyBuffersToHyp (
 }
 
 /**
-  Unmap the HLOS buffers mapped by mapBuffersToHyp.
-
-  On failure the hypervisor copies are freed but, as in stock, the caller's
-  pointers are not cleared.
+  Unmap the HLOS buffers mapped by mapBuffersToHyp. The hypervisor copies
+  are left to the caller.
 
   Original: 0x8572336c
 **/
@@ -402,13 +403,10 @@ static err_ret_t
 unmapBuffersFromHyp (
   const hyp_memprot_ipa_info_t         *IPAinfo,
   uint32                               IPAinfolistsize,
-  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
   const uint32                         *sourceVMlist,
   uint32                               srcVMlistsize,
-  uint32                               **srcVMlist_hyp,
   const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
+  uint32                               dstVMlistsize
   )
 {
   err_ret_t  err;
@@ -417,34 +415,22 @@ unmapBuffersFromHyp (
 
   if (VMUnmap (AC_VM_HYP, (uint64_t)IPAinfo, IPAinfolistsize) != E_SUCCESS) {
     err = hyp_smc_ac_IPAvmu_fail;
-    goto cleanup;
+    goto exit;
   }
 
   if (VMUnmap (AC_VM_HYP, (uint64_t)sourceVMlist, srcVMlistsize) != E_SUCCESS) {
-    goto cleanup;
+    goto exit;
   }
 
   if (dstVMlistsize != 0) {
     if (VMUnmap (AC_VM_HYP, (uint64_t)destVMlist, dstVMlistsize) != E_SUCCESS) {
-      goto cleanup;
+      goto exit;
     }
   }
 
-  return hyp_smc_ac_success;
+  err = hyp_smc_ac_success;
 
-cleanup:
-  if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
-    hyp_free (*IPAinfo_hyp);
-  }
-
-  if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
-    hyp_free (*srcVMlist_hyp);
-  }
-
-  if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
-    hyp_free (*destVMlist_hyp);
-  }
-
+exit:
   return err;
 }
 
@@ -456,9 +442,6 @@ cleanup:
   buffer errors, the same plus hyp_smc_ac_marker (0x2xxxxxxx) for errors
   on the destination list and from the map/unmap helpers, or the
   cpz_hyp_err_t / ACMapMemoryRange result.
-
-  As in stock, a map/unmap helper failure frees the hypervisor copies
-  without clearing the pointers, so they are freed again on exit.
 
   Original: 0x85722bfc
 **/
@@ -555,13 +538,10 @@ hyp_assign (
   int_err = unmapBuffersFromHyp (
               IPAinfo,
               IPAinfolistsize,
-              &IPAinfo_hyp,
               sourceVMlist,
               srcVMlistsize,
-              &srcVMlist_hyp,
               destVMlist,
-              dstVMlistsize,
-              &destVMlist_hyp
+              dstVMlistsize
               );
   if (int_err != hyp_smc_ac_success) {
     final_res = int_err + hyp_smc_ac_marker;
@@ -744,7 +724,7 @@ ACAllowAccessToSmmuProtectedRegions (
 
   copyBuffersToHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
 
-  uErr = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
+  uErr = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, VMlist, VMlistsize, NULL, 0);
   if (uErr != hyp_smc_ac_success) {
     final_res = uErr + hyp_smc_ac_marker;
     hyp_log (HYP_LOG_ERROR, "mapAndCopyDestVMList failed");

@@ -27,6 +27,7 @@
 #define ACPI_HEADER_INFO_SIGNATURE  ACPI_SIGNATURE_32 ('A', 'C', 'P', 'I')
 #define ACPI_CSRT_SIGNATURE         ACPI_SIGNATURE_32 ('C', 'S', 'R', 'T')
 #define ACPI_MADT_SIGNATURE         ACPI_SIGNATURE_32 ('A', 'P', 'I', 'C')
+#define ACPI_SDEV_SIGNATURE         ACPI_SIGNATURE_32 ('S', 'D', 'E', 'V')
 #define ACPI_XSDT_SIGNATURE         ACPI_SIGNATURE_32 ('X', 'S', 'D', 'T')
 
 //
@@ -79,11 +80,15 @@ hyp_acpi_update_checksum (
 // Data
 //
 
+//
+// SDEV is optional: an image without it gets an XSDT without it.
+//
 /* 0x8575ad24 HYP_RW */
-static XSDT_TABLE  XSDT_TABLES_INFO[6] = {
+static XSDT_TABLE  XSDT_TABLES_INFO[7] = {
   { .signature = ACPI_SIGNATURE_32 ('I', 'O', 'R', 'T') },
   { .signature = ACPI_SIGNATURE_32 ('A', 'P', 'I', 'C') },
   { .signature = ACPI_SIGNATURE_32 ('C', 'S', 'R', 'T') },
+  { .signature = ACPI_SDEV_SIGNATURE                    },
   { .signature = ACPI_SIGNATURE_32 ('G', 'T', 'D', 'T') },
   { .signature = ACPI_SIGNATURE_32 ('F', 'A', 'C', 'P') },
   { .signature = ACPI_SIGNATURE_32 ('M', 'C', 'F', 'G') }
@@ -394,8 +399,9 @@ hyp_acpi_update_checksum (
 }
 
 /**
-  Record the address and sizes of every XSDT_TABLES_INFO table, and the
-  size of the XSDT to build over copies of them.
+  Record the address and sizes of every XSDT_TABLES_INFO table found, and
+  the size of the XSDT to build over copies of them. A missing SDEV is
+  skipped; any other missing table is an error.
   Inlined into acpi_bring_up in stock (no symbol).
 **/
 static inline __attribute__ ((always_inline)) int
@@ -403,24 +409,28 @@ hyp_get_xsdt_info (
   PILSubsys  *subsys_info_ptr
   )
 {
-  UINT32           number_of_xsdt_tables;
   int              ret;
   size_t           xsdt_table_size;
   ACPI_TABLE_INFO  *acpi_table_info;
   UINT64           table_addr;
 
-  number_of_xsdt_tables = ARRAY_SIZE (XSDT_TABLES_INFO);
-  ret                   = 0;
-  xsdt_table_size       = 0;
-  acpi_table_info       = NULL;
-  table_addr            = 0;
+  ret             = 0;
+  xsdt_table_size = 0;
+  acpi_table_info = NULL;
+  table_addr      = 0;
+
+  XSDT_INFO.number_of_tables = 0;
 
   {
     unsigned int  i;
 
-    for (i = 0; i < number_of_xsdt_tables; i++) {
+    for (i = 0; i < ARRAY_SIZE (XSDT_TABLES_INFO); i++) {
       ret = hyp_get_acpi_info (subsys_info_ptr, XSDT_TABLES_INFO[i].signature, &acpi_table_info, &table_addr);
       if (ret != 0) {
+        if (XSDT_TABLES_INFO[i].signature == ACPI_SDEV_SIGNATURE) {
+          continue;
+        }
+
         return ret;
       }
 
@@ -428,11 +438,18 @@ hyp_get_xsdt_info (
       XSDT_TABLES_INFO[i].memsize     = acpi_table_info->memsize;
       XSDT_TABLES_INFO[i].filesize    = acpi_table_info->filesize;
       xsdt_table_size                += acpi_table_info->memsize;
+      XSDT_INFO.number_of_tables++;
     }
   }
 
-  XSDT_INFO.number_of_tables = number_of_xsdt_tables;
-  XSDT_INFO.xsdt_table_size  = xsdt_table_size + sizeof (ACPI_HEADER) + (number_of_xsdt_tables * sizeof (UINT64));
+  //
+  // As in stock, ret is that of the last table looked up.
+  //
+  if (ret != 0) {
+    return ret;
+  }
+
+  XSDT_INFO.xsdt_table_size = xsdt_table_size + sizeof (ACPI_HEADER) + (XSDT_INFO.number_of_tables * sizeof (UINT64));
 
   return ret;
 }
@@ -491,13 +508,25 @@ hyp_acpi_build_xsdt (
   //
   addr = (uint64_t)(xsdt_table_start_addr + XSDT_INFO.number_of_tables);
 
+  //
+  // i walks XSDT_TABLES_INFO, j the XSDT entries. As in stock, an SDEV
+  // entry recorded by an earlier bring-up keeps its address.
+  //
   {
     unsigned int  i;
+    unsigned int  j;
 
-    for (i = 0; i < XSDT_INFO.number_of_tables; i++) {
-      if ((XSDT_TABLES_INFO[i].baseAddress == 0) ||
-          (XSDT_TABLES_INFO[i].memsize == 0))
-      {
+    j = 0;
+    for (i = 0; i < ARRAY_SIZE (XSDT_TABLES_INFO); i++) {
+      if (XSDT_TABLES_INFO[i].baseAddress == 0) {
+        if (XSDT_TABLES_INFO[i].signature != ACPI_SDEV_SIGNATURE) {
+          return 1;
+        }
+
+        continue;
+      }
+
+      if (XSDT_TABLES_INFO[i].memsize == 0) {
         return 1;
       }
 
@@ -508,7 +537,7 @@ hyp_acpi_build_xsdt (
         XSDT_TABLES_INFO[i].memsize
         );
 
-      xsdt_acpi_table->description_header[i] = (UINT64 *)addr;
+      xsdt_acpi_table->description_header[j++] = (UINT64 *)addr;
 
       addr += XSDT_TABLES_INFO[i].memsize;
     }

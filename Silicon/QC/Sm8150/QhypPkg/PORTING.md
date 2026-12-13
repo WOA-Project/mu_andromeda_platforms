@@ -1,7 +1,9 @@
 # QhypPkg porting notes
 
 QhypPkg is a reimplementation of the Qualcomm EL2 hypervisor from the
-SC8180X `hyp.elf` (TZ.XF.5.7, unstripped, with DWARF). It is written in
+SC8180X `hyp.elf` (TZ.XF.5.7-00041, unstripped, with DWARF), updated to the
+behaviour of the stripped TZ.XF.5.7-00182 `hyp.mbn` (see "Stock version").
+It is written in
 portable C plus one generated assembly file, and builds with the UEFI
 toolchain (CLANGPDB, AArch64). It is meant to run at EL2 underneath this
 UEFI on SM8150 (Surface Duo 1), with UEFI and the OS at EL1.
@@ -23,7 +25,8 @@ UEFI on SM8150 (Surface Duo 1), with UEFI and the OS at EL1.
 | `Tools/` | The generators used to produce the above, and `mkhypelf.py` (see "Drop-in replacement") |
 
 Every function carries a `// Original: 0xADDR` marker with its stock address.
-Every global carries a `/* 0xADDR SECTION */` marker.
+Every global carries a `/* 0xADDR SECTION */` marker. Both are addresses in
+the unstripped 00041 image, the one with symbols and DWARF.
 
 ## Targets
 
@@ -88,8 +91,8 @@ build -p QhypPkg/QhypPkg.dsc -a AARCH64 -t CLANGPDB -b RELEASE
 ```
 
 The output is `Build/QhypPkg/RELEASE_CLANGPDB/AARCH64/QhypPkg/QhypImage/QhypImage/QhypImage.dll`.
-The current RELEASE build gives `.text` 0x2BFB0 with the entry point first
-(RVA 0x1000), `.data` (with `.rdata` merged in) 0x1812A3, `.reloc` 0x8B4, and
+The current RELEASE build gives `.text` 0x2BBC0 with the entry point first
+(RVA 0x1000), `.data` (with `.rdata` merged in) 0x18135E, `.reloc` 0x8CC, and
 SizeOfImage 0x1B0000. At `0x85711000` the image ends at exactly
 `0x858C1000`, the stock stack base (`QHYP_STACK_TOP`); `mkhypelf.py` fails the
 build if it ever goes past it. There is no headroom left: a larger image needs
@@ -156,6 +159,33 @@ Notes:
 - PSCI CPU_ON/SUSPEND hand TZ the run-time addresses of `hyp_main` /
   `hyp_leave_cpuoff`, so the warm-boot entry follows the image wherever it is
   linked.
+
+## Stock version
+
+The port follows TZ.XF.5.7-00182. It was first written from 00041, the last
+image with symbols. 00182 has the same layout: the same load segment,
+entry, vectors and assembly. The 00182 changes, found by matching every
+00041 function in the 00182 image and diffing the code and the initialised
+data:
+
+| Function | Change in 00182 |
+| --- | --- |
+| `hyp_mm_cold_init` | Secure MOR runs after `pm_init`, just before `pil_init`, instead of right after `initHypPT` |
+| `acpi_bring_up` | `XSDT_TABLES_INFO` gains SDEV (7 tables). A missing SDEV is skipped; the XSDT lists only the tables found |
+| `mapBuffersToHyp` | The error path clears the caller's pointers after freeing the copies |
+| `unmapBuffersFromHyp` | Takes only the HLOS lists and frees nothing; the callers free the copies once |
+| `ACHypCreateSHMBridge` | PFN and IPFN must be equal (`AC_ERR_MAPPING_TYPE_NOT_SUPPORTED`) |
+| `PILSource_getData` | The range must end within the PIL source copy |
+| `SMMU_HYP_VirtualizeWriteReg`, `SMMU_HYP_ValidateGlbRange` | Emulated SMRn range up to 0xBFC (was 0x9FC), S2CRn up to 0xFCC (was 0xDFC) |
+| `smem_part_process_item` | Returns a status: found, not found, or a corrupted header |
+| `smem_part_get_addr_ex` | Rejects a free offset below the partition header; scans only whole headers inside the partition; returns the error for a corrupted header |
+| `smem_part_alloc_ex` | The `info == NULL` check comes first |
+| `smem_part_init` | Hosts out of range become invalid; partitions as large as SMEM are skipped; assert order and line numbers |
+| `ACRemoveMemoryFromMemoryList` | An overflowing range to cut is reported with `ACFatalError(0x1001CA)` |
+| `QC_IMAGE_VERSION_STRING` | `TZ.XF.5.7-00182` |
+
+Everything else is unchanged; addresses after the changed functions moved.
+The vector-table padding words also differ, but they are never executed.
 
 ## Source style
 

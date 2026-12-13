@@ -1667,8 +1667,8 @@ secure_mor (
 
 /**
   Cold-boot memory management init: read devcfg, build the hypervisor page
-  tables, run secure MOR, set up stage 2 access control and the drivers that
-  depend on it, then publish the EL1 save area.
+  tables, set up stage 2 access control and the drivers that depend on it,
+  run secure MOR, then publish the EL1 save area.
 
   Original: 0x85713494
 **/
@@ -1691,9 +1691,6 @@ hyp_mm_cold_init (
   }
 
   initHypPT (image_data_start_addr, image_data_end_addr);
-  if (hyp_secure_mor_enabled) {
-    secure_mor ();
-  }
 
   if (ACStaticConfigInit () != 0) {
     hyp_log (HYP_LOG_FATAL, "Failed to setup stage2 PTs");
@@ -1717,6 +1714,10 @@ hyp_mm_cold_init (
 
   if (pm_init () != 0) {
     hyp_log (HYP_LOG_FATAL, "Failed to configure PMIC access control");
+  }
+
+  if (hyp_secure_mor_enabled) {
+    secure_mor ();
   }
 
   pil_init ();

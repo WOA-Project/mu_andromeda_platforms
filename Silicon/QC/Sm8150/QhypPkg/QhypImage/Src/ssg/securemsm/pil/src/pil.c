@@ -155,8 +155,8 @@ PILSource_ctor (
 }
 
 /**
-  ElfSource getData for a PILSource: return a pointer into the copy. Only
-  pointer overflow is checked, as in stock.
+  ElfSource getData for a PILSource: return a pointer into the copy. The
+  range must not overflow and must end within the copy.
 
   Original: 0x85724008
 **/
@@ -178,7 +178,9 @@ PILSource_getData (
     uintptr_t  offset_addr;
 
     base = (uintptr_t)me->ptr;
-    if ((size > ~offset) || (offset + size > ~base)) {
+    if (  (size > ~offset) || (offset + size > ~base)
+       || (base + offset + size > base + me->size))
+    {
       ret = PIL_ERR_SOURCE_RANGE;
       PIL_LOG_ERR (ret);
       return ret;

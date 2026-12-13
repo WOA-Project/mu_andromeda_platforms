@@ -36,9 +36,9 @@
 #define SMMU_HYP_IDR0_OFFSET            0x20
 #define SMMU_HYP_IDR1_OFFSET            0x24
 #define SMMU_HYP_SMR_OFFSET             0x800    // SMRn
-#define SMMU_HYP_SMR_LAST               0x9FC
+#define SMMU_HYP_SMR_LAST               0xBFC
 #define SMMU_HYP_S2CR_OFFSET            0xC00    // S2CRn
-#define SMMU_HYP_S2CR_LAST              0xDFC
+#define SMMU_HYP_S2CR_LAST              0xFCC
 #define SMMU_HYP_CBAR_OFFSET            0x1000   // CBARn
 #define SMMU_HYP_CBAR_LAST              0x11FC
 #define SMMU_HYP_CBFRSYNRA_OFFSET       0x1400   // CBFRSYNRAn
@@ -970,8 +970,8 @@ SMMU_HYP_ValidateGS0 (
   //
   // SMRn and S2CRn: writes are emulated.
   //
-  if (  ((regOffset >= 0x800) && (regOffset <= 0x9FC))
-     || ((regOffset >= 0xC00) && (regOffset <= 0xDFC)))
+  if (  ((regOffset >= 0x800) && (regOffset <= 0xBFC))
+     || ((regOffset >= 0xC00) && (regOffset <= 0xFCC)))
   {
     if (eOp == SMMU_HYP_WRITE) {
       *bVirtualize = TRUE;
