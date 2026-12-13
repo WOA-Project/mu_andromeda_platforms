@@ -286,7 +286,7 @@ hyp_manager_map_memory_hlos_to_el2 (
   status = hyp_manager_map (AC_VM_HYP, &vmMemoryAttr);
   if (status != E_SUCCESS) {
     hyp_log (
-      3u,
+      HYP_LOG_ERROR,
       "hyp_manager_map_memory_hlos_to_el2: inputAddr:0x%lx size:0x%lx status: 0x%x",
       vmMemoryAttr.inputAddr,
       vmMemoryAttr.size,
@@ -336,7 +336,7 @@ hyp_manager_map_memory_el2_to_hlos (
   status = hyp_manager_map (AC_VM_HLOS, &vmMemoryAttr);
   if (status != E_SUCCESS) {
     hyp_log (
-      3u,
+      HYP_LOG_ERROR,
       "hyp_manager_map_memory_el2_to_hlos: inputAddr:0x%lx size:0x%lx status: 0x%x",
       vmMemoryAttr.inputAddr,
       vmMemoryAttr.size,

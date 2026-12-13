@@ -10,7 +10,14 @@
 // Code
 //
 
-// Original: 0x85718958
+/**
+  Allocate size bytes of page-aligned memory from the hypervisor buffer
+  region. perm, share and cache are unused.
+
+  @return The buffer, or NULL on failure.
+
+  Original: 0x85718958
+**/
 uint64 *
 hyp_alloc_buffer_aligned (
   uint64     size,
@@ -51,7 +58,11 @@ hyp_alloc_buffer_aligned_def (
   return ((uint64 *(*)(uint64)) hyp_alloc_buffer_aligned)(size);
 }
 
-// Original: 0x85718998
+/**
+  Free a buffer from hyp_alloc_buffer_aligned. NULL arguments are fatal.
+
+  Original: 0x85718998
+**/
 void
 hyp_free_buffer_aligned (
   uint64  *buffer,
@@ -70,7 +81,14 @@ hyp_free_buffer_aligned (
   }
 }
 
-// Original: 0x857189f8
+/**
+  Allocate a buffer shared with TZ: from the SHM bridge once it is set up,
+  otherwise from the hypervisor buffer region.
+
+  @return The buffer, or NULL on failure.
+
+  Original: 0x857189f8
+**/
 uint64 *
 hyp_alloc_buffer_shm_bridge (
   uint64  size
@@ -87,7 +105,10 @@ hyp_alloc_buffer_shm_bridge (
       teec_alloc_shared_memory_lane (0, &shm);
       return (uint64 *)shm.buffer;
     } else {
-      return hyp_alloc_buffer_aligned (size, 0, 0, 0); // perm/share/cache are unused (stock passes stale x1..x3)
+      //
+      // perm, share and cache are unused: stock passes whatever x1-x3 hold.
+      //
+      return hyp_alloc_buffer_aligned (size, 0, 0, 0);
     }
   } else {
     hyp_log (HYP_LOG_ERROR, "Size parameter cannot be NULL");
@@ -95,7 +116,11 @@ hyp_alloc_buffer_shm_bridge (
   }
 }
 
-// Original: 0x85718a7c
+/**
+  Free a buffer from hyp_alloc_buffer_shm_bridge. NULL arguments are fatal.
+
+  Original: 0x85718a7c
+**/
 void
 hyp_free_buffer_shm_bridge (
   uint64  *buffer,

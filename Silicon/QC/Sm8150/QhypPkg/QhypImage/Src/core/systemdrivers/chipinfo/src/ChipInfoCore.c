@@ -7,6 +7,13 @@
 #include <Qhyp/QhypInternal.h>
 
 //
+// Local definitions
+//
+#define DAL_SUCCESS                  0
+#define CHIPINFO_MAX_ID_LENGTH       32u
+#define SOCINFO_FORMAT_CPU_CLUSTERS  14u
+
+//
 // Data
 //
 
@@ -30,83 +37,71 @@ ChipInfo_Init_RCINIT (
   ChipInfo_Init ();
 }
 
-// Original: 0x857317d8
+/**
+  Fill the chip information context from the SoC information in shared
+  memory, once. Without it the chip is reported as "UNKNOWN".
+
+  @return DAL_SUCCESS.
+
+  Original: 0x857317d8
+**/
 DALResult
 ChipInfo_Init (
   void
   )
 {
-  DalPlatformInfoSMemType   *SocInfo;
-  DalPlatformInfoSMemType   *pSMem;
-  uint32                    nRawChipVersion;
-  ChipInfoIdType            eChipId;
-  ChipInfoVersionType       nChipVersion;
-  ChipInfoFamilyType        nChipFamily;
-  uint32                    nRawDeviceNumber;
-  uint32                    nRawDeviceFamily;
-  ChipInfoQFPROMChipIdType  nQFPROMChipId;
-  ChipInfoFoundryIdType     nFoundryId;
-  ChipInfoSerialNumType     nChipSerial;
-  ChipInfoModemType         nModemSupported;
-  uint32                    nNumClusters;
-  int64                     nClusterArrayOffset;
-  uint32                    nClusterArraySize;
-  uint32                    *chipInfoMalloc;
+  DalPlatformInfoSMemType  *pSMem;
+  uint32                   nClusterArraySize;
+  uint32                   *aCPUClusters;
+  uint32                   *aDefectiveParts;
 
-  if (!ChipInfoCtxt.bInitComplete) {
-    SocInfo = ChipInfo_GetSocInfo ();
-    pSMem   = SocInfo;
-    if (SocInfo) {
-      nRawChipVersion              = SocInfo->nRawChipVersion;
-      eChipId                      = SocInfo->eChipId;
-      nChipVersion                 = SocInfo->nChipVersion;
-      ChipInfoCtxt.nRawPartNum     = SocInfo->nRawChipId;
-      ChipInfoCtxt.eChipInfoId     = eChipId;
-      nChipFamily                  = SocInfo->nChipFamily;
-      ChipInfoCtxt.nVersion        = nChipVersion;
-      ChipInfoCtxt.nRevNumber      = nRawChipVersion;
-      nRawDeviceFamily             = SocInfo->nRawDeviceFamily;
-      nRawDeviceNumber             = SocInfo->nRawDeviceNumber;
-      ChipInfoCtxt.eFamilyId       = nChipFamily;
-      nQFPROMChipId                = SocInfo->nQFPROMChipId;
-      ChipInfoCtxt.nFamilyDeviceId = nRawDeviceNumber;
-      nFoundryId                   = SocInfo->nFoundryId;
-      nChipSerial                  = SocInfo->nChipSerial;
-      ChipInfoCtxt.nRawFamilyId    = nRawDeviceFamily;
-      nModemSupported              = SocInfo->nModemSupported;
-      ChipInfoCtxt.eFoundryId      = nFoundryId;
-      ChipInfoCtxt.nSerialNum      = nChipSerial;
-      ChipInfoCtxt.nQFPROMChipId   = nQFPROMChipId;
-      ChipInfoCtxt.nModemSupported = nModemSupported;
-      ChipInfo_strcpy (ChipInfoCtxt.szChipIdString, SocInfo->szChipIdStr, 0x20u);
-      if (pSMem->nFormat >= 0xE) {
-        nNumClusters              = pSMem->nNumClusters;
-        ChipInfoCtxt.nNumClusters = nNumClusters;
-        if (nNumClusters) {
-          nClusterArrayOffset       = pSMem->nClusterArrayOffset;
-          nClusterArraySize         = 4 * nNumClusters;
-          chipInfoMalloc            = (uint32 *)ChipInfo_malloc (4 * nNumClusters);
-          ChipInfoCtxt.aCPUClusters = chipInfoMalloc;
-          if (chipInfoMalloc) {
-            ChipInfo_memcpy (chipInfoMalloc, nClusterArraySize, (char *)pSMem + nClusterArrayOffset, nClusterArraySize);
-          }
-        }
-
-        ChipInfo_memcpy (
-          ChipInfoCtxt.aDefectiveParts,
-          0x30u,
-          (char *)pSMem + pSMem->nDefectivePartsArrayOffset,
-          4 * pSMem->nNumDefectiveParts
-          );
-      }
-
-      ChipInfo_UnmapSMem ();
-    } else {
-      ChipInfo_strcpy (ChipInfoCtxt.szChipIdString, "UNKNOWN", 0x20u);
-    }
-
-    ChipInfoCtxt.bInitComplete = 1;
+  if (ChipInfoCtxt.bInitComplete) {
+    return DAL_SUCCESS;
   }
 
-  return 0;
+  pSMem = ChipInfo_GetSocInfo ();
+  if (pSMem != NULL) {
+    ChipInfoCtxt.nRawPartNum     = pSMem->nRawChipId;
+    ChipInfoCtxt.eChipInfoId     = pSMem->eChipId;
+    ChipInfoCtxt.nVersion        = pSMem->nChipVersion;
+    ChipInfoCtxt.nRevNumber      = pSMem->nRawChipVersion;
+    ChipInfoCtxt.eFamilyId       = pSMem->nChipFamily;
+    ChipInfoCtxt.nFamilyDeviceId = pSMem->nRawDeviceNumber;
+    ChipInfoCtxt.nRawFamilyId    = pSMem->nRawDeviceFamily;
+    ChipInfoCtxt.eFoundryId      = pSMem->nFoundryId;
+    ChipInfoCtxt.nSerialNum      = pSMem->nChipSerial;
+    ChipInfoCtxt.nQFPROMChipId   = pSMem->nQFPROMChipId;
+    ChipInfoCtxt.nModemSupported = pSMem->nModemSupported;
+    ChipInfo_strcpy (ChipInfoCtxt.szChipIdString, pSMem->szChipIdStr, CHIPINFO_MAX_ID_LENGTH);
+
+    //
+    // CPU cluster and defective part arrays exist from format 14 on.
+    //
+    if (pSMem->nFormat >= SOCINFO_FORMAT_CPU_CLUSTERS) {
+      ChipInfoCtxt.nNumClusters = pSMem->nNumClusters;
+      if (ChipInfoCtxt.nNumClusters != 0) {
+        aCPUClusters              = (uint32 *)((uint8 *)pSMem + pSMem->nClusterArrayOffset);
+        nClusterArraySize         = ChipInfoCtxt.nNumClusters * sizeof (uint32);
+        ChipInfoCtxt.aCPUClusters = (uint32 *)ChipInfo_malloc (nClusterArraySize);
+        if (ChipInfoCtxt.aCPUClusters != NULL) {
+          ChipInfo_memcpy (ChipInfoCtxt.aCPUClusters, nClusterArraySize, aCPUClusters, nClusterArraySize);
+        }
+      }
+
+      aDefectiveParts = (uint32 *)((uint8 *)pSMem + pSMem->nDefectivePartsArrayOffset);
+      ChipInfo_memcpy (
+        ChipInfoCtxt.aDefectiveParts,
+        sizeof (ChipInfoCtxt.aDefectiveParts),
+        aDefectiveParts,
+        pSMem->nNumDefectiveParts * sizeof (uint32)
+        );
+    }
+
+    ChipInfo_UnmapSMem ();
+  } else {
+    ChipInfo_strcpy (ChipInfoCtxt.szChipIdString, "UNKNOWN", CHIPINFO_MAX_ID_LENGTH);
+  }
+
+  ChipInfoCtxt.bInitComplete = TRUE;
+  return DAL_SUCCESS;
 }

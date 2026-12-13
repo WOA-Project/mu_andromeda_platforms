@@ -1303,7 +1303,12 @@ hyp_log_lel_s (
   hyp_trigger_sec_wdog_bite ();
 }
 
-// Original: 0x85715b30
+/**
+  Write the general purpose and system registers of a CPU context to the
+  DIAG log.
+
+  Original: 0x85715b30
+**/
 void
 hyp_populate_context_dump_in_diag (
   uint64                    cpu_id,
@@ -1312,7 +1317,7 @@ hyp_populate_context_dump_in_diag (
 {
   hyp_log (HYP_LOG_ERROR, "Core(%d) context dump:", cpu_id);
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "x 0(%8X) x 1(%8X) x 2(%8X) x 3(%8X) x 4(%8X)",
     regs_p->x0,
     regs_p->x1,
@@ -1321,7 +1326,7 @@ hyp_populate_context_dump_in_diag (
     regs_p->x4
     );
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "x 5(%8X) x 6(%8X) x 7(%8X) x 8(%8X) x 9(%8X)",
     regs_p->x5,
     regs_p->x6,
@@ -1330,7 +1335,7 @@ hyp_populate_context_dump_in_diag (
     regs_p->x9
     );
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "x10(%8X) x11(%8X) x12(%8X) x13(%8X) x14(%8X)",
     regs_p->x10,
     regs_p->x11,
@@ -1340,7 +1345,7 @@ hyp_populate_context_dump_in_diag (
     );
   hyp_log (HYP_LOG_ERROR, "x15(%8X) x16(%8X) x17(%8X) x18(%8X) x19(%8X)", regs_p->x15, regs_p->x16, regs_p->x17, regs_p->x18, regs_p->x19);
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "x20(%8X) x21(%8X) x22(%8X) x23(%8X) x24(%8X)",
     regs_p->x20,
     regs_p->x21,
@@ -1349,7 +1354,7 @@ hyp_populate_context_dump_in_diag (
     regs_p->x24
     );
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "x25(%8X) x26(%8X) x27(%8X) x28(%8X) x29(%8X)",
     regs_p->x25,
     regs_p->x26,
@@ -1360,7 +1365,7 @@ hyp_populate_context_dump_in_diag (
   hyp_log (HYP_LOG_ERROR, "x30(%8X)", regs_p->x30);
   hyp_log (HYP_LOG_ERROR, "ELR_EL1(%8X) SP_EL1(%8X) SPSR_EL1(%8X)", regs_p->elr_el1, regs_p->sp_el1, regs_p->spsr_el1);
   hyp_log (
-    3u,
+    HYP_LOG_ERROR,
     "ELR_EL2(%8X) SP_EL2(%8X) SPSR_EL2(%8X) ESR_EL2(%8X) ",
     regs_p->elr_el2,
     regs_p->sp_el2,

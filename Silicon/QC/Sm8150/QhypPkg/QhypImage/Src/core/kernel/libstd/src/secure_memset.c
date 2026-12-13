@@ -10,7 +10,11 @@
 // Code
 //
 
-// Original: 0x85726e94
+/**
+  memset that cannot be optimized away.
+
+  Original: 0x85726e94
+**/
 void *
 secure_memset (
   void    *ptr,

@@ -10,7 +10,13 @@
 // Code
 //
 
-// Original: 0x85726e64
+/**
+  Copy at most dst_size bytes.
+
+  @return The number of bytes copied.
+
+  Original: 0x85726e64
+**/
 size_t
 memscpy (
   void        *dst,
@@ -27,6 +33,6 @@ memscpy (
     n = dst_size;
   }
 
-  memcpy ((int64)dst, (int64)src, n);
+  memcpy (dst, src, n);
   return n;
 }

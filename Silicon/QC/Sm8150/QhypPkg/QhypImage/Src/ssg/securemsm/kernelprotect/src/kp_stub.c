@@ -10,7 +10,11 @@
 // Code
 //
 
-// Original: 0x8573979c
+/**
+  Kernel protection is not supported: registration always fails.
+
+  Original: 0x8573979c
+**/
 int
 kp_register (
   hypxTVMHandler  *trap_handler,

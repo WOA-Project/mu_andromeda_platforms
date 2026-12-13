@@ -10,7 +10,14 @@
 // Code
 //
 
-// Original: 0x8572e7ec
+/**
+  Write the ship-mode value to the PMIC SDAM when status is TRUE, so that
+  the next boot knows a memory overwrite is pending.
+
+  @return PM_ERR_FLAG_SUCCESS, or PM_ERR_FLAG_BUS_ERR if the write failed.
+
+  Original: 0x8572e7ec
+**/
 pm_err_flag_type
 pm_app_mor_set_sdam_flag (
   boolean  status

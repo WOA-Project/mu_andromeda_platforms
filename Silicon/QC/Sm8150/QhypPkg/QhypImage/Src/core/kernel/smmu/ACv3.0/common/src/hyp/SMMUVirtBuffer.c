@@ -18,60 +18,69 @@ static SMMU_HAL_CBARn_t  *paSMMU_VS1CBARn[2];
 // Code
 //
 
-// Original: 0x8572b5f8
+/**
+  Allocate, for each SMMU, the virtual copy of its stage-1 context bank
+  attribute registers (CBARn), one word per context bank.
+
+  As in stock, a clock disable failure also returns
+  SMMU_ERR_ENABLE_CLOCK_FAILED.
+
+  Original: 0x8572b5f8
+**/
 SMMUResult_t
 SMMU_HYP_InitVirtBuffer (
   void
   )
 {
-  int64                    eDev;
-  SMMU_HAL_CBARn_t         **paSMMUVS1CBARn;
-  SMMUDeviceConfigEntry_t  *DeviceConfigEntry;
-  uint32                   baseVirtAddr;
-  SMMU_HAL_CBARn_t         *buffer;
-  SMMUResult_t             ret;
+  SMMUResult_t             rc;
+  uint32                   devId;
+  uint32                   maxDev;
+  SMMUAddr_t               baseVirtAddr;
+  SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
   SMMU_HAL_Secure_IDR1_t   idr1Val;
 
-  eDev           = 0;
-  paSMMUVS1CBARn = paSMMU_VS1CBARn;
-  idr1Val.raw    = 0;
-  while (1) {
-    DeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)eDev);
-    baseVirtAddr      = DeviceConfigEntry->baseVirtAddr;
-    if (SMMU_enable_clock ((SMMUDeviceId_t)eDev)) {
-      break;
+  idr1Val.raw = 0;
+  maxDev      = SMMU_MASTER_DEV_ID_COUNT;
+  for (devId = 0; devId < maxDev; devId++) {
+    pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+    baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
+    if (SMMU_enable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return SMMU_ERR_ENABLE_CLOCK_FAILED;
     }
 
-    SMMU_mutex_lock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, (SMMUDeviceId_t)eDev, 0, 0);
+    SMMU_mutex_lock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, (SMMUDeviceId_t)devId, 0, 0);
+
     SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
-    buffer            = (SMMU_HAL_CBARn_t *)hyp_malloc (4 * (uint32)LOBYTE (idr1Val.raw));
-    *paSMMUVS1CBARn++ = buffer;
-    if (buffer) {
-      secure_memset (buffer, 0, 4 * (uint32)LOBYTE (idr1Val.raw));
-      ret = SMMU_ERR_OK;
+    paSMMU_VS1CBARn[devId] = (SMMU_HAL_CBARn_t *)hyp_malloc (idr1Val.formatted.NUMCB * sizeof (SMMU_HAL_CBARn_t));
+    if (paSMMU_VS1CBARn[devId] == NULL) {
+      hyp_log (HYP_LOG_ERROR, "SMMU VirtBuff: malloc dev %s VCBAR failed", pSMMUDeviceConfigEntry->szDevName);
+      rc = SMMU_ERR_MALLOC_FAILED;
     } else {
-      hyp_log (HYP_LOG_ERROR, "SMMU VirtBuff: malloc dev %s VCBAR failed", DeviceConfigEntry->szDevName);
-      ret = SMMU_ERR_MALLOC_FAILED;
+      secure_memset (paSMMU_VS1CBARn[devId], 0, idr1Val.formatted.NUMCB * sizeof (SMMU_HAL_CBARn_t));
+      rc = SMMU_ERR_OK;
     }
 
-    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, (SMMUDeviceId_t)eDev, 0, 0);
-    if (SMMU_disable_clock ((SMMUDeviceId_t)eDev)) {
-      break;
+    SMMU_mutex_unlock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, (SMMUDeviceId_t)devId, 0, 0);
+
+    if (SMMU_disable_clock ((SMMUDeviceId_t)devId) != SMMU_ERR_OK) {
+      return SMMU_ERR_ENABLE_CLOCK_FAILED;
     }
 
-    if (ret) {
-      return ret;
-    }
-
-    if ((uint64)++ eDev > 1) {
-      return SMMU_ERR_OK;
+    if (rc != SMMU_ERR_OK) {
+      return rc;
     }
   }
 
-  return SMMU_ERR_ENABLE_CLOCK_FAILED;
+  return SMMU_ERR_OK;
 }
 
-// Original: 0x8572b724
+/**
+  Read entry n of a device's virtual CBARn buffer. eVBuff is unused: CBARn
+  is the only virtual buffer.
+
+  Original: 0x8572b724
+**/
 SMMUResult_t
 SMMU_HYP_GetVirtBuffer (
   SMMU_VBuffer_type  eVBuff,
@@ -86,7 +95,11 @@ SMMU_HYP_GetVirtBuffer (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572b78c
+/**
+  Write entry n of a device's virtual CBARn buffer. eVBuff is unused.
+
+  Original: 0x8572b78c
+**/
 SMMUResult_t
 SMMU_HYP_SetVirtBuffer (
   SMMU_VBuffer_type  eVBuff,

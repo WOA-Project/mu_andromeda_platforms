@@ -10,28 +10,27 @@
 // Code
 //
 
-// Original: 0x857318f0
+/**
+  Locate the SoC information (SMEM_HW_SW_BUILD_ID) in shared memory.
+
+  @return The SoC information, or NULL if it is missing.
+
+  Original: 0x857318f0
+**/
 DalPlatformInfoSMemType *
 ChipInfo_GetSocInfo (
   void
   )
 {
-  DalPlatformInfoSMemType  *result;
-  bool                     flag;
-  uint32                   buf_size;
+  uint32                   nSize;
+  DalPlatformInfoSMemType  *pSMem;
 
-  result = (DalPlatformInfoSMemType *)smem_get_addr (SMEM_HW_SW_BUILD_ID, &buf_size);
-  if (buf_size) {
-    flag = result == 0;
-  } else {
-    flag = 1;
+  pSMem = (DalPlatformInfoSMemType *)smem_get_addr (SMEM_HW_SW_BUILD_ID, &nSize);
+  if ((nSize == 0) || (pSMem == NULL)) {
+    return NULL;
   }
 
-  if (flag) {
-    return 0;
-  }
-
-  return result;
+  return pSMem;
 }
 
 /**
@@ -46,7 +45,11 @@ ChipInfo_UnmapSMem (
 {
 }
 
-// Original: 0x8573194c
+/**
+  Allocate from the hypervisor heap.
+
+  Original: 0x8573194c
+**/
 void *
 ChipInfo_malloc (
   uint32  nSize
@@ -55,7 +58,14 @@ ChipInfo_malloc (
   return hyp_malloc (nSize);
 }
 
-// Original: 0x85731954
+/**
+  Bounded copy.
+
+  @return pDest, or NULL if an argument is NULL or empty or nothing was
+          copied.
+
+  Original: 0x85731954
+**/
 void *
 ChipInfo_memcpy (
   void        *pDest,
@@ -64,22 +74,27 @@ ChipInfo_memcpy (
   uint32      nSrcLen
   )
 {
-  void    *result;
   size_t  nCopied;
 
-  result = 0;
-  if (pDest && nDestLen && pSrc && nSrcLen) {
-    nCopied = memscpy (pDest, nDestLen, pSrc, nSrcLen);
-    result  = pDest;
-    if (!nCopied) {
-      return 0;
-    }
+  if ((pDest == NULL) || (nDestLen == 0) || (pSrc == NULL) || (nSrcLen == 0)) {
+    return NULL;
   }
 
-  return result;
+  nCopied = memscpy (pDest, nDestLen, pSrc, nSrcLen);
+  if (nCopied == 0) {
+    return NULL;
+  }
+
+  return pDest;
 }
 
-// Original: 0x857319a4
+/**
+  Bounded string copy.
+
+  @return szDest, or NULL if an argument is NULL or nDestLen is 0.
+
+  Original: 0x857319a4
+**/
 char *
 ChipInfo_strcpy (
   char        *szDest,
@@ -87,15 +102,10 @@ ChipInfo_strcpy (
   uint32      nDestLen
   )
 {
-  char  *result;
-
-  result = 0;
-  if (szDest && szSrc) {
-    if (nDestLen) {
-      strlcpy (szDest, (uint8 *)szSrc, nDestLen);
-      return szDest;
-    }
+  if ((szDest == NULL) || (szSrc == NULL) || (nDestLen == 0)) {
+    return NULL;
   }
 
-  return result;
+  strlcpy (szDest, (uint8 *)szSrc, nDestLen);
+  return szDest;
 }

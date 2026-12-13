@@ -13,16 +13,27 @@
 #define QTIMER_FREQ_KHZ   19200ULL
 
 //
+// QTimer access control: frame 2 access rights.
+//
+#define QTIMER_AC_CNTACR2     (*(volatile uint32 *)0x17C20048ULL)
+#define QTIMER_AC_CNTACR_ALL  0x3Fu
+
+//
 // Code
 //
 
-// Original: 0x8573177c
+/**
+  Open QTimer frame 2 to the non-secure world: grant every access right in
+  its CNTACR.
+
+  Original: 0x8573177c
+**/
 void
 busywait_init (
   void
   )
 {
-  (*(volatile uint32 *)0x17C20048ULL) = 63;
+  QTIMER_AC_CNTACR2 = QTIMER_AC_CNTACR_ALL;
 }
 
 /**

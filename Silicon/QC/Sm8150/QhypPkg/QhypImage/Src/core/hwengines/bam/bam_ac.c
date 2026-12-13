@@ -79,24 +79,32 @@ const bam_smmu_map_type  bam_ce1_ac_maps[2] = {
 // Code
 //
 
-// Original: 0x8573c684
+/**
+  Map the crypto engine (CE1) BAM register ranges into the VMs that drive
+  it: HLOS and the ADSP Q6.
+
+  Stock walks bam_ac_map, a constant table of BAM map lists that the
+  compiler folded away; its only list is bam_ce1_ac_maps, walked directly
+  here.
+
+  @return 0 on success, 1 if a range could not be mapped.
+
+  Original: 0x8573c684
+**/
 int
 bam_ac_init (
   void
   )
 {
-  int     ret;
-  uint32  *i;
+  uint32  j;
 
-  ret = 0;
-  for (i = &bam_ce1_ac_maps[0].num_maps;
-       !ACMapIoRange ((ACVirtualMachineId)*(i - 4), *((const ACMapAttributesType **)i - 1), *i);
-       i += 6)
-  {
-    if ((uint32)++ ret > 1) {
-      return 0;
+  for (j = 0; j < ARRAY_SIZE (bam_ce1_ac_maps); j++) {
+    const bam_smmu_map_type *const  map = &bam_ce1_ac_maps[j];
+
+    if (ACMapIoRange (map->vm, map->maps, map->num_maps) != AC_SUCCESS) {
+      return 1;
     }
   }
 
-  return 1;
+  return 0;
 }

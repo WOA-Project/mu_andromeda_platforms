@@ -10,28 +10,40 @@
 // Code
 //
 
-// Original: 0x85725f14
+/**
+  Mask the given interrupt types (IRQ, FIQ) at the CPU.
+
+  @return The previous CPU exception mask, as interrupt types.
+
+  Original: 0x85725f14
+**/
 uint32_t
 int_mask_at_cpu (
   uint32_t  int_type
   )
 {
-  short  ic_int_type_to_cpu_exp_mask2;
+  uint32_t  exp_mask;
 
-  ic_int_type_to_cpu_exp_mask2 = ic_int_type_to_cpu_exp_mask (int_type);
-  return cpu_exp_mask (ic_int_type_to_cpu_exp_mask2);
+  exp_mask = ic_int_type_to_cpu_exp_mask (int_type);
+  return cpu_exp_mask (exp_mask);
 }
 
-// Original: 0x85725f28
+/**
+  Unmask the given interrupt types at the CPU.
+
+  @return The previous CPU exception mask, as interrupt types.
+
+  Original: 0x85725f28
+**/
 uint32_t
 int_unmask_at_cpu (
   uint32_t  int_type
   )
 {
-  short  ic_int_type_to_cpu_exp_mask2;
+  uint32_t  exp_unmask;
 
-  ic_int_type_to_cpu_exp_mask2 = ic_int_type_to_cpu_exp_mask (int_type);
-  return cpu_exp_unmask (ic_int_type_to_cpu_exp_mask2);
+  exp_unmask = ic_int_type_to_cpu_exp_mask (int_type);
+  return cpu_exp_unmask (exp_unmask);
 }
 
 /**
@@ -47,7 +59,11 @@ int_restore_at_cpu (
   cpu_exp_state_restore (prev_state);
 }
 
-// Original: 0x85725f40
+/**
+  @return The interrupt types pending at the CPU.
+
+  Original: 0x85725f40
+**/
 uint32_t
 int_get_pend_state_at_cpu (
   void

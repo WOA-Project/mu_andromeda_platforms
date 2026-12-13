@@ -10,7 +10,11 @@
 // Code
 //
 
-// Original: 0x8573108c
+/**
+  No HAL setup is needed in this environment.
+
+  Original: 0x8573108c
+**/
 Spmi_Result
 SpmiHal_Init (
   void

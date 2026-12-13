@@ -105,7 +105,11 @@ static ACMemoryInfoType  *pHlosUnmappedMemoryTableHead;
 // Code
 //
 
-// Original: 0x85735220
+/**
+  @return TRUE if the VM is an SMMU context (of any of the SMMU types).
+
+  Original: 0x85735220
+**/
 bool32
 IsACVMTypeSmmu (
   ACVirtualMachineId  vm
@@ -114,7 +118,11 @@ IsACVMTypeSmmu (
   return ACTypeIs (vm, AC_SMMU) || ACTypeIs (vm, AC_SMMU_NO_INIT) || ACTypeIs (vm, AC_SMMU_NO_ATTACH);
 }
 
-// Original: 0x85735274
+/**
+  Head of the shared memory table.
+
+  Original: 0x85735274
+**/
 void *
 ACSmmuGetSharedMemoryTable (
   void
@@ -841,7 +849,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
       }
     } else if (eStatus == AC_ABSENT) {
       hyp_log (
-        3u,
+        HYP_LOG_ERROR,
         "Memory is not owned by this SharedVM typer VM | Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
         attr->uSize,
@@ -861,7 +869,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
       uVmMask = ACConvertVmlistToMask (eVMList, uNumVms);
       if ((pMasterMPUMemoryList->uReadVmMask != uVmMask) || (pMasterMPUMemoryList->uWriteVmMask != uVmMask)) {
         hyp_log (
-          3u,
+          HYP_LOG_ERROR,
           "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
           uIsMappedAddress,
           attr->uSize,
@@ -871,7 +879,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
       }
     } else if (eStatus == AC_ABSENT) {
       hyp_log (
-        3u,
+        HYP_LOG_ERROR,
         "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
         attr->uSize,
@@ -905,7 +913,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
 
     if (mapStatus != VM_MAPPED) {
       hyp_log (
-        3u,
+        HYP_LOG_ERROR,
         "Memory is not owned by this source VM Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
         attr->uSize,

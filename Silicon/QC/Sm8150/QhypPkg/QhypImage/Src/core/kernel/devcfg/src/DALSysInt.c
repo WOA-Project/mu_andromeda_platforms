@@ -26,7 +26,11 @@ DEVCFG_PLATFORM_INFO  gtcsrSOCHWVersion;
 // Code
 //
 
-// Original: 0x85726cc0
+/**
+  Logging hook of the devcfg framework; compiled out in this image.
+
+  Original: 0x85726cc0
+**/
 void
 DevCfg_log (
   const char  *errMsg,
@@ -35,44 +39,54 @@ DevCfg_log (
 {
 }
 
-// Original: 0x85726cdc
+/**
+  Select the SoC property segment matching the TCSR SoC number from the
+  target table, unless one is already selected. As in stock, the walk does
+  not stop at a match, so the last matching entry wins.
+
+  Original: 0x85726cdc
+**/
 void
 DALSYS_SOC_PropsSymLookUp (
   DEVCFG_TARGET_INFO  *pTargetInfoTableIter
   )
 {
-  DALProps  *i;
+  if (pTargetInfoTableIter == NULL) {
+    return;
+  }
 
-  if (pTargetInfoTableIter) {
-    if (!SOC_PropInfo) {
-      for (i = pTargetInfoTableIter->plinker_soc_seg_sym; i; ++pTargetInfoTableIter) {
-        if (pTargetInfoTableIter->tcsr_soc_info == gtcsrSOCHWVersion.soc_number) {
-          SOC_PropInfo = i;
-        }
+  if (SOC_PropInfo != NULL) {
+    return;
+  }
 
-        i = pTargetInfoTableIter[1].plinker_soc_seg_sym;
-      }
+  for ( ; pTargetInfoTableIter->plinker_soc_seg_sym != NULL; pTargetInfoTableIter++) {
+    if (pTargetInfoTableIter->tcsr_soc_info == gtcsrSOCHWVersion.soc_number) {
+      SOC_PropInfo = pTargetInfoTableIter->plinker_soc_seg_sym;
     }
   }
 }
 
-// Original: 0x85726d20
+/**
+  Same as DALSYS_SOC_PropsSymLookUp for the OEM property segment.
+
+  Original: 0x85726d20
+**/
 void
 DALSYS_OEM_PropsSymLookUp (
   DEVCFG_TARGET_INFO  *pTargetInfoTableIter
   )
 {
-  DALProps  *i;
+  if (pTargetInfoTableIter == NULL) {
+    return;
+  }
 
-  if (pTargetInfoTableIter) {
-    if (!OEM_PropInfo) {
-      for (i = pTargetInfoTableIter->plinker_soc_seg_sym; i; ++pTargetInfoTableIter) {
-        if (pTargetInfoTableIter->tcsr_soc_info == gtcsrSOCHWVersion.soc_number) {
-          OEM_PropInfo = i;
-        }
+  if (OEM_PropInfo != NULL) {
+    return;
+  }
 
-        i = pTargetInfoTableIter[1].plinker_soc_seg_sym;
-      }
+  for ( ; pTargetInfoTableIter->plinker_soc_seg_sym != NULL; pTargetInfoTableIter++) {
+    if (pTargetInfoTableIter->tcsr_soc_info == gtcsrSOCHWVersion.soc_number) {
+      OEM_PropInfo = pTargetInfoTableIter->plinker_soc_seg_sym;
     }
   }
 }
@@ -90,31 +104,36 @@ DALSYS_ReadSocHwInfo (
   memscpy (&gtcsrSOCHWVersion, 4u, ((volatile void *)0x1FC8000ULL), 4u);
 }
 
-// Original: 0x85726d80
+/**
+  Property segment of the given kind (SoC or OEM), looked up on first use.
+
+  @return The segment, or NULL for any other kind.
+
+  Original: 0x85726d80
+**/
 DALProps *
 DALSYS_GetPropsInfo (
   DEVCFG_PROP_INFO_TYPE  dwInfoType
   )
 {
-  DALProps  *result;
+  switch (dwInfoType) {
+    case DEVCFG_PROP_INFO_SOC:
+      if (SOC_PropInfo == NULL) {
+        DevCfg_Init ();
+      }
 
-  if (dwInfoType == DEVCFG_PROP_INFO_OEM) {
-    result = OEM_PropInfo;
-    if (!OEM_PropInfo) {
-      DALSYS_OEM_PropsSymLookUp (devcfg_target_soc_info_hyp);
-      return OEM_PropInfo;
-    }
-  } else if (dwInfoType) {
-    return 0;
-  } else {
-    result = SOC_PropInfo;
-    if (!SOC_PropInfo) {
-      DevCfg_Init ();
       return SOC_PropInfo;
-    }
-  }
 
-  return result;
+    case DEVCFG_PROP_INFO_OEM:
+      if (OEM_PropInfo == NULL) {
+        DALSYS_OEM_PropsSymLookUp (devcfg_target_soc_info_hyp);
+      }
+
+      return OEM_PropInfo;
+
+    default:
+      return NULL;
+  }
 }
 
 /**
@@ -139,7 +158,11 @@ DevCfg_Init (
   DALSYS_OEM_PropsSymLookUp ((DEVCFG_TARGET_INFO *)QHYP_DEVCFG_OEM_BASE);
 }
 
-// Original: 0x85726e20
+/**
+  Property segment of the DAL module table (driver list).
+
+  Original: 0x85726e20
+**/
 DALProps *
 DALSYS_GetDAL_Mod (
   void
@@ -148,7 +171,12 @@ DALSYS_GetDAL_Mod (
   return (DALProps *)&DAL_Mod_Info;
 }
 
-// Original: 0x85726e2c
+/**
+  Directory of the property segment of the given kind. pDALPropsDir is left
+  unchanged if there is no such segment.
+
+  Original: 0x85726e2c
+**/
 void
 DALSYS_GetPropDir (
   DALPropsDir            **pDALPropsDir,
@@ -163,7 +191,11 @@ DALSYS_GetPropDir (
   }
 }
 
-// Original: 0x85726e5c
+/**
+  Structure pointer table of a property segment.
+
+  Original: 0x85726e5c
+**/
 const DALSYSPropStructTblType *
 DALSYS_GetPropStructPtrArray (
   DALProps  *PropsInfo

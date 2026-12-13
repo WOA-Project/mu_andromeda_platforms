@@ -22,7 +22,11 @@ pil_env_state_vars_dtor (
 {
 }
 
-// Original: 0x8572513c
+/**
+  Image authentication is done by TZ, so it always succeeds here.
+
+  Original: 0x8572513c
+**/
 int
 PIL_authImage (
   _PIL        *subsys,
@@ -34,7 +38,11 @@ PIL_authImage (
   return 0;
 }
 
-// Original: 0x85725144
+/**
+  Segment hashes are verified by TZ, so this always succeeds here.
+
+  Original: 0x85725144
+**/
 int
 PIL_verifySegments (
   _PIL  *me
