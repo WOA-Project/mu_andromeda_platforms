@@ -3,7 +3,7 @@
   kernel appended to FD.SHIM) instead of UEFI.
 
   Each SoC has its own instance (Library/DualBootLib<Soc>), selected by
-  BootShim.<soc>.dsc; DualBootLibNull never selects the secondary OS.
+  BootShim.<soc>.dsc.
 
   Instances run in BootShim, before anything else: MMU and D-cache off (all
   accesses to Device memory, aligned only), no constructors, no other

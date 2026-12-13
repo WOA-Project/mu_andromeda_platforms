@@ -44,13 +44,6 @@
   DEFINE CONFIG_TARGET_ADDR      = 0x9FEF0000
   DEFINE CONFIG_SIZE             = 0x00010000
 
-  # Dual boot: when DualBootLib selects the secondary OS (IsSecondaryBoot;
-  # DualBootLibSm8350 reads the dual-boot GPIO), BootShim boots the arm64 Linux
-  # Image appended to FD.SM8350_SHIM (cat FD Image), if any, with the boot
-  # loader's x0-x3, instead of UEFI. FALSE: DualBootLibNull, always UEFI.
-!ifndef ENABLE_DUALBOOT
-  DEFINE ENABLE_DUALBOOT         = TRUE
-!endif
 
 #
 # The SurfaceDuo2 platform (the UEFI FD). It must come after the first
@@ -70,11 +63,7 @@
   #
   BootShimPkg/Application/BootShim/BootShim.inf {
     <LibraryClasses>
-!if $(ENABLE_DUALBOOT) == TRUE
       DualBootLib|BootShimPkg/Library/DualBootLibSm8350/DualBootLibSm8350.inf
-!else
-      DualBootLib|BootShimPkg/Library/DualBootLibNull/DualBootLibNull.inf
-!endif
     <BuildOptions>
       *_*_AARCH64_CC_FLAGS = -DSHIM_SIZE=$(SHIM_SIZE)ULL -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
   }
