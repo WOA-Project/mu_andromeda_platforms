@@ -1,4 +1,14 @@
 ## @file
+#  FD.SM8350_SHIM: the image the boot loader starts as an arm64 Linux kernel
+#  (at EL1 on SM8350; no hypervisor is installed).
+#
+#  Layout (offsets must match BootShim.8350.dsc):
+#
+#    0x00000000  arm64 Image header; jumps to the stub at 0x40
+#    0x00000040  stub: jumps to the BootShim entry point (read from its PE header)
+#    0x00001000  BootShim.dll, run in place
+#    0x00010000  FD.SM8350_EFI (the UEFI FD), copied to its base
+#    0x002BE000  boot configuration, copied after the FD
 #
 #  Copyright (c) 2018, Linaro Limited. All rights reserved.
 #
@@ -10,10 +20,10 @@
 
 [FD.SM8350_SHIM]
 BaseAddress   = 0x80000000
-Size          = 0x002CF000
+Size          = 0x002CE000
 ErasePolarity = 1
 BlockSize     = 0x1000
-NumBlocks     = 0x2CF
+NumBlocks     = 0x2CE
 
 # from ArmVirtPkg/ArmVirtQemuKernel.fdf
 #
@@ -25,7 +35,7 @@ DATA = {
   0x01, 0x00, 0x00, 0x10,                         # code0: adr x1, .
   0x0f, 0x00, 0x00, 0x14,                         # code1: b 0x40
   0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, # text_offset: 512 KB
-  0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size: 8 MB
+  0x00, 0xE0, 0x2C, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size: 0x2CE000
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # flags
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res2
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res3
@@ -34,11 +44,25 @@ DATA = {
   0x00, 0x00, 0x00, 0x00                          # res5
 }
 
-0x00000040|0x0000FFC0
-FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/OUTPUT/BootShim.bin
+#
+# Jump to the BootShim entry point: x1 = FD.SHIM base (set by code0), the
+# PE image starts at x1 + 0x1000. x0 (FDT) and x1 are preserved.
+#
+0x00000040|0x00000FC0
+DATA = {
+  0x22, 0x3c, 0x50, 0xb9,                         # ldr w2, [x1, #0x103c]    e_lfanew
+  0x22, 0x00, 0x02, 0x8b,                         # add x2, x1, x2
+  0x43, 0x28, 0x50, 0xb9,                         # ldr w3, [x2, #0x1028]    AddressOfEntryPoint
+  0x63, 0x00, 0x01, 0x8b,                         # add x3, x3, x1
+  0x63, 0x04, 0x40, 0x91,                         # add x3, x3, #0x1000
+  0x60, 0x00, 0x1f, 0xd6                          # br  x3
+}
+
+$(LOADER_OFFSET)|0x0000F000
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/BootShim.dll
 
 $(FD_OFFSET)|$(FD_SIZE)
-FILE = Build/SurfaceDuo2Pkg/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8350_EFI.fd
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8350_EFI.fd
 
 $(CONFIG_OFFSET)|$(CONFIG_SIZE)
 FILE = BootConfig/UefiPlatZeta.cfg

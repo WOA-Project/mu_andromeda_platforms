@@ -1,3 +1,13 @@
+## @file
+#  Surface Duo 2 (SM8350) firmware image: BootShim + UEFI FD + boot
+#  configuration, in FD.SM8350_SHIM (BootShim.8350.fdf).
+#
+#  The SM8350 boot loader enters BootShim at EL1 and there is no hypervisor
+#  to install: BootShim copies the FD and the configuration and enters the
+#  UEFI FD at EL1.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
 
 !include SurfaceDuo2Pkg/SurfaceDuo2.dsc
 
@@ -12,13 +22,25 @@
   SKUID_IDENTIFIER               = DEFAULT
   FLASH_DEFINITION               = BootShimPkg/BootShim.8350.fdf
 
-  DEFINE FD_OFFSET               = 0x00010000
-  DEFINE FD_TARGET_ADDR          = 0x9FC41000
-  DEFINE FD_SIZE                 = 0x002BF000
+  #
+  # Offsets are inside FD.SM8350_SHIM and must match BootShim.8350.fdf.
+  #
+  # BootShim itself (BootShim.dll, run in place, 4 KiB aligned).
+  DEFINE LOADER_OFFSET           = 0x00001000
 
-  DEFINE CONFIG_OFFSET           = 0x002CF000
-  DEFINE CONFIG_TARGET_ADDR      = 0x9FF00000
-  DEFINE CONFIG_SIZE             = 0x00001000
+  # UEFI FD: run-time address and size are those of FD.SM8350_EFI in
+  # SurfaceDuo2Pkg/SurfaceDuo2.fdf (the SEC core is linked for that base).
+  # It sits in the "UEFI FD" memory region (0x9FC41000..0x9FF00000, see
+  # Sm8350 AndromedaMemoryMapLib), one page above its start.
+  DEFINE FD_OFFSET               = 0x00010000
+  DEFINE FD_TARGET_ADDR          = 0x9FC42000
+  DEFINE FD_SIZE                 = 0x002AE000
+
+  # Boot configuration, copied right after the FD (0x9FEF0000..0x9FF00000,
+  # the end of the "UEFI FD" memory region). At most 0xFFFF bytes.
+  DEFINE CONFIG_OFFSET           = 0x002BE000
+  DEFINE CONFIG_TARGET_ADDR      = 0x9FEF0000
+  DEFINE CONFIG_SIZE             = 0x00010000
 
 [LibraryClasses]
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
@@ -30,13 +52,10 @@
   RegisterFilterLib|MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf
 
 [Components]
-  BootShimPkg/Application/BootShim/BootShim.inf
-
-[BuildOptions]
-  *_*_AARCH64_CC_FLAGS = -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL \
-                             -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL \
-                             -DSHIM_FD_SIZE=$(FD_SIZE)ULL
-
-  *_*_AARCH64_CC_FLAGS = -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL \
-                             -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL \
-                             -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
+  #
+  # No ENABLE_HYP: BootShim enters the UEFI FD directly at the current EL.
+  #
+  BootShimPkg/Application/BootShim/BootShim.inf {
+    <BuildOptions>
+      *_*_AARCH64_CC_FLAGS = -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
+  }

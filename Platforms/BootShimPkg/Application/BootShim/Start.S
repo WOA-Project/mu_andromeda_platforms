@@ -1,9 +1,10 @@
 //
 // BootShim entry point.
 //
-// The boot loader enters FD.SHIM at offset 0 as an arm64 Linux Image, at EL2,
-// with the MMU and D-cache off. The header code sets x1 to the FD.SHIM base
-// and the stub at offset 0x40 jumps here (see BootShim.<soc>.fdf):
+// The boot loader enters FD.SHIM at offset 0 as an arm64 Linux Image, at EL2
+// on SM8150 and at EL1 on SM8350, with the MMU and D-cache off. The header
+// code sets x1 to the FD.SHIM base and the stub at offset 0x40 jumps here
+// (see BootShim.<soc>.fdf):
 //
 //   x0 = FDT pointer from the boot loader
 //   x1 = run-time base address of FD.SHIM

@@ -1,14 +1,18 @@
 /** @file
-  BootShim: the first code of our firmware, entered at EL2 by the boot loader
-  as an arm64 Linux Image (FD.SHIM, see BootShim.<soc>.fdf).
+  BootShim: the first code of our firmware, entered by the boot loader as an
+  arm64 Linux Image (FD.SHIM, see BootShim.<soc>.fdf), at EL2 on SM8150 and
+  at EL1 on SM8350.
 
   It copies the UEFI FD and the boot configuration out of FD.SHIM to their
   run-time addresses, then either:
 
-  - without ENABLE_HYP, enters the UEFI FD at EL2 directly; or
-  - with ENABLE_HYP, installs the Qhyp hypervisor in its carve-out and starts
-    it at EL2. Qhyp initialises and drops to EL1 through an entry stub that
-    enters the UEFI FD, so UEFI runs at EL1 under the hypervisor.
+  - without ENABLE_HYP (SM8350), enters the UEFI FD directly at the current
+    EL; or
+  - with ENABLE_HYP (SM8150), installs the Qhyp hypervisor in its carve-out
+    and starts it at EL2. Qhyp initialises and drops to EL1 through an entry
+    stub that enters the UEFI FD, so UEFI runs at EL1 under the hypervisor.
+    If BootShim is not entered at EL2, the hypervisor is not installed and
+    the UEFI FD is entered directly at the current EL.
 
   The UEFI FD is entered at its base with:
 
@@ -180,27 +184,6 @@ CopyBytes (
 }
 
 /**
-  Zero Length bytes, 8 at a time when the range allows it.
-**/
-STATIC
-VOID
-ZeroBytes (
-  IN UINTN  Destination,
-  IN UINTN  Length
-  )
-{
-  if (((Destination | Length) & 7) == 0) {
-    for ( ; Length != 0; Length -= 8, Destination += 8) {
-      *(volatile UINT64 *)Destination = 0;
-    }
-  } else {
-    for ( ; Length != 0; Length--, Destination++) {
-      *(volatile UINT8 *)Destination = 0;
-    }
-  }
-}
-
-/**
   Clean a range of the data cache to the point of coherency. The copies are
   done with the D-cache off, so this only matters if the boot loader left it
   on; it is harmless otherwise.
@@ -252,6 +235,46 @@ Halt (
     __asm__ __volatile__ ("wfe");
   }
 }
+
+#ifdef ENABLE_HYP
+
+/**
+  Zero Length bytes, 8 at a time when the range allows it.
+**/
+STATIC
+VOID
+ZeroBytes (
+  IN UINTN  Destination,
+  IN UINTN  Length
+  )
+{
+  if (((Destination | Length) & 7) == 0) {
+    for ( ; Length != 0; Length -= 8, Destination += 8) {
+      *(volatile UINT64 *)Destination = 0;
+    }
+  } else {
+    for ( ; Length != 0; Length--, Destination++) {
+      *(volatile UINT8 *)Destination = 0;
+    }
+  }
+}
+
+/**
+  Return the current exception level (CurrentEL.EL, bits [3:2]).
+**/
+STATIC
+UINTN
+GetCurrentEl (
+  VOID
+  )
+{
+  UINT64  CurrentEl;
+
+  __asm__ __volatile__ ("mrs %0, CurrentEL" : "=r" (CurrentEl));
+  return (UINTN)((CurrentEl >> 2) & 0x3);
+}
+
+#endif
 
 /**
   Locate the PE32+ AArch64 headers of an image.
@@ -606,7 +629,7 @@ WriteEl1EntryStub (
 #endif
 
 /**
-  BootShim C entry point, called from Start.S at EL2.
+  BootShim C entry point, called from Start.S at EL2 or EL1.
 
   @param[in] ShimBase  Run-time address of FD.SHIM.
   @param[in] Fdt       FDT from the boot loader (unused).
@@ -629,22 +652,31 @@ BootShimMain (
   CleanDataCacheRange (SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
 
  #ifdef ENABLE_HYP
-  if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
+  //
+  // Qhyp can only be installed from EL2. If the boot loader entered us at
+  // EL1 (EL2 already owned by someone else), leave the hypervisor carve-out
+  // untouched and enter the UEFI FD directly at the current EL instead.
+  //
+  if (GetCurrentEl () == 2) {
+    if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
+      Halt ();
+    }
+
+    WriteEl1EntryStub (SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
+    SyncInstructionCache ();
+
+    //
+    // hyp_main cold boot: x0 = EL1 entry point, x1 = EL1 execution state,
+    // x2 = 0 (full initialisation). It does not return.
+    //
+    ((HYP_ENTRY_POINT)SHIM_HYP_ENTRY_ADDR)(SHIM_EL1_STUB_ADDR, HYP_EXEC_MODE_AARCH64, 0);
     Halt ();
   }
 
-  WriteEl1EntryStub (SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
-  SyncInstructionCache ();
+ #endif
 
-  //
-  // hyp_main cold boot: x0 = EL1 entry point, x1 = EL1 execution state,
-  // x2 = 0 (full initialisation). It does not return.
-  //
-  ((HYP_ENTRY_POINT)SHIM_HYP_ENTRY_ADDR)(SHIM_EL1_STUB_ADDR, HYP_EXEC_MODE_AARCH64, 0);
- #else
   SyncInstructionCache ();
   ((UEFI_ENTRY_POINT)SHIM_FD_TARGET_ADDR)(SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
- #endif
 
   Halt ();
 }
