@@ -6,13 +6,20 @@
 #error "SHIM_FD_OFFSET must be defined by BootShimPkg.dsc"
 #endif
 
+#ifndef SHIM_CONFIG_OFFSET
+#error "SHIM_CONFIG_OFFSET must be defined by BootShimPkg.dsc"
+#endif
+
 #ifdef ENABLE_HYP
   #ifndef SHIM_HYP_OFFSET
   #error "SHIM_HYP_OFFSET must be defined by BootShimPkg.dsc when ENABLE_HYP is set"
   #endif
 #endif
 
-typedef VOID (*UEFI_ENTRY_POINT)(VOID *Fdt);
+typedef VOID (*UEFI_ENTRY_POINT)(
+  IN VOID   *BootConfigBuffer,
+  IN UINTN  BootConfigSize
+  );
 
 STATIC
 VOID
@@ -35,7 +42,8 @@ STATIC
 VOID
 SyncCacheAndJump (
   IN UINTN  EntryAddress,
-  IN VOID   *Fdt
+  IN VOID   *BootConfigBuffer,
+  IN UINTN  BootConfigSize
   )
 {
   UEFI_ENTRY_POINT  UefiEntry = (UEFI_ENTRY_POINT)EntryAddress;
@@ -48,8 +56,8 @@ SyncCacheAndJump (
   __asm__ __volatile__ ("dsb sy" : : : "memory");
   __asm__ __volatile__ ("isb" : : : "memory");
 
-  // Jump to EFI (passing FDT in x0)
-  UefiEntry (Fdt);
+  // Jump to EFI
+  UefiEntry (BootConfigBuffer, BootConfigSize);
 }
 
 STATIC
@@ -75,6 +83,12 @@ BootShimMain (
     SHIM_FD_SIZE
     );
 
+  FastCopy64 (
+    (VOID *)SHIM_CONFIG_TARGET_ADDR,
+    (CONST VOID *)(ShimBase + SHIM_CONFIG_OFFSET),
+    SHIM_CONFIG_SIZE
+    );
+
 #ifdef ENABLE_HYP
   FastCopy64 (
     (VOID *)SHIM_HYP_TARGET_ADDR,
@@ -83,5 +97,5 @@ BootShimMain (
     );
 #endif
 
-  SyncCacheAndJump (SHIM_FD_TARGET_ADDR, Fdt);
+  SyncCacheAndJump (SHIM_FD_TARGET_ADDR, SHIM_CONFIG_ADDR, SHIM_CONFIG_SIZE);
 }

@@ -1,0 +1,47 @@
+## @file
+#
+#  Copyright (c) 2018, Linaro Limited. All rights reserved.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+!include SurfaceDuo1Pkg/SurfaceDuo1.fdf
+
+[FD.SM8150_SHIM]
+BaseAddress   = 0x80000000
+Size          = 0x00910000
+ErasePolarity = 1
+BlockSize     = 0x1000
+NumBlocks     = 0x910
+
+# from ArmVirtPkg/ArmVirtQemuKernel.fdf
+#
+# Implement the Linux kernel header layout so that the loader will identify
+# it as something bootable, and execute it with a FDT pointer in x0 or r2.
+#
+0x00000000|0x00000040
+DATA = {
+  0x01, 0x00, 0x00, 0x10,                         # code0: adr x1, .
+  0x0f, 0x00, 0x00, 0x14,                         # code1: b 0x40
+  0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, # text_offset: 512 KB
+  0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, # image_size: 8 MB
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # flags
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res2
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res3
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res4
+  0x41, 0x52, 0x4d, 0x64,                         # magic: "ARM\x64"
+  0x00, 0x00, 0x00, 0x00                          # res5
+}
+
+0x00000040|0x0000FFC0
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/OUTPUT/BootShim.bin
+
+$(FD_OFFSET)|$(FD_SIZE)
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8150_EFI.fd
+
+$(CONFIG_OFFSET)|$(CONFIG_SIZE)
+FILE = BootConfig/UefiPlatEpsilonNoSb.cfg
+
+$(HYP_OFFSET)|$(HYP_SIZE)
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/SM8150_HYP.elf
