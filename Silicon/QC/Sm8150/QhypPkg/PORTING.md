@@ -166,12 +166,16 @@ The sources were cleaned up from the decompiler output:
   have generic names (`value`, `ptr`, `byteValue`, `LABEL_nn`); those are
   being renamed by hand, file by file.
 - Types use `uint8/16/32/64` and `int64` throughout.
-- Functions cleaned by hand have an EDK2 doc block that keeps the
-  `Original: 0xADDR` line. So far: `hyp_smc.c`, `hyp_smc_bc.c`,
-  `hyp_smc_util.c`, `hyp_smc_em.c`, `hyp_smc_ac.c`, `hyp_tz_communicator.c`,
-  `hyp_log.c`, `hyp_stack_protect.c`, `hyp_minidump.c`, and individual
-  functions in `hyp_blsp.c`, `PmicArb.c`, `SpmiBus.c`,
-  `SMMUVirtualization.c`, `AccessControlHyp.c`, `hyp_mm.c`.
+- Every function has an EDK2 doc block that keeps the `Original: 0xADDR`
+  line. Stock functions inlined everywhere (DWARF inline, no symbol) are
+  `static inline __attribute__ ((always_inline))`; those that also have a
+  symbol are extern `always_inline` and say where stock inlined them.
+- Stock quirks kept on purpose are marked with an "As in stock, ..." comment.
+- Magic numbers are named in a "Local definitions" block at the top of each
+  file (SMC IDs, register addresses, error codes, table sizes).
+- `hyp_log` priorities are the TZ message levels, defined once in
+  `Include/Qhyp/QhypInternal.h`: `HYP_LOG_LOW` 0, `MED` 1, `HIGH` 2,
+  `ERROR` 3, `FATAL` 4 (triggers the secure watchdog), `DEBUG` 5.
 - Formatted with the EDK2 uncrustify configuration
   (`--set sp_inside_sparen=remove`).
 
@@ -317,6 +321,14 @@ All of these were checked against the stock disassembly:
     behaviour, reproduced" above.
 - `Note: the stock compiler folded a conditional select ...` comments are
   value-range facts IDA used, not errors.
+- Per-function audit against stock (calls, data, strings, constants,
+  offsets): the remaining differences are compiler-only. These are
+  constant materialization, udiv vs magic multiply, loop rotation and
+  trip-count merging, tail duplication, csel vs branches, load/store
+  pairing and scheduling, jump tables, the stack protector, dead argument
+  removal in static functions, constant folding of const tables, and
+  stock's speculative devirtualization of the `hyp_virtualization` handler
+  call.
 - Not validated on hardware yet.
 
 ## Not done yet

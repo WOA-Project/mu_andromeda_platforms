@@ -1,3 +1,9 @@
+## @file
+#  Surface Duo (SM8150) firmware image: BootShim + UEFI FD + boot
+#  configuration + Qhyp hypervisor, in FD.SM8150_SHIM (BootShim.8150.fdf).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
 
 !include SurfaceDuo1Pkg/SurfaceDuo1.dsc
 
@@ -12,17 +18,44 @@
   SKUID_IDENTIFIER               = DEFAULT
   FLASH_DEFINITION               = BootShimPkg/BootShim.8150.fdf
 
+  #
+  # Offsets are inside FD.SM8150_SHIM and must match BootShim.8150.fdf.
+  #
+  # BootShim itself (BootShim.dll, run in place, 4 KiB aligned).
+  DEFINE LOADER_OFFSET           = 0x00001000
+
+  # UEFI FD: run-time address and size are those of FD.SM8150_EFI in
+  # SurfaceDuo1Pkg/SurfaceDuo1.fdf (the SEC core is linked for that base).
   DEFINE FD_OFFSET               = 0x00010000
-  DEFINE FD_TARGET_ADDR          = 0x9FC00000
-  DEFINE FD_SIZE                 = 0x002FF000
+  DEFINE FD_TARGET_ADDR          = 0x9FC01000
+  DEFINE FD_SIZE                 = 0x002EF000
 
-  DEFINE CONFIG_OFFSET           = 0x0030F000
-  DEFINE CONFIG_TARGET_ADDR      = 0x9FEFF000
-  DEFINE CONFIG_SIZE             = 0x00001000
+  # Boot configuration, copied right after the FD (0x9FEF0000..0x9FF00000,
+  # the end of the "UEFI FD" memory region). At most 0xFFFF bytes.
+  DEFINE CONFIG_OFFSET           = 0x002FF000
+  DEFINE CONFIG_TARGET_ADDR      = 0x9FEF0000
+  DEFINE CONFIG_SIZE             = 0x00010000
 
+  # Qhyp: QhypImage.dll and its fixed layout. Must match
+  # QhypPkg/Include/Qhyp/QhypLayout.h (QHYP_ENTRY_ADDR, QHYP_IMAGE_BASE,
+  # QHYP_STACK_TOP, QHYP_BUFF_ALLOC_BASE + QHYP_BUFF_ALLOC_SIZE).
+  DEFINE ENABLE_HYP              = TRUE
   DEFINE HYP_OFFSET              = 0x00310000
-  DEFINE HYP_TARGET_ADDR         = 0x85700000
-  DEFINE HYP_SIZE                = 0x00600000
+  DEFINE HYP_SIZE                = 0x00200000
+  DEFINE HYP_ENTRY_ADDR          = 0x85710000
+  DEFINE HYP_IMAGE_BASE          = 0x85711000
+  DEFINE HYP_IMAGE_LIMIT         = 0x858C1000
+  DEFINE HYP_RUNTIME_END         = 0x85965000
+
+  # EL1 entry stub that Qhyp returns to: the free page right below the FD,
+  # inside the "UEFI FD" memory region.
+  DEFINE EL1_STUB_ADDR           = 0x9FC00000
+
+!if $(ENABLE_HYP) == TRUE
+  DEFINE SHIM_HYP_CC_FLAGS       = -DENABLE_HYP -DSHIM_HYP_OFFSET=$(HYP_OFFSET)ULL -DSHIM_HYP_ENTRY_ADDR=$(HYP_ENTRY_ADDR)ULL -DSHIM_HYP_IMAGE_BASE=$(HYP_IMAGE_BASE)ULL -DSHIM_HYP_IMAGE_LIMIT=$(HYP_IMAGE_LIMIT)ULL -DSHIM_HYP_RUNTIME_END=$(HYP_RUNTIME_END)ULL -DSHIM_EL1_STUB_ADDR=$(EL1_STUB_ADDR)ULL
+!else
+  DEFINE SHIM_HYP_CC_FLAGS       = -UENABLE_HYP
+!endif
 
 [LibraryClasses]
   BaseLib|MdePkg/Library/BaseLib/BaseLib.inf
@@ -34,18 +67,20 @@
   RegisterFilterLib|MdePkg/Library/RegisterFilterLibNull/RegisterFilterLibNull.inf
 
 [Components]
-  BootShimPkg/Application/BootShim/BootShim.inf
+  BootShimPkg/Application/BootShim/BootShim.inf {
+    <BuildOptions>
+      *_*_AARCH64_CC_FLAGS = -DSHIM_LOADER_OFFSET=$(LOADER_OFFSET)ULL -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL -DSHIM_FD_SIZE=$(FD_SIZE)ULL -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL $(SHIM_HYP_CC_FLAGS)
+  }
 
-[BuildOptions]
-  *_*_AARCH64_CC_FLAGS = -DSHIM_FD_OFFSET=$(FD_OFFSET)ULL \
-                             -DSHIM_FD_TARGET_ADDR=$(FD_TARGET_ADDR)ULL \
-                             -DSHIM_FD_SIZE=$(FD_SIZE)ULL
-
-  *_*_AARCH64_CC_FLAGS = -DSHIM_CONFIG_OFFSET=$(CONFIG_OFFSET)ULL \
-                             -DSHIM_CONFIG_TARGET_ADDR=$(CONFIG_TARGET_ADDR)ULL \
-                             -DSHIM_CONFIG_SIZE=$(CONFIG_SIZE)ULL
-
-  *_*_AARCH64_CC_FLAGS = -DENABLE_HYP \
-                             -DSHIM_HYP_OFFSET=$(HYP_OFFSET)ULL \
-                             -DSHIM_HYP_TARGET_ADDR=$(HYP_TARGET_ADDR)ULL \
-                             -DSHIM_HYP_SIZE=$(HYP_SIZE)ULL
+!if $(ENABLE_HYP) == TRUE
+  #
+  # Qhyp, built as in QhypPkg/QhypPkg.dsc. Pin -march to the standalone
+  # default so the platform-wide -march does not change its code.
+  #
+  QhypPkg/QhypImage/QhypImage.inf {
+    <LibraryClasses>
+      QhypTargetLib|QhypPkg/QhypImage/Target/Sdm1000/QhypTargetLib.inf
+    <BuildOptions>
+      CLANGPDB:*_*_AARCH64_CC_FLAGS = -march=armv8-a
+  }
+!endif

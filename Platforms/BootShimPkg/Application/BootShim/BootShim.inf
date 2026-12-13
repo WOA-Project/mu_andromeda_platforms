@@ -1,3 +1,14 @@
+## @file
+#  BootShim: EL2 loader at the start of FD.SHIM (see Main.c).
+#
+#  Built as a SEC PE image that runs in place from FD.SHIM: section and file
+#  alignment are equal, so the file is laid out as in memory, and the code
+#  only uses PC-relative addressing (any base relocations are applied by
+#  SelfRelocate). The FDF places BootShim.dll at SHIM_LOADER_OFFSET.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
 [Defines]
   INF_VERSION                    = 0x0001001A
   BASE_NAME                      = BootShim
@@ -5,7 +16,7 @@
   MODULE_TYPE                    = SEC
   VERSION_STRING                 = 1.0
 
-[Sources]
+[Sources.AARCH64]
   Start.S
   Main.c
 
@@ -14,7 +25,8 @@
   BootShimPkg/BootShimPkg.dec
 
 [BuildOptions]
-  *_*_AARCH64_ASM_FLAGS     = -I$(WORKSPACE)
-  *_*_AARCH64_CC_FLAGS      = -fpie -fno-jump-tables -fno-stack-protector -nostdlib
-  *_*_AARCH64_DLINK_FLAGS   = -Wl,-T,$(MODULE_DIR)/BootShim.lds,-pie,--no-dynamic-linker,--build-id=none
-  *_*_AARCH64_OBJCOPY_FLAGS = -O binary
+  # Runs with the MMU off (Device memory): no unaligned accesses, no stack
+  # canary (there is no runtime to report it), no LTO so Start.S can reach
+  # BootShimMain by name.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS    = -mstrict-align -fno-stack-protector -fno-lto
+  CLANGPDB:*_*_AARCH64_DLINK_FLAGS = /ALIGN:4096 /FILEALIGN:4096
