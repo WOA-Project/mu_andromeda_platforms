@@ -103,30 +103,4 @@ InstallEFIBSIntercepter(VOID);
 EFI_STATUS
 OslInterceptMain(IN EFI_PHYSICAL_ADDRESS fwpKernelSetupPhase1);
 
-//
-// Resolve, at runtime, the address of winload's "hypervisor image loaded"
-// decision byte. The byte is non-zero iff the Microsoft hypervisor will keep
-// EL2; when it is zero winload drops to EL1 and QHEE must be restored. The
-// address is found by scanning the located winload image, not by a hardcoded
-// per-build offset. Returns EFI_NOT_FOUND (and writes nothing) when the scan is
-// not confident, so callers can fail safe.
-//
-EFI_STATUS
-OslFindHypervisorLaunchFlag(
-    IN CONST WINLOAD_IMAGE *Image, OUT EFI_PHYSICAL_ADDRESS *FlagAddr);
-
-//
-// Injected QHEE hand-back bridge. Number of 32-bit instructions it occupies,
-// and the builder that emits it. The bridge saves winload's register state,
-// calls the resident transfer hook and (if the hypervisor launches) restores
-// and branches to the transfer routine; otherwise the hook resumes QHEE.
-//
-#define QHEE_BRIDGE_WORDS  66
-
-UINTN
-EFIAPI
-OslBuildQheeBridge(
-    OUT UINT32 *Out, IN UINTN MaxWords, IN UINT64 CtxAddr, IN UINT64 HookAddr,
-    IN UINT64 TargetAddr, IN UINT64 FlagAddr, IN UINT64 BridgeAddr);
-
 #endif /* _KERNEL_ERRATA_PATCHER_H_ */
