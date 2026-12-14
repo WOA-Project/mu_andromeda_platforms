@@ -29,4 +29,9 @@
 #define QHYP_SDM1000  1
 #endif
 
+#if !defined (QHYP_ACPI_PIL) || !QHYP_SDM855
+  #undef  QHYP_ACPI_PIL
+#define QHYP_ACPI_PIL  0
+#endif
+
 #endif

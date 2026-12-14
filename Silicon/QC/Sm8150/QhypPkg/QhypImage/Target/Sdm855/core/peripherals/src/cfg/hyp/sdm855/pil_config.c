@@ -38,11 +38,32 @@ static const ACVirtualMachineId  unmapped_VMs[1] = { AC_VM_HLOS_UNMAPPED };
 /* 0x8574cf0c HYP_CODE1 */
 static const ACVirtualMachineId  hyp_VMs[1] = { AC_VM_HYP };
 
+#if QHYP_ACPI_PIL
+
+static const ACVirtualMachineId  acpi_VMs[1] = { AC_VM_HLOS };
+
+const int  subsys_info_size = 0x10;
+
+PILSubsys  subsys_info[16] = {
+  {
+    .parent ={ .cfg             = { .sw_id = 0x13 } },
+    .cfg    = {
+      .proc             = TZ_PIL_AUTH_ACPI,
+      .VMs              = &acpi_VMs,
+      .num_VMs          = 1,
+      .self_auth        = 1,
+      .subsys_bring_up  = acpi_bring_up,
+      .subsys_tear_down = acpi_tear_down
+    }
+  },
+#else
+
 /* 0x8574cf10 HYP_CODE1 */
 const int  subsys_info_size = 0xf;
 
 /* 0x85761e38 HYP_RW */
 PILSubsys  subsys_info[15] = {
+#endif
   {
     .parent ={ .cfg             = { .sw_id = 4    } },
     .cfg    = {

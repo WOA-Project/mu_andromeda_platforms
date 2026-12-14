@@ -28,6 +28,7 @@
   PeCoff.c
   Memory.c
   Cpu.c
+  EL2Handoff.c
 
 [Packages]
   MdePkg/MdePkg.dec

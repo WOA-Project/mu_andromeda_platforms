@@ -38,9 +38,11 @@
   #
   # QHYP_TARGET picks the stock hypervisor Qhyp follows (a folder under
   # QhypPkg/QhypImage/Target/, as in QhypPkg/QhypPkg.dsc):
-  #   Sdm855   SM8150,  stock TZ.XF.5.2.2-00117
+  #   Sdm855   SM8150,  stock TZ.XF.5.2-577283
   #   Sdm1000  SC8180X, stock TZ.XF.5.7-00182
+  #
   DEFINE ENABLE_HYP              = TRUE
+  DEFINE QHYP_ACPI_PIL           = TRUE
   DEFINE QHYP_TARGET             = Sdm855
   DEFINE HYP_OFFSET              = 0x00400000
   DEFINE HYP_SIZE                = 0x00200000
@@ -56,6 +58,9 @@
   DEFINE QHYP_SOC_FLAGS          = -DQHYP_SDM1000=1
 !else
   !error "QHYP_TARGET must be Sdm855 or Sdm1000"
+!endif
+!if $(QHYP_ACPI_PIL) == TRUE
+  DEFINE QHYP_SOC_FLAGS          = $(QHYP_SOC_FLAGS) -DQHYP_ACPI_PIL=1
 !endif
 
   # EL1 entry stub that Qhyp returns to: the free page right below the FD,

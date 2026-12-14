@@ -84,6 +84,7 @@
 
 [Components.common]
   QcomPkg/Drivers/QcQheeRestoreDxe/QcQheeRestoreDxe.inf
+  QcomPkg/Drivers/QcAcpiPilDxe/QcAcpiPilDxe.inf
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
     <LibraryClasses>
     NULL|AndromedaPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
