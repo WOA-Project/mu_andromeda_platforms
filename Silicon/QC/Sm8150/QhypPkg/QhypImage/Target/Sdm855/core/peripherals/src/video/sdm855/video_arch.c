@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/video/sdm855/video_arch.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/peripherals/src/video/sdm855/video_arch.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Video (Venus) chipset layer: secure SID registers, hardware version, halt,
   firmware / CPA / non-pixel range programming and clock enable.
@@ -13,7 +13,7 @@
 // Code
 //
 
-// Original: 0x8571fb30
+// Original: 0x85720040
 void
 video_program_sec_sid_registers (
   void
@@ -32,7 +32,7 @@ video_program_sec_sid_registers (
   (*(volatile uint32 *)0xAAE3028ULL) = 1;
 }
 
-// Original: 0x8571fbbc
+// Original: 0x857200cc
 uint32_t
 pil_video_read_hw_ver (
   void
@@ -41,7 +41,7 @@ pil_video_read_hw_ver (
   return (*(volatile uint32 *)0xAAE0000ULL);
 }
 
-// Original: 0x8571fbc8
+// Original: 0x857200d8
 void
 pil_video_halt (
   void
@@ -50,7 +50,7 @@ pil_video_halt (
   (*(volatile uint32 *)0xAAE3000ULL) = 16;
 }
 
-// Original: 0x8571fbe0
+// Original: 0x857200f0
 _Bool
 pil_video_is_halted (
   void
@@ -59,7 +59,7 @@ pil_video_is_halted (
   return ((*(volatile uint32 *)0xAAE3000ULL) >> 4) & 1;
 }
 
-// Original: 0x8571fbf4
+// Original: 0x85720104
 void
 pil_video_program_fw_vars (
   uintnt  fw_start,
@@ -70,7 +70,7 @@ pil_video_program_fw_vars (
   (*(volatile uint32 *)0xAAE102CULL) = fw_end;
 }
 
-// Original: 0x8571fc08
+// Original: 0x85720118
 void
 pil_video_program_cpa_vars (
   uintnt  cpa_start,
@@ -81,7 +81,7 @@ pil_video_program_cpa_vars (
   (*(volatile uint32 *)0xAAE1024ULL) = cpa_end;
 }
 
-// Original: 0x8571fc1c
+// Original: 0x8572012c
 void
 pil_video_program_nonpix_vars (
   uintnt  nonpix_start,
@@ -128,7 +128,7 @@ pil_video_program_nonpix_vars (
 /**
   Enables the video clocks needed for PIL; nothing to do on this target.
 
-  Original: 0x857206e0
+  Original: 0x85720bf0
 **/
 void
 pil_video_enable_clocks (
@@ -137,7 +137,7 @@ pil_video_enable_clocks (
 {
 }
 
-// Original: 0x8571fcc0
+// Original: 0x857201d0
 void
 pil_video_enable (
   void

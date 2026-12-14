@@ -2,7 +2,7 @@
   C types of the SC8180X hyp.elf (TZ.XF.5.7), generated from its DWARF by
   Tools/dw2h.py. Every layout is checked with static asserts. Do not edit.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -1188,29 +1188,6 @@ typedef unsigned long long size_t;
 
 typedef unsigned long long uint64_t;
 
-#if QHYP_SDM855
-struct qhee_FPT_v1_0 {
-  AC_ERROR_CODE    (*hypx_lock_region_func)(
-    const IAccessControl_vmidPermission *,
-    size_t,
-    uint64,
-    uint64,
-    uint32,
-    uint64 *
-    );
-  AC_ERROR_CODE    (*hypx_unlock_region_func)(
-    uint64 *
-    );
-  void             (*hypx_log_func)(
-    const char *,
-    ...
-    );
-  void             (*hypx_error_fatal_func)(
-    void
-    );
-};
-
-#else
 struct qhee_FPT_v1_0 {
   int              (*hypx_el2_map_func)(
     uint64,
@@ -1240,47 +1217,19 @@ struct qhee_FPT_v1_0 {
     );
 };
 
-#endif
-
-#if QHYP_SDM855
-_Static_assert (sizeof (struct qhee_FPT_v1_0) == 0x20, "qhee_FPT_v1_0");
-#else
 _Static_assert (sizeof (struct qhee_FPT_v1_0) == 0x30, "qhee_FPT_v1_0");
-#endif
 
-#if QHYP_SDM855
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_el2_map_func) == 0x0, "qhee_FPT_v1_0.hypx_el2_map_func");
-#endif
 
-#if QHYP_SDM855
-_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_lock_region_func) == 0x0, "qhee_FPT_v1_0.hypx_lock_region_func");
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_lock_region_func) == 0x8, "qhee_FPT_v1_0.hypx_lock_region_func");
-#endif
 
-#if QHYP_SDM855
-_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_unlock_region_func) == 0x8, "qhee_FPT_v1_0.hypx_unlock_region_func");
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_unlock_region_func) == 0x10, "qhee_FPT_v1_0.hypx_unlock_region_func");
-#endif
 
-#if QHYP_SDM855
-_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_log_func) == 0x10, "qhee_FPT_v1_0.hypx_log_func");
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_log_func) == 0x18, "qhee_FPT_v1_0.hypx_log_func");
-#endif
 
-#if QHYP_SDM855
-_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_error_fatal_func) == 0x18, "qhee_FPT_v1_0.hypx_error_fatal_func");
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_error_fatal_func) == 0x20, "qhee_FPT_v1_0.hypx_error_fatal_func");
-#endif
 
-#if QHYP_SDM855
-#else
 _Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_get_secstate_func) == 0x28, "qhee_FPT_v1_0.hypx_get_secstate_func");
-#endif
 
 union __anon_qhee_fpt_t {
   struct qhee_FPT_v1_0    fpt_v1_0;
@@ -1301,17 +1250,6 @@ _Static_assert (__builtin_offsetof (struct __anon_IAccessControl_vmidPermission,
 _Static_assert (__builtin_offsetof (struct __anon_IAccessControl_vmidPermission, perm) == 0x4, "__anon_IAccessControl_vmidPermission.perm");
 
 struct hypx_FPT_v1_0 {
- #if QHYP_SDM855
-  uint64    (*hypx_smc_callback)(
-    uint64,
-    uint64,
-    uint64,
-    uint64,
-    uint64,
-    uint64,
-    uint64
-    );
- #else
   uint64    (*hypx_smc_callback)(
     uint64,
     uint64,
@@ -1324,7 +1262,23 @@ struct hypx_FPT_v1_0 {
     uint64 *,
     uint64 *
     );
- #endif
+ #if QHYP_SDM855
+  // SM8150 TZ.XF.5.2-577283 also passes the PIL processor.
+  int    (*pil_bringup_callback)(
+    uint64,
+    uint64,
+    uint32
+    );
+  int    (*pil_teardown_callback)(
+    uint64,
+    uint64,
+    uint32
+    );
+  int    (*pil_set_state_callback)(
+    uint32,
+    uint32
+    );
+ #else
   int    (*pil_bringup_callback)(
     uint64,
     uint64
@@ -1336,6 +1290,7 @@ struct hypx_FPT_v1_0 {
   int    (*pil_set_state_callback)(
     uint32
     );
+ #endif
 };
 
 _Static_assert (sizeof (struct hypx_FPT_v1_0) == 0x20, "hypx_FPT_v1_0");
@@ -5049,35 +5004,45 @@ enum __anon_secboot_fuse_info_used_type {
 };
 
 enum __anon_tz_pil_proc_e_type {
-  TZ_PIL_AUTH_MODEM_PROC       = 0,
-  TZ_PIL_AUTH_QDSP6_PROC       = 1,
-  TZ_PIL_AUTH_SPS_PROC         = 2,
-  TZ_PIL_AUTH_EXEC             = 3,
-  TZ_PIL_AUTH_MODEM_SW_PROC    = 4,
-  TZ_PIL_AUTH_MODEM_FW_PROC    = 5,
-  TZ_PIL_AUTH_WLAN_PROC        = 6,
-  TZ_PIL_AUTH_SEC_APP          = 7,
-  TZ_PIL_AUTH_GNSS_PROC        = 8,
-  TZ_PIL_AUTH_VIDEO_PROC       = 9,
-  TZ_PIL_AUTH_VPU_PROC         = 10,
-  TZ_PIL_AUTH_BCSS_PROC        = 11,
-  TZ_PIL_AUTH_SSC_PROC         = 12,
-  TZ_PIL_AUTH_GPU_UCODE_PROC   = 13,
-  TZ_PIL_AUTH_SPSS_PROC        = 14,
-  TZ_PIL_AUTH_IPA_GSI_PROC     = 15,
-  TZ_PIL_AUTH_SEC_TEE          = 16,
-  TZ_PIL_AUTH_SEC_LIB          = 17,
-  TZ_PIL_AUTH_CDSP_PROC        = 18,
-  TZ_PIL_AUTH_GSI_QUP_PROC     = 19,
-  TZ_PIL_AUTH_UEFIFV_PROC      = 20,
-  TZ_PIL_AUTH_ABLFV_PROC       = 21,
-  TZ_PIL_AUTH_ACPI             = 22,
-  TZ_PIL_AUTH_NPU_PROC         = 23,
-  TZ_PIL_AUTH_EXT_DSP_PROC     = 24,
-  TZ_PIL_AUTH_DAM_APP_PROC     = 25,
-  TZ_PIL_AUTH_CVP_PROC         = 26,
-  TZ_PIL_AUTH_IPA_UC_PROC      = 27,
+  TZ_PIL_AUTH_MODEM_PROC     = 0,
+  TZ_PIL_AUTH_QDSP6_PROC     = 1,
+  TZ_PIL_AUTH_SPS_PROC       = 2,
+  TZ_PIL_AUTH_EXEC           = 3,
+  TZ_PIL_AUTH_MODEM_SW_PROC  = 4,
+  TZ_PIL_AUTH_MODEM_FW_PROC  = 5,
+  TZ_PIL_AUTH_WLAN_PROC      = 6,
+  TZ_PIL_AUTH_SEC_APP        = 7,
+  TZ_PIL_AUTH_GNSS_PROC      = 8,
+  TZ_PIL_AUTH_VIDEO_PROC     = 9,
+  TZ_PIL_AUTH_VPU_PROC       = 10,
+  TZ_PIL_AUTH_BCSS_PROC      = 11,
+  TZ_PIL_AUTH_SSC_PROC       = 12,
+  TZ_PIL_AUTH_GPU_UCODE_PROC = 13,
+  TZ_PIL_AUTH_SPSS_PROC      = 14,
+  TZ_PIL_AUTH_IPA_GSI_PROC   = 15,
+  TZ_PIL_AUTH_SEC_TEE        = 16,
+  TZ_PIL_AUTH_SEC_LIB        = 17,
+  TZ_PIL_AUTH_CDSP_PROC      = 18,
+  TZ_PIL_AUTH_GSI_QUP_PROC   = 19,
+  TZ_PIL_AUTH_UEFIFV_PROC    = 20,
+  TZ_PIL_AUTH_ABLFV_PROC     = 21,
+  TZ_PIL_AUTH_ACPI           = 22,
+  TZ_PIL_AUTH_NPU_PROC       = 23,
+  TZ_PIL_AUTH_EXT_DSP_PROC   = 24,
+  TZ_PIL_AUTH_DAM_APP_PROC   = 25,
+  TZ_PIL_AUTH_CVP_PROC       = 26,
+  TZ_PIL_AUTH_IPA_UC_PROC    = 27,
+ #if QHYP_SDM855
+  //
+  // SM8150 TZ.XF.5.2-577283 adds two processors (stock names unknown: the
+  // image has no symbols).
+  //
+  TZ_PIL_AUTH_PROC_28          = 28,
+  TZ_PIL_AUTH_PROC_29          = 29,
+  TZ_PIL_AUTH_UNSUPPORTED_PROC = 30,
+ #else
   TZ_PIL_AUTH_UNSUPPORTED_PROC = 28,
+ #endif
 };
 
 enum __anon_pil_mem_owner_t {
@@ -9496,6 +9461,20 @@ _Static_assert (__builtin_offsetof (struct __anon_pm_reg_data_type, sid) == 0x0,
 _Static_assert (__builtin_offsetof (struct __anon_pm_reg_data_type, val) == 0x1, "__anon_pm_reg_data_type.val");
 
 _Static_assert (__builtin_offsetof (struct __anon_pm_reg_data_type, addr) == 0x4, "__anon_pm_reg_data_type.addr");
+
+#if QHYP_SDM855
+
+// SM8150 TZ.XF.5.2-577283: a PMIC peripheral the secure UI takes away from HLOS (no stock name).
+struct __anon_pm_sui_periph_type {
+  uint32    sid;
+  uint32    periph;
+};
+
+_Static_assert (sizeof (struct __anon_pm_sui_periph_type) == 0x8, "__anon_pm_sui_periph_type");
+
+_Static_assert (__builtin_offsetof (struct __anon_pm_sui_periph_type, periph) == 0x4, "__anon_pm_sui_periph_type.periph");
+
+#endif
 
 enum __anon_439a2 {
   PM_OFF     = 0,
@@ -14258,17 +14237,6 @@ typedef struct __anon_DEVCFG_TARGET_INFO DEVCFG_TARGET_INFO;
 
 typedef long long int int64;
 
-#if QHYP_SDM855
-typedef uint64 (*hypxSMCHandler)(
-  uint64,
-  uint64,
-  uint64,
-  uint64,
-  uint64,
-  uint64,
-  uint64
-  );
-#else
 typedef uint64 (*hypxSMCHandler)(
   uint64,
   uint64,
@@ -14281,7 +14249,6 @@ typedef uint64 (*hypxSMCHandler)(
   uint64 *,
   uint64 *
   );
-#endif
 
 typedef uint64 (*hypxTVMHandler)(
   uint64
@@ -14615,6 +14582,9 @@ typedef struct __anon_smem_targ_info_type smem_targ_info_type;
 typedef void *DALSYSSyncHandle;
 
 typedef struct __anon_pm_reg_data_type pm_reg_data_type;
+#if QHYP_SDM855
+typedef struct __anon_pm_sui_periph_type pm_sui_periph_type;
+#endif
 
 typedef enum __anon_Spmi_AccessPriority Spmi_AccessPriority;
 
@@ -15189,7 +15159,8 @@ _Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_modules
 _Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_modules_VA_end) == 0x88, "__anon_rtic_mp_data_t.kernel_modules_VA_end");
 
 struct __anon_mp_hlos_kernel_specs_t {
-  const char                      linux_banner_content[256];
+  // 0x200 since SM8150 TZ.XF.5.2-577283 (was 0x100).
+  const char                      linux_banner_content[512];
   const long long unsigned int    linux_banner_el1_va;
   const long long unsigned int    linux_banner_size;
   const long long unsigned int    linux_kernel_module_base_va;
@@ -15203,19 +15174,19 @@ struct __anon_mp_hlos_kernel_specs_t {
   const long long unsigned int    linux_per_cpu_offset_va;
 };
 
-_Static_assert (sizeof (struct __anon_mp_hlos_kernel_specs_t) == 0x238, "__anon_mp_hlos_kernel_specs_t");
+_Static_assert (sizeof (struct __anon_mp_hlos_kernel_specs_t) == 0x338, "__anon_mp_hlos_kernel_specs_t");
 _Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_content) == 0x0, "__anon_mp_hlos_kernel_specs_t.linux_banner_content");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_el1_va) == 0x100, "__anon_mp_hlos_kernel_specs_t.linux_banner_el1_va");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_size) == 0x108, "__anon_mp_hlos_kernel_specs_t.linux_banner_size");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_base_va) == 0x110, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_base_va");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_size) == 0x118, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_size");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, vectors_el1_va) == 0x120, "__anon_mp_hlos_kernel_specs_t.vectors_el1_va");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_offset_le) == 0x128, "__anon_mp_hlos_kernel_specs_t.kernel_offset_le");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_size_le) == 0x130, "__anon_mp_hlos_kernel_specs_t.kernel_size_le");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, is_checkable_kernel) == 0x138, "__anon_mp_hlos_kernel_specs_t.is_checkable_kernel");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, mpgen_message) == 0x139, "__anon_mp_hlos_kernel_specs_t.mpgen_message");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_entry_task_va) == 0x228, "__anon_mp_hlos_kernel_specs_t.linux_entry_task_va");
-_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_per_cpu_offset_va) == 0x230, "__anon_mp_hlos_kernel_specs_t.linux_per_cpu_offset_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_el1_va) == 0x200, "__anon_mp_hlos_kernel_specs_t.linux_banner_el1_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_size) == 0x208, "__anon_mp_hlos_kernel_specs_t.linux_banner_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_base_va) == 0x210, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_base_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_size) == 0x218, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, vectors_el1_va) == 0x220, "__anon_mp_hlos_kernel_specs_t.vectors_el1_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_offset_le) == 0x228, "__anon_mp_hlos_kernel_specs_t.kernel_offset_le");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_size_le) == 0x230, "__anon_mp_hlos_kernel_specs_t.kernel_size_le");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, is_checkable_kernel) == 0x238, "__anon_mp_hlos_kernel_specs_t.is_checkable_kernel");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, mpgen_message) == 0x239, "__anon_mp_hlos_kernel_specs_t.mpgen_message");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_entry_task_va) == 0x328, "__anon_mp_hlos_kernel_specs_t.linux_entry_task_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_per_cpu_offset_va) == 0x330, "__anon_mp_hlos_kernel_specs_t.linux_per_cpu_offset_va");
 
 struct __anon_mp_feature_locator_t {
   const unsigned int    offset;
@@ -15250,17 +15221,17 @@ struct __anon_mp_rtic_header_t {
   mp_feature_discovery_t          feature_discovery[];
 };
 
-_Static_assert (sizeof (struct __anon_mp_rtic_header_t) == 0x2b0, "__anon_mp_rtic_header_t");
+_Static_assert (sizeof (struct __anon_mp_rtic_header_t) == 0x3b0, "__anon_mp_rtic_header_t");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, marker_str) == 0x0, "__anon_mp_rtic_header_t.marker_str");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, mpgen_interface_ver) == 0x18, "__anon_mp_rtic_header_t.mpgen_interface_ver");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, mpgen_ver) == 0x1c, "__anon_mp_rtic_header_t.mpgen_ver");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, whole_rtic_size) == 0x2c, "__anon_mp_rtic_header_t.whole_rtic_size");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, created_tmstmp) == 0x30, "__anon_mp_rtic_header_t.created_tmstmp");
 _Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, hks) == 0x38, "__anon_mp_rtic_header_t.hks");
-_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, features) == 0x270, "__anon_mp_rtic_header_t.features");
-_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, num_discovery_items) == 0x2a8, "__anon_mp_rtic_header_t.num_discovery_items");
-_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, featture_discovery_size) == 0x2ac, "__anon_mp_rtic_header_t.featture_discovery_size");
-_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, feature_discovery) == 0x2b0, "__anon_mp_rtic_header_t.feature_discovery");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, features) == 0x370, "__anon_mp_rtic_header_t.features");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, num_discovery_items) == 0x3a8, "__anon_mp_rtic_header_t.num_discovery_items");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, featture_discovery_size) == 0x3ac, "__anon_mp_rtic_header_t.featture_discovery_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, feature_discovery) == 0x3b0, "__anon_mp_rtic_header_t.feature_discovery");
 
 struct __anon_mp_section_t {
   const unsigned char             name[24];

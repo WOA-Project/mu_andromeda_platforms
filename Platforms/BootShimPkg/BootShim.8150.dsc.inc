@@ -47,8 +47,8 @@
   DEFINE HYP_ENTRY_ADDR          = 0x85710000
   DEFINE HYP_IMAGE_BASE          = 0x85711000
 !if $(QHYP_TARGET) == Sdm855
-  DEFINE HYP_IMAGE_LIMIT         = 0x858BD000
-  DEFINE HYP_RUNTIME_END         = 0x85961000
+  DEFINE HYP_IMAGE_LIMIT         = 0x858BE000
+  DEFINE HYP_RUNTIME_END         = 0x85962000
   DEFINE QHYP_SOC_FLAGS          = -DQHYP_SDM855=1
 !elseif $(QHYP_TARGET) == Sdm1000
   DEFINE HYP_IMAGE_LIMIT         = 0x858C1000
@@ -138,6 +138,18 @@
   # Qhyp, built as in QhypPkg/QhypPkg.dsc. Pin -march to the standalone
   # default so the platform-wide -march does not change its code.
   #
+  # <BuildOptions> in a component's scope do not reach the libraries linked
+  # into it: BaseTools only applies them to a module that is itself listed in
+  # [Components]. QhypTargetLib is therefore listed too, with the same
+  # options, so that it is also built with QHYP_SOC_FLAGS (QhypPkg.dsc gets
+  # this from its platform-wide [BuildOptions]).
+  #
+  QhypPkg/QhypImage/Target/$(QHYP_TARGET)/QhypTargetLib.inf {
+    <BuildOptions>
+      CLANGPDB:*_*_AARCH64_CC_FLAGS = -march=armv8-a $(QHYP_SOC_FLAGS)
+      CLANGPDB:*_*_AARCH64_PP_FLAGS = $(QHYP_SOC_FLAGS)
+  }
+
   QhypPkg/QhypImage/QhypImage.inf {
     <LibraryClasses>
       QhypTargetLib|QhypPkg/QhypImage/Target/$(QHYP_TARGET)/QhypTargetLib.inf

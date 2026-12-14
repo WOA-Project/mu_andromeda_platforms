@@ -4,7 +4,7 @@
   The DSC passes one of these (QHYP_TARGET in QhypPkg.dsc):
 
     QHYP_SDM1000  SC8180X ("1000"), stock TZ.XF.5.7-00182
-    QHYP_SDM855   SM8150 ("855"),   stock TZ.XF.5.2.2-00117
+    QHYP_SDM855   SM8150 ("855"),   stock TZ.XF.5.2-577283
 
   Without either, the SDM1000 build is selected. Code that differs between
   the two stock builds is wrapped in #if QHYP_SDM855 / #if QHYP_SDM1000.

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMU_Secure_Camera.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMU_Secure_Camera.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Secure camera and display SMMU support: switching camera and display masters
   between secure and non-secure context banks, and the dynamic configuration
@@ -80,52 +80,52 @@ find_cb_index (
 // Data
 //
 
-/* 0x8575fc38 HYP_CODE2 */
+/* 0x85760d38 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_SMMU_SetGPUPowerDownFlag = { .smc_id = 0x2000908, .param_id = 1, .func = SMMU_SetGPUPowerDownFlag };
 
-/* 0x8575fc50 HYP_CODE2 */
+/* 0x85760d50 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_SMMU_DynamicCfgSyscall = { .smc_id = 0x2000c18, .param_id = 0x84, .func = SMMU_DynamicCfgSyscall };
 
-/* 0x8574af88 HYP_CODE1 */
+/* 0x8574c158 HYP_CODE1 */
 static const uint32  g_vfe_sids[1] = { 0x86200840 };
 
-/* 0x8574af8c HYP_CODE1 */
+/* 0x8574c15c HYP_CODE1 */
 static const uint32  g_disp_cpz_sids[1] = { 0x84200801 };
 
-/* 0x8574af90 HYP_CODE1 */
+/* 0x8574c160 HYP_CODE1 */
 static const uint32  g_disp_hlos_sid[1] = { 0x84200800 };
 
-/* 0x85760d40 HYP_RW */
+/* 0x85761d44 HYP_RW */
 static int  g_hlos_ns_disp_cb_idx = -1;
 
-/* 0x85760d44 HYP_RW */
+/* 0x85761d48 HYP_RW */
 static int  g_camss_cpp_s1_cb_idx = -1;
 
-/* 0x85760d48 HYP_RW */
+/* 0x85761d4c HYP_RW */
 static int  g_cpp_rot_s1_cb_idx = -1;
 
-/* 0x85760d1c HYP_RW */
+/* 0x85761d1c HYP_RW */
 static uint32  EXT_DSP_PCIE0_SID = 0x80001dfe;
 
-/* 0x85760d20 HYP_RW */
+/* 0x85761d20 HYP_RW */
 static uint32  EXT_DSP_PCIE1_SID = 0x80001e7e;
 
-/* 0x85760d38 HYP_RW */
+/* 0x85761d3c HYP_RW */
 static uint32  g_camss_cpp_sid_raw = 0x7fffffff;
 
-/* 0x85760d3c HYP_RW */
+/* 0x85761d40 HYP_RW */
 static uint32  g_cpp_rot_sid_raw = 0x7fffffff;
 
-/* 0x858abad0 HYP_ZI */
+/* 0x858acb50 HYP_ZI */
 static SMMUSecState_t  g_sec_state;
 
-/* 0x858abad8 HYP_ZI */
+/* 0x858acb58 HYP_ZI */
 static uint32  *g_ext_dsp_sid_1;
 
-/* 0x858abae0 HYP_ZI */
+/* 0x858acb60 HYP_ZI */
 static uint32  *g_ext_dsp_sid_2;
 
-/* 0x858abae8 HYP_ZI */
+/* 0x858acb68 HYP_ZI */
 static uint32  g_ext_dsp_is_secure;
 
 //
@@ -135,7 +135,7 @@ static uint32  g_ext_dsp_is_secure;
 /**
   Whether the display SIDs are currently secure.
 
-  Original: 0x8571e260
+  Original: 0x8571e650
 **/
 boolean
 SMMU_Is_Secure_Display_Active (
@@ -207,7 +207,7 @@ SMMU_SidEqual (
   Find the non-secure context bank of a VM and type, and on the way record
   the HLOS display, CPP and rotator context banks.
 
-  Original: 0x8571f478
+  Original: 0x8571f988
 **/
 static void
 find_cb_index (
@@ -435,18 +435,20 @@ SMMUSecureModeSwitch (
   uint32              sid_list_size
   )
 {
-  /* 0x85760d24 HYP_RW */
+  /* 0x85761d28 HYP_RW */
   static int  hlos_vfe_s1_cb_idx = -1;
-  /* 0x85760d28 HYP_RW */
+  /* 0x85761d2c HYP_RW */
   static int  cp_disp_s1_cb_idx = -1;
-  /* 0x85760d2c HYP_RW */
+  /* 0x85761d30 HYP_RW */
   static int  cp_sec_cam_s2_cb_idx = -1;
-  /* 0x85760d30 HYP_RW */
+  /* 0x85761d34 HYP_RW */
   static int  cp_sec_cam_prev_s2_cb_idx = -1;
-  /* 0x85760d34 HYP_RW */
+  /* 0x85761d38 HYP_RW */
   static int  cp_sec_disp_s2_cb_idx = -1;
-  /* 0x858abaec HYP_ZI */
+  /* 0x858acb6c HYP_ZI */
   static int  soc_version;
+  /* 0x85761d38 HYP_RW */
+  static int  secdisp_config_pmic = -1;
 
   IxErrnoType               ret;
   SMMUSecState_t            mode_mask;
@@ -465,6 +467,9 @@ SMMUSecureModeSwitch (
   uint32                    *sid_list_copy;
   SMMUAddr_t                baseVirtAddr;
   int                       status;
+  DevCfgMemAddr             hProp[2];
+  DALSYSPropertyVar         prop_var;
+  pm_err_flag_type          pm_err;
 
   num_sids = sid_list_size / sizeof (uint32);
   tz_fail  = FALSE;
@@ -529,6 +534,22 @@ SMMUSecureModeSwitch (
       g_cpp_rot_s1_cb_idx
       );
     return E_FAILURE;
+  }
+
+  //
+  // Whether the secure UI also takes the PMIC peripherals away from HLOS
+  // (OEM devcfg, looked up once).
+  //
+  if (secdisp_config_pmic == -1) {
+    if (DALSYS_GetDALPropertyHandleStrEx ("secdisp_config", hProp, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
+      HYP_LOGN (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Could not find oem secdisp_config devcfg");
+      secdisp_config_pmic = 0;
+    } else if (DALSYS_GetPropertyValue (hProp, "secdisp_config_pmic", 0, &prop_var) != DAL_SUCCESS) {
+      HYP_LOGN (HYP_LOG_ERROR, "SMMUSecureModeSwitch: Could not find secdisp_config_pmic property");
+      secdisp_config_pmic = 0;
+    } else {
+      secdisp_config_pmic = (int)prop_var.Val.dwVal;
+    }
   }
 
   //
@@ -674,6 +695,13 @@ SMMUSecureModeSwitch (
                       );
       if (status == 0) {
         if (mode_mask == SMMU_SEC_DISP) {
+          if (secdisp_config_pmic) {
+            pm_err = pm_app_sui_protect_pmic (FALSE);
+            if (pm_err != PM_ERR_FLAG_SUCCESS) {
+              HYP_LOGN (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Failed to Unprotect PMIC regions on SUI exit, Reason=%d", pm_err);
+            }
+          }
+
           SMMUSecureModeSwitchMapMisr ();
         }
 
@@ -800,6 +828,13 @@ SMMUSecureModeSwitch (
           if (VMUnmap (AC_VM_HLOS, MDP_WB_2_WB_BASE, MDP_WB_2_WB_SIZE) != E_SUCCESS) {
             HYP_LOGN (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Failed to unmap MDP_WB_2_WB_BASE space from HLOS Stage 2");
           }
+
+          if (secdisp_config_pmic) {
+            pm_err = pm_app_sui_protect_pmic (TRUE);
+            if (pm_err != PM_ERR_FLAG_SUCCESS) {
+              HYP_LOGN (HYP_LOG_FATAL, "SMMUSecureModeSwitch: Failed to Protect PMIC regions on SUI entry, Reason=%d", pm_err);
+            }
+          }
         }
 
         ret = E_SUCCESS;
@@ -822,7 +857,7 @@ cleanup:
 
   @return 0, or 0xFFFFFFFFFFFFFFFE with the error in rsp->data[0].
 
-  Original: 0x8571e2b0
+  Original: 0x8571e6a0
 **/
 uint64
 SMMU_DynamicCfgSyscall (
@@ -924,7 +959,7 @@ exit:
 /**
   GPU power down notification: not supported.
 
-  Original: 0x8571f0fc
+  Original: 0x8571f60c
 **/
 uint64
 SMMU_SetGPUPowerDownFlag (
@@ -946,7 +981,7 @@ SMMU_SetGPUPowerDownFlag (
   @retval 2           A SID is still programmed in an SMR.
   @retval E_BAD_DATA  The SIDs are not in the configuration.
 
-  Original: 0x8571f104
+  Original: 0x8571f614
 **/
 int
 SMMU_Config_Ext_DSP (

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfigInfo.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfigInfo.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   SMMU configuration access: device config entry lookup by SoC version, GPU
   aperture and PRR programming, TLB and interrupt info tables, and TZ / SMMU
@@ -56,13 +56,13 @@ validate_and_program_pair (
 // them in the image.
 //
 
-/* 0x85766418 HYP_RW */
+/* 0x85767508 HYP_RW */
 struct smmu_tlb_info_s  smmu_tlb_info_table[2] = {
   { .num_flows = 0, .max_tc1_tlb = 0,     .max_tc1_bfb = 0,    .max_tc2_bfb = 0    },
   { .num_flows = 2, .max_tc1_tlb = 0x120, .max_tc1_bfb = 0x60, .max_tc2_bfb = 0x30 },
 };
 
-/* 0x85766438 HYP_RW: context bank interrupt (bits 15:0) and context bank
+/* 0x85767528 HYP_RW: context bank interrupt (bits 15:0) and context bank
    index (bits 31:16) per SMMU, terminated by 0xFFFFFFFF. */
 SMMU_CBIntrInfo_t  aSMMU_CBIntrInfo[2] = {
   {
@@ -81,7 +81,7 @@ SMMU_CBIntrInfo_t  aSMMU_CBIntrInfo[2] = {
   },
 };
 
-/* 0x85766500 HYP_RW: global fault status bit to SMMU device (-1: none). */
+/* 0x857675f0 HYP_RW: global fault status bit to SMMU device (-1: none). */
 SMMU_GlbFaultMap_t  aSMMU_GlbFault2DevID[13] = {
   { .bitPos = 0,  .devID = (SMMUDeviceId_t)-1 },
   { .bitPos = 1,  .devID = (SMMUDeviceId_t)-1 },
@@ -110,12 +110,12 @@ tcu_tlb_info_t  TcuTlbInfo_SMMU_APPS[4];
 /* No address: declared in the stock debug info, not placed in the image. */
 tcu_tlb_info_t  TcuTlbInfo_SMMU_GPU[4];
 
-/* 0x85766568 HYP_RW */
+/* 0x85767658 HYP_RW */
 SMMU_Clock_t  aSMMUClocks[2] = {
   { .szClkName = "gcc_mmu_tcu_clk" }, { .szClkName = "gpucc_gpu_smmu_clk" }
 };
 
-/* 0x85766588 HYP_RW */
+/* 0x85767678 HYP_RW */
 static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4] = {
   { .reg_addr = 0x2c60000, .cb_idx = 0xffffffff },
   { .reg_addr = 0x2c60004, .cb_idx = 0xffffffff },
@@ -131,7 +131,7 @@ static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4] = {
   Returns the configuration entry of an SMMU instance, from the table that
   matches the SoC hardware version.
 
-  Original: 0x85729974. Also inlined into smmu_tz_dyn_gpu_aper_reg_syscall
+  Original: 0x8572a170. Also inlined into smmu_tz_dyn_gpu_aper_reg_syscall
   and SMMU_Program_GPU_PRR in stock.
 **/
 __attribute__ ((always_inline))
@@ -157,7 +157,7 @@ SMMU_GetDeviceConfigEntry (
   Each reg_cb_pair_n packs two (context bank, aperture register) pairs:
   cb1 in bits 7:0, reg1 in 15:8, cb2 in 23:16, reg2 in 31:24.
 
-  Original: 0x85729844
+  Original: 0x8572a040
 **/
 int
 smmu_tz_dyn_gpu_aper_reg_syscall (
@@ -237,7 +237,7 @@ SMMU_HAL_CTX_BANK0_OFFSET (
   Points GPU aperture register reg_idx at S1 context bank cb_idx, when the
   bank is an S1 bank and the register exists.
 
-  Original: 0x857299b8
+  Original: 0x8572a1b4
 **/
 static void
 validate_and_program_pair (
@@ -269,7 +269,7 @@ validate_and_program_pair (
   @retval -1 .. -4            OEM devcfg handle or property missing.
   @retval SMMU_GPU_CLOCK_ERR  SMMU clock failure.
 
-  Original: 0x85729a6c
+  Original: 0x8572a268
 **/
 int
 SMMU_Program_GPU_PRR (
@@ -345,7 +345,7 @@ SMMU_Program_GPU_PRR (
 /**
   Programs the GPU aperture control registers.
 
-  Original: 0x85729c14
+  Original: 0x8572a410
 **/
 void
 SMMU_ProgramGPUAPRegisters (
@@ -360,7 +360,7 @@ SMMU_ProgramGPUAPRegisters (
 /**
   Returns the number of secure SMMU masters.
 
-  Original: 0x85729c34
+  Original: 0x8572a430
 **/
 uint32
 SMMU_GetMaxSecureMIDs (
@@ -373,7 +373,7 @@ SMMU_GetMaxSecureMIDs (
 /**
   Maps a TZ device to the SMMU instance that translates it.
 
-  Original: 0x85729c3c
+  Original: 0x8572a438
 **/
 SMMUDeviceId_t
 SMMU_map_tzDev_to_smmuDev (
@@ -404,7 +404,7 @@ SMMU_map_tzDev_to_smmuDev (
 /**
   Maps an SMMU instance back to its TZ device (only the GPU SMMU has one).
 
-  Original: 0x85729c5c
+  Original: 0x8572a458
 **/
 tz_device_e_type
 SMMU_map_smmuDev_to_tzDev (

@@ -6,7 +6,7 @@
   stock routines (compiled C in stock, kept as assembly here so the port's
   compiler flags cannot change them):
     SDM1000: SC8180X hyp.elf (TZ.XF.5.7), 0x85758c00..0x8575936c.
-    SDM855:  SM8150 hyp.elf (TZ.XF.5.2.2), 0x85741318..0x85741918, from
+    SDM855:  SM8150 hyp.elf (TZ.XF.5.2-577283), 0x857426b8..0x85742cb8, from
              ssg/securemsm/trustzone/qsee/mink/libstd/src.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent

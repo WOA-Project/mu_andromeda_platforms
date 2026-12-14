@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfig.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfig.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
 
   SMMU instance configuration: per-device context bank layout, master SID
   assignments and device config tables (V1 and V2 silicon).
@@ -9,10 +9,10 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* 0x8574dbb8 HYP_CODE1 */
+/* 0x8574efd0 HYP_CODE1 */
 const uint8_t  CB_AVAIL = 1;
 
-/* 0x857665c8 HYP_RW */
+/* 0x857676b8 HYP_RW */
 SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
   {
     .baseVirtAddr        = 0x15000000,
@@ -623,7 +623,7 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
         .eCBType        = SMMU_CB_S2_CTX,
         .uIPABitWidth   = 0x24,
         .uNumCfgSIDs    = 1,
-        .uMaskedSIDs    = { 0x80000643 }
+        .uMaskedSIDs    = { 0x80000642 }
       },
       {
         .clientVMID     = AC_VM_WLAN_COPYENG,
@@ -632,7 +632,7 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
         .eCBType        = SMMU_CB_S2_CTX,
         .uIPABitWidth   = 0x24,
         .uNumCfgSIDs    = 1,
-        .uMaskedSIDs    = { 0x80000642 }
+        .uMaskedSIDs    = { 0x80000643 }
       },
       {
         .clientVMID     = RESERVED2,
@@ -1294,7 +1294,7 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
   }
 };
 
-/* 0x8576bcb0 HYP_RW */
+/* 0x8576cda0 HYP_RW */
 SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
   {
     .baseVirtAddr        = 0x15000000,
@@ -2562,17 +2562,17 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
   }
 };
 
-/* 0x85771398 HYP_RW */
+/* 0x85772488 HYP_RW */
 SMMUConfig_t  smmuConfigInfo[1] = {
   { .numDevices = 2, .SMMUDeviceConfig = &smmuDeviceConfigData }
 };
 
-/* 0x857713a8 HYP_RW */
+/* 0x85772498 HYP_RW */
 SMMUConfig_t  smmuConfigInfoV2[1] = {
   { .numDevices = 2, .SMMUDeviceConfig = &smmuDeviceConfigDataV2 }
 };
 
-/* 0x857713b8 HYP_RW */
+/* 0x857724a8 HYP_RW */
 smmu_master_sid_info_t  smmu_master_sid_info[9] = {
   { .masterId = SMMU_MASTER_QUP0_HLOS_GSI,    .devid = SMMU_APPS_TCU, .uMaskedSID = 0x800000d6 },
   { .masterId = SMMU_MASTER_QUP0_HLOS_SE,     .devid = SMMU_APPS_TCU, .uMaskedSID = 0x800000c3 },
@@ -2584,7 +2584,7 @@ smmu_master_sid_info_t  smmu_master_sid_info[9] = {
   { .masterId = SMMU_MASTER_QUP_SSC_HLOS_SE,  .devid = SMMU_APPS_TCU, .uMaskedSID = 0x800004e3 }
 };
 
-/* 0x85771448 HYP_RW */
+/* 0x85772538 HYP_RW */
 smmu_dev_cb_info_t  smmu_dev_cb_info[2] = {
   { .cb_info   = {
           { .available = 1, .cb_idx = 0x42 }, { .cb_idx = 0x50 }

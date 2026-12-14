@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp_smc.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp_smc.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Kernel protection syscalls: the DTB/MP (memory protection) data handoff
   from ABL, the HLOS EL2 report region and the start of HLOS memory

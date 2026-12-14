@@ -6,7 +6,7 @@
   parsed and, on secure devices with debug disabled, every list containing a
   read of memory not mapped to HLOS is overwritten with NOP descriptors.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockPIL.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockPIL.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Clock and reset sequences for the peripheral processors brought up by the
   PIL (LPASS, SSC, SPSS, Turing/CDSP).
@@ -59,7 +59,7 @@
     }                                                                        \
   }
 
-/* 0x858bb480 HYP_ZI */
+/* 0x858bc600 HYP_ZI */
 static ChipInfoVersionType  eChipInfoVersion;
 
 //
@@ -222,7 +222,7 @@ Setup_TURINGProcessor (
   Turn on the clocks a peripheral processor needs before its image is
   loaded. FALSE if a clock fails to turn on or the processor is unknown.
 
-  Original: 0x85733fec
+  Original: 0x85734a0c
 **/
 boolean
 Clock_SetupProcessor (
@@ -274,7 +274,7 @@ Enable_SPSSProcessor (
   Start a peripheral processor. The Q6 start sequences wait up to 1 s for
   the core to report it is running; as in stock, a timeout is not reported.
 
-  Original: 0x85734a78
+  Original: 0x85735498
 **/
 boolean
 Clock_EnableProcessor (
@@ -616,11 +616,10 @@ Reset_TURINGProcessor (
 }
 
 /**
-  Put a peripheral processor back into reset, after letting the QUP
-  driver handle the subsystem restart. FALSE if the processor is unknown or
-  its NoC does not drain.
+  Put a peripheral processor back into reset. FALSE if the processor is
+  unknown or its NoC does not drain.
 
-  Original: 0x85734bb4
+  Original: 0x857355d4
 **/
 boolean
 Clock_ResetProcessor (
@@ -630,7 +629,6 @@ Clock_ResetProcessor (
   boolean  bRetVal;
 
   eChipInfoVersion = ChipInfo_GetChipVersion ();
-  hyp_blsp_handle_ssr (eProcessorType);
 
   bRetVal = FALSE;
 

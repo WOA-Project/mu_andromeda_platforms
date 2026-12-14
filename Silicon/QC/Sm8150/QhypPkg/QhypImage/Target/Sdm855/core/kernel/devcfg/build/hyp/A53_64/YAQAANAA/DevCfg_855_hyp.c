@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/devcfg/build/hyp/A53_64/YAQAANAA/DevCfg_855_hyp.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+  QHYP port of core/kernel/devcfg/build/hyp/A53_64/YAQAANAA/DevCfg_855_hyp.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
 
   In-image SoC device configuration: the DAL property blob, its structure
   pointers and the driver list.
@@ -12,7 +12,7 @@
 static SMMUImplDef1ConfigEntry_t  devcfg_0;
 static SMMUImplDef1ConfigEntry_t  devcfg_1;
 
-/* 0x857432d0 HYP_CODE1 */
+/* 0x85744330 HYP_CODE1 */
 const DALSYSPropStructTblType  DALPROP_StructPtrs_855_hyp[236] = {
   { .dwSize = 0x4a0, .pStruct = &devcfg_0                          },
   { .dwSize = 0x4a0, .pStruct = &devcfg_1                          },
@@ -251,7 +251,7 @@ const DALSYSPropStructTblType  DALPROP_StructPtrs_855_hyp[236] = {
   { .dwSize = 8,     .pStruct = &IORT_TABLE_855_hyp                }
 };
 
-/* 0x85744190 HYP_CODE1 */
+/* 0x857451f0 HYP_CODE1 */
 const uint32  DALPROP_PropBin_855_hyp[927] = {
   0xe7c,
   0x20,
@@ -1182,7 +1182,7 @@ const uint32  DALPROP_PropBin_855_hyp[927] = {
   0xff00ff00
 };
 
-/* 0x85745010 HYP_CODE1 */
+/* 0x85746070 HYP_CODE1 */
 const StringDevice  driver_list_855_hyp[221] = {
   { .pszName = "/dev/smmu_V1",  .dwHash = 0xb1c6f26a, .dwOffset = 0x324 },
   { .pszName = "QUP_0I0",       .dwHash = 0x2b0fea03, .dwOffset = 0x338 },
@@ -1407,7 +1407,7 @@ const StringDevice  driver_list_855_hyp[221] = {
   { .pszName = "/kp/general",   .dwHash = 0x5aa8921c, .dwOffset = 0xe70 }
 };
 
-/* 0x85760058 HYP_RW */
+/* 0x85761058 HYP_RW */
 static SMMUImplDef1ConfigEntry_t  devcfg_0 = {
   .uMicroMMUCtrl        = 0xffffffff,
   .uHTWAReqCtrl         = 0xffffffff,
@@ -1566,7 +1566,7 @@ static SMMUImplDef1ConfigEntry_t  devcfg_0 = {
   .PLVLHTWCtrln                  = { 0xffffffff, 0xffffffff }
 };
 
-/* 0x857604f8 HYP_RW */
+/* 0x857614f8 HYP_RW */
 static SMMUImplDef1ConfigEntry_t  devcfg_1 = {
   .uBaseVirtAddr        = 0x5040000,
   .uNumFlows            = 2,

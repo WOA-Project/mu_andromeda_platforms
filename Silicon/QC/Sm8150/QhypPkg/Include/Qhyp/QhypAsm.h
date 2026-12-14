@@ -131,6 +131,29 @@ hyp_current_cpu (
   void
   );
 
+#if QHYP_SDM855
+uint32
+hyp_cpu_get_implementer (
+  void
+  );
+
+uint32
+hyp_cpu_get_partnum (
+  void
+  );
+
+uint64
+hyp_cpu_get_id_aa64isar1 (
+  void
+  );
+
+uint64
+hyp_cpu_get_partnum_bit0 (
+  void
+  );
+
+#endif
+
 void
 hyp_memclear_cached_aligned128bytes (
   void    *addr,

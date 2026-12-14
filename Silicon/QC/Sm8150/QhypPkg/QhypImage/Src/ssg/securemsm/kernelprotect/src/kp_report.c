@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp_report.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp_report.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   EL2 incident report regions: one shared with QSEE (header, debug counters,
   MP hash, reports) and one shared with the HLOS (header, reports).
@@ -18,7 +18,7 @@
 
 #define KP_REPORT_VERSION_HLOS  0x01000110u
 #define KP_REPORT_VERSION_QSEE  0x01000111u
-#define KP_MPGEN_INTERFACE_VER  0x2001eu
+#define KP_MPGEN_INTERFACE_VER  0x3001eu
 
 /* el2_actor_report_t.report_type of a report that goes out */
 #define KP_REPORT_TYPE_INCIDENT  1

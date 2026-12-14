@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/cfg/hyp/sdm855/pil_config.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+  QHYP port of core/peripherals/src/cfg/hyp/sdm855/pil_config.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
 
   PIL subsystem table: the subsystems PIL knows and the VMs each one is
   assigned to.
@@ -17,32 +17,32 @@ static const ACVirtualMachineId  cdsp_VMs[1];
 static const ACVirtualMachineId  unmapped_VMs[1];
 static const ACVirtualMachineId  hyp_VMs[1];
 
-/* 0x8574bb1c HYP_CODE1 */
+/* 0x8574cef0 HYP_CODE1 */
 static const ACVirtualMachineId  ssc_VMs[1] = { AC_VM_SSC_Q6_ELF };
 
-/* 0x8574bb20 HYP_CODE1 */
+/* 0x8574cef4 HYP_CODE1 */
 static const ACVirtualMachineId  gpu_ucode_VMs[1] = { AC_VM_SHARED_GPU_PIL };
 
-/* 0x8574bb24 HYP_CODE1 */
+/* 0x8574cef8 HYP_CODE1 */
 static const ACVirtualMachineId  ext_dsp_VMs[1] = { AC_VM_DSP_EXT };
 
-/* 0x8574bb28 HYP_CODE1 */
+/* 0x8574cefc HYP_CODE1 */
 static const ACVirtualMachineId  spss_VMs[2] = { AC_VM_SPSS_SP, AC_VM_HLOS };
 
-/* 0x8574bb30 HYP_CODE1 */
+/* 0x8574cf04 HYP_CODE1 */
 static const ACVirtualMachineId  cdsp_VMs[1] = { AC_VM_CDSP_Q6_ELF };
 
-/* 0x8574bb34 HYP_CODE1 */
+/* 0x8574cf08 HYP_CODE1 */
 static const ACVirtualMachineId  unmapped_VMs[1] = { AC_VM_HLOS_UNMAPPED };
 
-/* 0x8574bb38 HYP_CODE1 */
+/* 0x8574cf0c HYP_CODE1 */
 static const ACVirtualMachineId  hyp_VMs[1] = { AC_VM_HYP };
 
-/* 0x8574bb3c HYP_CODE1 */
-const int  subsys_info_size = 0xe;
+/* 0x8574cf10 HYP_CODE1 */
+const int  subsys_info_size = 0xf;
 
-/* 0x85760e30 HYP_RW */
-PILSubsys  subsys_info[14] = {
+/* 0x85761e38 HYP_RW */
+PILSubsys  subsys_info[15] = {
   {
     .parent ={ .cfg             = { .sw_id = 4    } },
     .cfg    = {
@@ -92,6 +92,17 @@ PILSubsys  subsys_info[14] = {
       .subsys_bring_up  = ext_dsp_bring_up,
       .subsys_tear_down = ext_dsp_tear_down,
       .subsys_set_state = ext_dsp_set_state
+    }
+  },
+  {
+    .parent ={ .cfg             = { .sw_id = 0x2c } },
+    .cfg    = {
+      .proc             = TZ_PIL_AUTH_PROC_29,
+      .VMs              = &ext_dsp_VMs,
+      .num_VMs          = 1,
+      .subsys_bring_up  = ext_dsp_2_bring_up,
+      .subsys_tear_down = ext_dsp_2_tear_down,
+      .subsys_set_state = ext_dsp_2_set_state
     }
   },
   {

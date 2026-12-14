@@ -6,7 +6,7 @@
   syscall table with its indirect parameter buffers, and forwarding of
   everything else to TZ. Also holds the syscalls hyp_smc.c registers itself.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -1039,13 +1039,10 @@ hyp_smc_handler (
                    in->param1,
                    in->param2,
                    in->param3,
-                   in->param4
- #if !QHYP_SDM855
-                              ,
+                   in->param4,
                    &res_p->rsp.data[0],
                    &res_p->rsp.data[1],
                    &res_p->rsp.data[2]
- #endif
                    );
         goto exit;
       }

@@ -6,7 +6,7 @@
 #  chipset config, access-control rule tables, SPMI topology, the external
 #  DSP (PCIe) bring-up and SMEM config. Unlike SDM1000 the DCC lists live in
 #  the core image (hyp_dcc_virtualization.c) and there is no PMIC target
-#  file. Paths below mirror the stock TZ.XF.5.2.2 tree so each file can be
+#  file. Paths below mirror the stock TZ.XF.5.2-577283 tree so each file can be
 #  traced back to its origin.
 #
 #  To add another target, copy this folder to Target/<Name>, replace the
@@ -46,6 +46,7 @@
   core/peripherals/src/lpass/sdm855/lpass_arch.c
   core/peripherals/src/spss/sdm855/spss.c
   core/peripherals/src/video/sdm855/video_arch.c
+  core/pmic/pm/target/sdm855/src/pm_hyp_target.c
   core/pmic/spmi/src/platform/config/hoya/855/SpmiBlock.c
   core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/YAQAANAA/855_xml/855/855_devcfg_QUPAC_Private.c
   core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/YAQAANAA/855_xml/855/855_devcfg_QUPAC_regions.c

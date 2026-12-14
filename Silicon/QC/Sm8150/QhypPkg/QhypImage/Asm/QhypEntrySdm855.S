@@ -2,7 +2,9 @@
   Qhyp EL2 assembly: entry (hyp_main), EL2 vector table, SMC/abort paths,
   TZ communicator, cache/CPU/MMU helpers.
 
-  Generated from SM8150 hyp.elf (TZ.XF.5.2.2) by re/asm2s.py + re/mkentry.py:
+  Generated from SM8150 hyp.elf (TZ.XF.5.2.2) by re/asm2s.py + re/mkentry.py,
+  then brought to TZ.XF.5.2-577283 by hand (L_ labels keep the TZ.XF.5.2.2
+  addresses):
   instruction-for-instruction copy of the stock assembly regions with symbolic
   operands. Port changes:
     - literal pools are re-emitted by the assembler (ldr xN, =sym)
@@ -17,6 +19,30 @@
 #include <Qhyp/QhypLayout.h>
 
 #if QHYP_SDM855
+
+//
+// Spectre-BHB (CVE-2022-23960): spin hyp_spectre_bhb_loop_count[cpu] times
+// (cpu = VMPIDR_EL2 Aff1:Aff0), branching each time, to overwrite the branch
+// history left by the lower EL. Added in TZ.XF.5.2-577283.
+//
+  .macro SPECTRE_BHB_LOOP
+  stp      x9, x8, [sp, #-0x10]!
+  mrs      x8, vmpidr_el2
+  and      x9, x8, #0xff00
+  and      x8, x8, #0xff
+  orr      x8, x8, x9, lsr #8
+  adrp     x9, hyp_spectre_bhb_loop_count
+  add      x9, x9, :lo12:hyp_spectre_bhb_loop_count
+  ldrb     w8, [x9, x8]
+1:
+  b        2f
+2:
+  subs     w8, w8, #1
+  b.gt     1b
+  dsb      nsh
+  isb
+  ldp      x9, x8, [sp], #0x10
+  .endm
 
   .text
   .p2align 12
@@ -109,6 +135,10 @@
   .globl el2_mmu_enabled_smc_ni
   .globl smc_returned_ni
   .globl hyp_current_cpu
+  .globl hyp_cpu_get_implementer
+  .globl hyp_cpu_get_partnum
+  .globl hyp_cpu_get_id_aa64isar1
+  .globl hyp_cpu_get_partnum_bit0
   .globl hyp_memclear_cached_aligned128bytes
   .globl smc_interrupted_return_to_assembly
   .globl set_elr_el2
@@ -484,11 +514,6 @@ L_857104c0:
 no_special_smc64:
   ldp      x16, x15, [sp], #0x10
   mov      w0, w0
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85710584
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -524,9 +549,6 @@ no_special_smc64:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85710588
-L_85710584:
-  ldp      x1, x0, [sp], #0x10
 L_85710588:
   sub      sp, sp, #0x70
   stp      x0, x1, [sp]
@@ -665,11 +687,6 @@ L_85710734:
   ldp      x28, x29, [sp, #0x50]
   ldr      x30, [sp, #0x60]
   add      sp, sp, #0x150
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85710828
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -705,9 +722,6 @@ L_85710734:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        fast_path64_done
-L_85710828:
-  ldp      x1, x0, [sp], #0x10
 fast_path64_done:
   stp      x1, x0, [sp, #-0x10]!
   mrs      x0, vmpidr_el2
@@ -802,11 +816,6 @@ no_special_smc32:
   mov      w5, w5
   mov      w6, w6
   mov      w7, w7
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85710a1c
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -842,9 +851,6 @@ no_special_smc32:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85710a20
-L_85710a1c:
-  ldp      x1, x0, [sp], #0x10
 L_85710a20:
   sub      sp, sp, #0x70
   stp      x0, x1, [sp]
@@ -972,11 +978,6 @@ L_85710bc4:
   ldr      x30, [sp, #0x60]
   add      sp, sp, #0x70
   add      sp, sp, #0xe0
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85710c94
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -1012,9 +1013,6 @@ L_85710bc4:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        fast_path32_done
-L_85710c94:
-  ldp      x1, x0, [sp], #0x10
 fast_path32_done:
   stp      x1, x0, [sp, #-0x10]!
   mrs      x0, vmpidr_el2
@@ -1743,11 +1741,6 @@ hyp_int_restore:
   ret
 hyp_tzComm_resume:
   mov      sp, x1
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85711838
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -1782,9 +1775,6 @@ hyp_tzComm_resume:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_8571183c
-L_85711838:
-  ldp      x1, x0, [sp], #0x10
 L_8571183c:
   ldp      x30, x29, [sp], #0x10
   ldp      x29, x28, [sp], #0x10
@@ -1809,11 +1799,6 @@ L_8571186c:
   stp      xzr, x9, [sp, #-0x10]!
   ldr      w0, [x10]
   ldr      w7, [x10, #4]
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85711930
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -1848,9 +1833,6 @@ L_8571186c:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85711934
-L_85711930:
-  ldp      x1, x0, [sp], #0x10
 L_85711934:
   stp      x1, x0, [sp, #-0x10]!
   mrs      x0, sctlr_el2
@@ -1898,11 +1880,6 @@ el2_mmu_enabled_smc:
   ldp      x1, x0, [sp], #0x10
   smc      #0
 smc_returned:
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85711a44
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -1937,9 +1914,6 @@ smc_returned:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85711a48
-L_85711a44:
-  ldp      x1, x0, [sp], #0x10
 L_85711a48:
   ldp      xzr, x9, [sp], #0x10
   ldp      x8, x7, [sp], #0x10
@@ -1969,11 +1943,6 @@ hyp_tzComm_non_interruptible_call:
   mov      x10, x0
   ldr      w0, [x10]
   ldr      w7, [x10, #4]
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85711b4c
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -2008,9 +1977,6 @@ hyp_tzComm_non_interruptible_call:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85711b50
-L_85711b4c:
-  ldp      x1, x0, [sp], #0x10
 L_85711b50:
   stp      x1, x0, [sp, #-0x10]!
   mrs      x0, sctlr_el2
@@ -2058,11 +2024,6 @@ el2_mmu_enabled_smc_ni:
   ldp      x1, x0, [sp], #0x10
   smc      #0
 smc_returned_ni:
-  stp      x1, x0, [sp, #-0x10]!
-  ldr x0, =hyp_enable_smc_log
-  ldrb     w1, [x0]
-  cbz      x1, L_85711c60
-  ldp      x1, x0, [sp], #0x10
   stp      x29, x30, [sp, #-0x10]!
   stp      x27, x28, [sp, #-0x10]!
   stp      x25, x26, [sp, #-0x10]!
@@ -2097,9 +2058,6 @@ smc_returned_ni:
   ldp      x25, x26, [sp], #0x10
   ldp      x27, x28, [sp], #0x10
   ldp      x29, x30, [sp], #0x10
-  b        L_85711c64
-L_85711c60:
-  ldp      x1, x0, [sp], #0x10
 L_85711c64:
   ldp      x6, x7, [sp], #0x10
   cbz      x7, L_85711c74
@@ -2112,6 +2070,25 @@ hyp_current_cpu:
   and      x1, x0, #0xff00
   and      x0, x0, #0xff
   orr      x0, x0, x1, lsr #8
+  ret
+// MIDR_EL1 / ID_AA64ISAR1_EL1 readers used by the Spectre-BHB setup in
+// hyp_mm.c (0x85711b80..0x85711bac; no stock symbols).
+hyp_cpu_get_implementer:
+  mrs      x0, midr_el1
+  lsr      w0, w0, #0x18
+  ret
+hyp_cpu_get_partnum:
+  mrs      x0, midr_el1
+  ubfx     w0, w0, #4, #0xc
+  ret
+hyp_cpu_get_id_aa64isar1:
+  mrs      x0, id_aa64isar1_el1
+  ret
+// As in stock: unused, returns MIDR_EL1 bit 4 (bit 0 of the part number).
+hyp_cpu_get_partnum_bit0:
+  mrs      x0, midr_el1
+  ubfx     w0, w0, #4, #1
+  and      x0, x0, #1
   ret
 hyp_memclear_cached_aligned128bytes:
   add      x2, x0, #0x40
@@ -2538,7 +2515,13 @@ el2_sp_el0_error_loop:
   nop
   nop
   .balign 0x80
+//
+// As in stock (TZ.XF.5.2-577283), the Spectre-BHB loop makes the lower EL
+// AArch64 synchronous entry overflow its 0x80 slot: every later lower EL
+// entry sits one slot (0x80) past its architectural offset.
+//
 normal_low_el_64_s:
+  SPECTRE_BHB_LOOP
   stp      x16, x15, [sp, #-0x10]!
   mrs      x15, sctlr_el2
   and      x16, x15, #0xfffffffffffffffe
@@ -2600,6 +2583,7 @@ L_8575f44c:
   nop
   nop
   .balign 0x80
+  SPECTRE_BHB_LOOP
   stp      x16, x15, [sp, #-0x10]!
   mrs      x15, sctlr_el2
   and      x16, x15, #0xfffffffffffffffe

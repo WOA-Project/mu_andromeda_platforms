@@ -5,6 +5,10 @@
   wrapper register blocks described in devcfg to their owning VMs, and lets
   TZ query the current owner of a QUP.
 
+  The SDM855 build follows the SM8150 TZ.XF.5.2-577283 hyp.elf, which drops
+  the shared AC 19 owner, the "is_qupv3_ac_stubbed" switch, the private
+  resources, the SSC GPII ownership records and the SSR notification.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -24,10 +28,14 @@
 #define QUPV3_AC_ERR_ASSIGN     119
 #define QUPV3_AC_ERR_NOT_OWNER  4
 
+#if QHYP_SDM855
+#define QUPV3_AC_MAP_SIZE  19
+#else
 #define QUPV3_AC_VM_SHARED   19/* AC id owned jointly by AC 3 and AC 6 */
 #define QUPV3_AC_HLOS        3
 #define QUPV3_AC_SHARED_2ND  6
 #define QUPV3_AC_MAP_SIZE    20
+#endif
 
 /* Peripheral id ranges (QUPV3_PERIPHID) */
 #define QUPV3_SE_LAST         0x1Fu /* SEs 0..31, 24..31 are the SSC QUP */
@@ -38,12 +46,14 @@
 
 #define QUPV3_ACIO_PERM_RW  6
 
+#if !QHYP_SDM855
 #define TZ_QUP_SSR_SMC_ID  0x02000405u
+#endif
 
 //
 // Data
 //
-/* 0x85756e50 HYP_CODE1: AC id -> VM id */
+/* 0x85756e50 HYP_CODE1 (SM8150: 0x8575f330): AC id -> VM id */
 static int  AC_to_VMAC_map[QUPV3_AC_MAP_SIZE][2] = {
   { 0,    0    },
   { 1,    1    },
@@ -69,6 +79,8 @@ static int  AC_to_VMAC_map[QUPV3_AC_MAP_SIZE][2] = {
 /* 0x85759658 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_blsp_modify_ownership = { .smc_id = 0x2000403, .param_id = 2, .func = hyp_blsp_modify_ownership };
 
+#if !QHYP_SDM855
+
 /*
   0x858bede0 HYP_ZI. As in stock, set to 1 when QUPv3 access control is
   active (the "is_qupv3_ac_stubbed" property is absent), despite its name.
@@ -76,23 +88,27 @@ hyp_syscall_entry_t  hyp_syscall_entry_hyp_blsp_modify_ownership = { .smc_id = 0
 */
 static boolean  qup_ac_is_stubbed;
 
-/* 0x858bede4 HYP_ZI */
+#endif
+
+/* 0x858bede4 HYP_ZI (SM8150: 0x858bc6b0) */
 static uint32  bUseGpioMsmVer;
 
-/* 0x858bede8 HYP_ZI */
+/* 0x858bede8 HYP_ZI (SM8150: 0x858bc6b4) */
 static uint32  uTcsrSocHwVerAddr;
 
-/* 0x858bedec HYP_ZI: QUP index -> peripheral id */
+/* 0x858bedec HYP_ZI (SM8150: 0x858bc6b8): QUP index -> peripheral id */
 static QUPV3_PERIPHID  qup_periphid_map[32];
 
-/* 0x858bee6c HYP_ZI */
+/* 0x858bee6c HYP_ZI (SM8150: 0x858bc738) */
 static QUPv3_gpii_current_assignments_type  qup_gpii_current_assign[64];
 
-/* 0x858bf06c HYP_ZI */
+/* 0x858bf06c HYP_ZI (SM8150: 0x858bc938) */
 static QUPv3_se_current_assignments_type  qup_se_current_assign[32];
 
+#if !QHYP_SDM855
 /* 0x858bf16c HYP_ZI */
 static QUPv3_gpii_current_assignments_type  ssc_qup_gpii_current_assign[16];
+#endif
 
 //
 // Code
@@ -157,6 +173,9 @@ hyp_blsp_get_chip_ver (
   domain in its mask (or to the HLOS alone when the mask is empty), and its
   secure register block to the selected secure VM.
 
+  SDM855 does not track AC 19, and as in stock assigns the non-secure block
+  of a wrapper with an empty mask to no VM at all (SM8150: 0x85743138).
+
   @param[in] pCommonHw      Array of QUP wrapper descriptors.
   @param[in] pCommonHwSize  Number of entries in pCommonHw.
   @param[in] pQupPerm       Serial-engine permission table.
@@ -176,10 +195,16 @@ QUPV3_ACIOCommonAssign (
   )
 {
   //
-  // AC domains tracked per wrapper: AC 3 (HLOS), AC 5, AC 6 and AC 19.
+  // AC domains tracked per wrapper: AC 3 (HLOS), AC 5, AC 6 and, except on
+  // SDM855, AC 19.
   //
+ #if QHYP_SDM855
+  #define QUPV3_COMMON_AC_MASK  0x68u
+  #define QUPV3_COMMON_AC_MAX   6u
+ #else
   #define QUPV3_COMMON_AC_MASK  0x80068u
   #define QUPV3_COMMON_AC_MAX   19u
+ #endif
 
   //
   // Stock stack frame from sp+0x18 to sp+0x60, viewed two ways. Stock declares
@@ -300,6 +325,7 @@ QUPV3_ACIOCommonAssign (
       uMask = 0;
     }
 
+ #if !QHYP_SDM855
     if ((uMask & 0x80000) != 0) {
       //
       // AC 19 shares the wrapper with AC 3 and AC 6.
@@ -307,7 +333,15 @@ QUPV3_ACIOCommonAssign (
       uMask = (uMask & ~(0x80000u | 0x48u)) | 0x48u;
     }
 
+ #endif
+
     if (uMask == 0) {
+ #if QHYP_SDM855
+      //
+      // As in stock, no tracked owner means no destination.
+      //
+      uNumDestinations = 0;
+ #else
       //
       // No tracked owner: give the wrapper to the HLOS.
       //
@@ -316,6 +350,7 @@ QUPV3_ACIOCommonAssign (
       frame.dest[0].dstVMperm = 6;
       frame.dest[0].ctx       = 0;
       frame.dest[0].ctxsize   = 0;
+ #endif
     } else {
       uDestAC          = 0;
       uNumDestinations = 0;
@@ -397,24 +432,32 @@ Exit:
 
 /**
   Builds the AC device name of a QUP resource ("QUP_<w><S|I><n>[S|I][G<0|2>[v<ver>]]")
-  and assigns it to the destination VMs.
+  and assigns it to the destination VMs. SDM855 takes a single destination,
+  always moved from AC_VM_UNMAPPED.
 
-  Original: 0x8573b804
+  Original: 0x8573b804 (SM8150: 0x8574338c)
 **/
 static int
 QUPV3_ACIODeviceAssign (
   QUPV3_PERIPHID          periph,
   QUPv3_ACIO_device_type  acio,
-  ACVirtualMachineId      uSourceVm,
-  ACVirtualMachineId      *uDestinationVm,
-  uint32                  uNumDestinations
+#if QHYP_SDM855
+  ACVirtualMachineId      uDestinationVm
+#else
+  ACVirtualMachineId  uSourceVm,
+  ACVirtualMachineId  *uDestinationVm,
+  uint32              uNumDestinations
+#endif
   )
 {
-  char                           sName[12]          = "QUP_";
+  char  sName[12] = "QUP_";
+
+ #if !QHYP_SDM855
   hyp_memprot_dstVM_perm_info_t  destinationInfo[2] = { 0 };
-  uint32                         idx;
   uint32                         uDestIdx;
-  char                           *sPtr;
+ #endif
+  uint32  idx;
+  char    *sPtr;
 
   sPtr = sName;
   while (*sPtr != '\0') {
@@ -488,6 +531,9 @@ QUPV3_ACIODeviceAssign (
 
   *sPtr = '\0';
 
+ #if QHYP_SDM855
+  return ACIODeviceAssign (sName, AC_VM_UNMAPPED, uDestinationVm);
+ #else
   for (uDestIdx = 0; uDestIdx < uNumDestinations; uDestIdx++) {
     destinationInfo[uDestIdx].dstVM     = uDestinationVm[uDestIdx];
     destinationInfo[uDestIdx].dstVMperm = QUPV3_ACIO_PERM_RW;
@@ -496,7 +542,10 @@ QUPV3_ACIODeviceAssign (
   }
 
   return ACIODeviceAssignMultipleDest (sName, &uSourceVm, 1, destinationInfo, uNumDestinations);
+ #endif
 }
+
+#if !QHYP_SDM855
 
 /**
   Assigns the private QUP resources listed in devcfg ("qupv3_private_arr").
@@ -557,19 +606,24 @@ hyp_blsp_private_resource_config (
   return QUPV3_AC_SUCCESS;
 }
 
+#endif
+
 /**
   Assigns every QUPv3 resource described in devcfg.
 
-  Original: 0x8573af14
+  Original: 0x8573af14 (SM8150: 0x85742cb8)
 **/
 int
 hyp_blsp_initaccess (
   void
   )
 {
-  char                                  qup_dev_name_str[23];
-  DevCfgMemAddr                         hProp[2];
-  int                                   result;
+  char           qup_dev_name_str[23];
+  DevCfgMemAddr  hProp[2];
+
+ #if !QHYP_SDM855
+  int  result;
+ #endif
   DALSYSPropertyVar                     prop_var;
   DalPlatformInfoPlatformInfoType       plat = { 0 };
   QUPv3_se_security_permissions_type    *pQupPerm;
@@ -584,6 +638,7 @@ hyp_blsp_initaccess (
 
   memcpy (qup_dev_name_str, "/dev/buses/qupac/xx/yy", sizeof (qup_dev_name_str));
 
+ #if !QHYP_SDM855
   if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
     qup_ac_is_stubbed = TRUE;
     return QUPV3_AC_ERR_DEVCFG;
@@ -595,6 +650,7 @@ hyp_blsp_initaccess (
 
   qup_ac_is_stubbed = TRUE;
 
+ #endif
   PlatformInfo_Init ();
   PlatformInfo_GetPlatformInfo (&plat);
   qup_dev_name_str[17] = (char)('0' + (plat.platform / 10) % 10);
@@ -709,7 +765,11 @@ hyp_blsp_initaccess (
       pCurAssign      = &qup_gpii_current_assign[pGpiiPerm[i].periph - QUPV3_GPII_FIRST];
       pCurAssign->uAC = pGpiiPerm[i].uAC;
       uAC             = MapAC_to_VMAC (pGpiiPerm[i].uAC);
+ #if QHYP_SDM855
+      if (QUPV3_ACIODeviceAssign (pGpiiPerm[i].periph, QUPV3_ACIO_GPII, uAC)) {
+ #else
       if (QUPV3_ACIODeviceAssign (pGpiiPerm[i].periph, QUPV3_ACIO_GPII, AC_VM_UNMAPPED, &uAC, 1)) {
+ #endif
         return QUPV3_AC_ERR_ASSIGN;
       }
 
@@ -718,6 +778,31 @@ hyp_blsp_initaccess (
   }
 
   for (i = 0; i < *pQupPermSize; i++) {
+ #if QHYP_SDM855
+    if (pQupPerm[i].periph <= QUPV3_SE_LAST) {
+      ACVirtualMachineId                 uAC;
+      QUPv3_se_current_assignments_type  *pQupAssign;
+
+      uAC                   = MapAC_to_VMAC (pQupPerm[i].uAC);
+      pQupAssign            = &qup_se_current_assign[pQupPerm[i].periph];
+      pQupAssign->uAC       = pQupPerm[i].uAC;
+      pQupAssign->bAssigned = TRUE;
+
+      if (QUPV3_ACIODeviceAssign (pQupPerm[i].periph, QUPV3_ACIO_SE, uAC)) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+      //
+      // The secure part of the SE goes along unless HLOS loads it in GSI mode.
+      //
+      if (!pQupPerm[i].bLoad || (pQupPerm[i].mode != QUPV3_MODE_GSI)) {
+        if (QUPV3_ACIODeviceAssign (pQupPerm[i].periph, QUPV3_ACIO_SE_SEC, uAC)) {
+          return QUPV3_AC_ERR_ASSIGN;
+        }
+      }
+    }
+
+ #else
     if (pQupPerm[i].periph <= QUPV3_SE_LAST) {
       uint32                             uNumDestinations;
       QUPv3_se_current_assignments_type  *pQupAssign;
@@ -749,20 +834,26 @@ hyp_blsp_initaccess (
         }
       }
     }
+
+ #endif
   }
 
+ #if QHYP_SDM855
+  return hyp_ssc_blsp_initaccess ();
+ #else
   result = hyp_ssc_blsp_initaccess ();
   if (result != QUPV3_AC_SUCCESS) {
     return result;
   }
 
   return hyp_blsp_private_resource_config ();
+ #endif
 }
 
 /**
   Assigns the SSC QUP resources described in devcfg.
 
-  Original: 0x8573ba3c
+  Original: 0x8573ba3c (SM8150: 0x857435d4)
 **/
 int
 hyp_ssc_blsp_initaccess (
@@ -786,10 +877,12 @@ hyp_ssc_blsp_initaccess (
 
   memcpy (qup_dev_name_str, "/dev/buses/qupac/xx/yy", sizeof (qup_dev_name_str));
 
+ #if !QHYP_SDM855
   if (qup_ac_is_stubbed != TRUE) {
     return QUPV3_AC_SUCCESS;
   }
 
+ #endif
   if (DALSYS_GetDALPropertyHandleStr ("QUPV3_HW_PROP", hProp) != DAL_SUCCESS) {
     return QUPV3_AC_ERR_DEVCFG;
   }
@@ -889,6 +982,15 @@ hyp_ssc_blsp_initaccess (
 
   for (i = 0; i < *pSscGpiiPermSize; i++) {
     if ((pSscGpiiPerm[i].periph & ~0xFu) == QUPV3_SSC_GPII_FIRST) {
+ #if QHYP_SDM855
+      //
+      // As in stock, SDM855 does not record the SSC GPII owners.
+      //
+      if (QUPV3_ACIODeviceAssign (pSscGpiiPerm[i].periph, QUPV3_ACIO_GPII, MapAC_to_VMAC (pSscGpiiPerm[i].uAC))) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+ #else
       ACVirtualMachineId                   uAC;
       QUPv3_gpii_current_assignments_type  *pCurAssign;
 
@@ -900,10 +1002,33 @@ hyp_ssc_blsp_initaccess (
       }
 
       pCurAssign->bAssigned = TRUE;
+ #endif
     }
   }
 
   for (i = 0; i < *pSscQupPermSize; i++) {
+ #if QHYP_SDM855
+    if ((pSscQupPerm[i].periph & ~0x7u) == QUPV3_SSC_SE_FIRST) {
+      ACVirtualMachineId                 uAC;
+      QUPv3_se_current_assignments_type  *pQupAssign;
+
+      uAC                   = MapAC_to_VMAC (pSscQupPerm[i].uAC);
+      pQupAssign            = &qup_se_current_assign[pSscQupPerm[i].periph];
+      pQupAssign->uAC       = pSscQupPerm[i].uAC;
+      pQupAssign->bAssigned = TRUE;
+
+      if (QUPV3_ACIODeviceAssign (pSscQupPerm[i].periph, QUPV3_ACIO_SE, uAC)) {
+        return QUPV3_AC_ERR_ASSIGN;
+      }
+
+      if (!pSscQupPerm[i].bLoad || (pSscQupPerm[i].mode != QUPV3_MODE_GSI)) {
+        if (QUPV3_ACIODeviceAssign (pSscQupPerm[i].periph, QUPV3_ACIO_SE_SEC, uAC)) {
+          return QUPV3_AC_ERR_ASSIGN;
+        }
+      }
+    }
+
+ #else
     if ((pSscQupPerm[i].periph & ~0x7u) == QUPV3_SSC_SE_FIRST) {
       uint32                             uNumDestinations;
       QUPv3_se_current_assignments_type  *pQupAssign;
@@ -931,6 +1056,8 @@ hyp_ssc_blsp_initaccess (
         }
       }
     }
+
+ #endif
   }
 
   return QUPV3_AC_SUCCESS;
@@ -939,7 +1066,7 @@ hyp_ssc_blsp_initaccess (
 /**
   TZ query: returns 0 when subsystem_id currently owns the QUP.
 
-  Original: 0x8573beac
+  Original: 0x8573beac (SM8150: 0x85743a08)
 **/
 uint64
 hyp_blsp_modify_ownership (
@@ -949,9 +1076,12 @@ hyp_blsp_modify_ownership (
 {
   QUPV3_PERIPHID  blsp_periph_num;
 
+ #if !QHYP_SDM855
   if (qup_ac_is_stubbed != TRUE) {
     return QUPV3_AC_SUCCESS;
   }
+
+ #endif
 
   //
   // As in stock, an out-of-range qup_id checks GPII 0 (stock reads an
@@ -984,6 +1114,9 @@ hyp_blsp_modify_ownership (
   return QUPV3_AC_ERR_NOT_OWNER;
 }
 
+/* Not in the SDM855 build. */
+#if !QHYP_SDM855
+
 /**
   Tells TZ that a subsystem restarted so it can reclaim its QUPs.
 
@@ -1002,3 +1135,5 @@ hyp_blsp_handle_ssr (
     hyp_log (HYP_LOG_ERROR, "hyp_blsp_handle_ssr() HYP SCM call to TZ SUCCESS");
   }
 }
+
+#endif

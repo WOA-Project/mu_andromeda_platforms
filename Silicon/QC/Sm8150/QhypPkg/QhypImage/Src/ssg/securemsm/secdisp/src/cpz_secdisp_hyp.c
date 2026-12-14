@@ -16,10 +16,11 @@
   Validates an assign request that involves the secure display VM.
 
   While secure display is active, no buffer may be assigned to or from
-  AC_VM_CP_SECDISP. Otherwise, secure display buffers must be contiguous
-  (a single IPA range).
+  AC_VM_CP_SECDISP (SDM855: no buffer may be assigned to it; assigning
+  away from it is allowed). Otherwise, secure display buffers must be
+  contiguous (a single IPA range).
 
-  Original: 0x857397a4
+  Original: 0x857397a4 (SM8150: 0x85740f30)
 **/
 cpz_hyp_err_t
 cpz_secdisp_validate (
@@ -54,7 +55,12 @@ cpz_secdisp_validate (
   }
 
   if (SMMU_Is_Secure_Display_Active ()) {
-    if (bIsSecDisplayUseCase) {
+    if (  bIsSecDisplayUseCase
+ #if QHYP_SDM855
+       && ACIsVminVmList (AC_VM_CP_SECDISP, destinationVMList, (uint32)dstVMlistcnt)
+ #endif
+          )
+    {
       return CPZ_HYP_SECDISP_ASSIGN_NOT_ALLOWED;
     }
   } else if (bIsSecDisplayUseCase && (IPAinfoentrycnt > 1)) {

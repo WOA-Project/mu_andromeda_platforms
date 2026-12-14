@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp_validate_mp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp_validate_mp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Handling of HLOS writes to protected kernel pages: the faulting write is
   matched against the MP asset lists, checked against the authorized

@@ -1,6 +1,6 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_minidump.c (SC8180X hyp.elf,
-  TZ.XF.5.7: data only; SM8150 hyp.elf, TZ.XF.5.2.2: the hypervisor log is
+  TZ.XF.5.7: data only; SM8150 hyp.elf, TZ.XF.5.2-577283: the hypervisor log is
   registered as a minidump region).
 
   SPDX-License-Identifier: BSD-2-Clause-Patent

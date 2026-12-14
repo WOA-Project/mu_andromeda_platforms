@@ -5,7 +5,7 @@
   authenticate, map memory, launch, cancel) used by HLOS to hand control of
   EL2 over to an authenticated image (for example the Windows hypervisor).
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

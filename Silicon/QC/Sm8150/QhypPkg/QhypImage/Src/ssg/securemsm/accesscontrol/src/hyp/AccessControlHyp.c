@@ -6,7 +6,7 @@
   wrappers around the SMMU AC back end, IO device assignment, SID to VM
   assignment, AC heap accounting and the hyp_assign timestamp log.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -79,8 +79,6 @@ ACHypMutexUnlock (
   hyp_mutex_unlock (&gAcMutex);
 }
 
-#if !QHYP_SDM855
-
 /**
   Release the AC lock for the common AC code.
 
@@ -112,8 +110,6 @@ ACRWMutexLockCommon (
   ACHypMutexLock ();
   return 0;
 }
-
-#endif
 
 /**
   Map a list of TZ-subsystem shared channels into the stage 2 of their
@@ -397,8 +393,6 @@ ACHlosMapMemoryRange (
   return eRetVal;
 }
 
-#if !QHYP_SDM855
-
 /**
   Check that the destination VM permissions are allowed by every locked
   region the IPA ranges touch.
@@ -435,11 +429,9 @@ HypValidateAgainstLockedRegions (
   return eRetVal;
 }
 
-#endif
-
 /**
   Move IPA ranges from the source VMs to the destination VMs, under the AC
-  lock (on SDM1000 once the locked regions allow the new permissions).
+  lock, once the locked regions allow the new permissions.
 
   @return An AC_ERROR_CODE.
 
@@ -459,18 +451,6 @@ ACMapMemoryRange (
 
   ACHypMutexLock ();
 
- #if QHYP_SDM855
-  eRetVal = ACSmmuMapMemoryRange (
-              pDestinationVMList,
-              uNumDestinationVm,
-              pSourceVmList,
-              uNumSourceVm,
-              pIPAinfo,
-              uNumMappings,
-              NULL,
-              NULL
-              );
- #else
   eRetVal = HypValidateAgainstLockedRegions (pIPAinfo, uNumMappings, pDestinationVMList, uNumDestinationVm);
   if (eRetVal == AC_SUCCESS) {
     eRetVal = ACSmmuMapMemoryRange (
@@ -484,8 +464,6 @@ ACMapMemoryRange (
                 NULL
                 );
   }
-
- #endif
 
   ACHypMutexUnlock ();
 
@@ -1064,7 +1042,25 @@ ACIODeviceAssign (
   return ACIODeviceAssignMultipleDest (sDeviceName, &uSourceVm, 1, &destinationInfo, 1);
 }
 
-#if !QHYP_SDM855
+#if QHYP_SDM855
+
+/**
+  Common memory permission query: tail-calls ACHypGetMemoryPerm.
+
+  Original: 0x85737088
+**/
+uint32
+ACGetMemoryPermCommon (
+  uint64          uStart,
+  uint64          uSize,
+  ACMemoryVmInfo  *pVMInfo,
+  uint32          uVMInfoSize
+  )
+{
+  return ACHypGetMemoryPerm (uStart, uSize, pVMInfo, uVMInfoSize);
+}
+
+#else
 
 /**
   Common memory permission query. As in stock, checkTzMemoryList is

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/accesscontrol/src/hyp/855/AccessControlHypTarget.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/accesscontrol/src/hyp/855/AccessControlHypTarget.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Access control target layer: per-VM SMMU aperture groups and mappings (V1,
   V2, automotive and debug), aperture updates and CPZ VM remapping.
@@ -34,18 +34,18 @@ static const ACMapAttributesType  fusion_modem[2];
 static const ACMapAttributesType  ssc_q6_elf[62];
 static const ACMapAttributesType  npu_fw[46];
 static const ACMapAttributesType  video_fw_v2[4];
-static const ACMapAttributesType  adsp_q6_elf_v2[74];
+static const ACMapAttributesType  adsp_q6_elf_v2[76];
 static const ACMapAttributesType  spss_sp_v2[23];
 static const ACMapAttributesType  hlos_v2[439];
 static const ACMapAttributesType  cdsp_q6_elf_v2[74];
 static const ACMapAttributesType  fusion_modem_v2[2];
-static const ACMapAttributesType  ssc_q6_elf_v2[62];
+static const ACMapAttributesType  ssc_q6_elf_v2[64];
 static const ACMapAttributesType  npu_fw_v2[46];
 static const ACMapAttributesType  hlos_auto[4];
 static ACApertureGroup            aperture_groups_debug[7];
 static aperture                   aperture_groups_auto[1];
 
-/* 0x8574ebc8 HYP_CODE1 */
+/* 0x8574ffe0 HYP_CODE1 */
 static const ACApertureGroup  aperture_groups[8] = {
   { .aperture_size = 4,     .aperture = &video_fw,     .eVM = AC_VM_VIDEO_FW     },
   { .aperture_size = 0x4a,  .aperture = &adsp_q6_elf,  .eVM = AC_VM_ADSP_Q6_ELF  },
@@ -57,19 +57,19 @@ static const ACApertureGroup  aperture_groups[8] = {
   { .aperture_size = 0x2e,  .aperture = &npu_fw,       .eVM = AC_VM_NPU_FW       }
 };
 
-/* 0x8574ec88 HYP_CODE1 */
+/* 0x857500a0 HYP_CODE1 */
 static const ACApertureGroup  aperture_groups_V2[8] = {
   { .aperture_size = 4,     .aperture = &video_fw_v2,     .eVM = AC_VM_VIDEO_FW     },
-  { .aperture_size = 0x4a,  .aperture = &adsp_q6_elf_v2,  .eVM = AC_VM_ADSP_Q6_ELF  },
+  { .aperture_size = 0x4c,  .aperture = &adsp_q6_elf_v2,  .eVM = AC_VM_ADSP_Q6_ELF  },
   { .aperture_size = 0x17,  .aperture = &spss_sp_v2,      .eVM = AC_VM_SPSS_SP      },
   { .aperture_size = 0x1b7, .aperture = &hlos_v2,         .eVM = AC_VM_HLOS         },
   { .aperture_size = 0x4a,  .aperture = &cdsp_q6_elf_v2,  .eVM = AC_VM_CDSP_Q6_ELF  },
   { .aperture_size = 2,     .aperture = &fusion_modem_v2, .eVM = AC_VM_FUSION_MODEM },
-  { .aperture_size = 0x3e,  .aperture = &ssc_q6_elf_v2,   .eVM = AC_VM_SSC_Q6_ELF   },
+  { .aperture_size = 0x40,  .aperture = &ssc_q6_elf_v2,   .eVM = AC_VM_SSC_Q6_ELF   },
   { .aperture_size = 0x2e,  .aperture = &npu_fw_v2,       .eVM = AC_VM_NPU_FW       }
 };
 
-/* 0x8574ed48 HYP_CODE1 */
+/* 0x85750160 HYP_CODE1 */
 static const ACMapAttributesType  video_fw[4] = {
   {
     .uSize          = 0x1000,
@@ -105,7 +105,7 @@ static const ACMapAttributesType  video_fw[4] = {
   }
 };
 
-/* 0x8574ede8 HYP_CODE1 */
+/* 0x85750200 HYP_CODE1 */
 static const ACMapAttributesType  adsp_q6_elf[74] = {
   {
     .uSize          = 0xe000,
@@ -701,7 +701,7 @@ static const ACMapAttributesType  adsp_q6_elf[74] = {
   }
 };
 
-/* 0x8574f978 HYP_CODE1 */
+/* 0x85750d90 HYP_CODE1 */
 static const ACMapAttributesType  spss_sp[23] = {
   {
     .uSize          = 0x1000,
@@ -889,7 +889,7 @@ static const ACMapAttributesType  spss_sp[23] = {
   }
 };
 
-/* 0x8574fd10 HYP_CODE1 */
+/* 0x85751128 HYP_CODE1 */
 static const ACMapAttributesType  hlos[428] = {
   {
     .uSize          = 0x10000,
@@ -4317,7 +4317,7 @@ static const ACMapAttributesType  hlos[428] = {
   }
 };
 
-/* 0x857554e0 HYP_CODE1 */
+/* 0x857568f8 HYP_CODE1 */
 static const ACMapAttributesType  npu_fw[46] = {
   {
     .uSize          = 0xe000,
@@ -4689,7 +4689,7 @@ static const ACMapAttributesType  npu_fw[46] = {
   }
 };
 
-/* 0x85753ff0 HYP_CODE1 */
+/* 0x85755408 HYP_CODE1 */
 static const ACMapAttributesType  cdsp_q6_elf[70] = {
   {
     .uSize          = 0x4000,
@@ -5253,7 +5253,7 @@ static const ACMapAttributesType  cdsp_q6_elf[70] = {
   }
 };
 
-/* 0x85754b30 HYP_CODE1 */
+/* 0x85755f48 HYP_CODE1 */
 static const ACMapAttributesType  ssc_q6_elf[62] = {
   {
     .uSize          = 0xe000,
@@ -5753,7 +5753,7 @@ static const ACMapAttributesType  ssc_q6_elf[62] = {
   }
 };
 
-/* 0x85755c10 HYP_CODE1 */
+/* 0x85757028 HYP_CODE1 */
 static const ACMapAttributesType  video_fw_v2[4] = {
   {
     .uSize          = 0x1000,
@@ -5789,8 +5789,8 @@ static const ACMapAttributesType  video_fw_v2[4] = {
   }
 };
 
-/* 0x85755cb0 HYP_CODE1 */
-static const ACMapAttributesType  adsp_q6_elf_v2[74] = {
+/* 0x857570c8 HYP_CODE1 */
+static const ACMapAttributesType  adsp_q6_elf_v2[76] = {
   {
     .uSize          = 0xe000,
     .uInputAddr     = 0x100000,
@@ -5824,9 +5824,25 @@ static const ACMapAttributesType  adsp_q6_elf_v2[74] = {
     .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
   },
   {
-    .uSize          = 0x1b000,
+    .uSize          = 0x5000,
     .uInputAddr     = 0x119000,
     .uOutputAddr    = 0x119000,
+    .uPermissions   = 4,
+    .eShareability  = AC_MEMORY_SHAREABLE_NONE,
+    .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
+  },
+  {
+    .uSize          = 0x1000,
+    .uInputAddr     = 0x11e000,
+    .uOutputAddr    = 0x11e000,
+    .uPermissions   = 6,
+    .eShareability  = AC_MEMORY_SHAREABLE_NONE,
+    .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
+  },
+  {
+    .uSize          = 0x15000,
+    .uInputAddr     = 0x11f000,
+    .uOutputAddr    = 0x11f000,
     .uPermissions   = 4,
     .eShareability  = AC_MEMORY_SHAREABLE_NONE,
     .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
@@ -6385,7 +6401,7 @@ static const ACMapAttributesType  adsp_q6_elf_v2[74] = {
   }
 };
 
-/* 0x85756840 HYP_CODE1 */
+/* 0x85757ca8 HYP_CODE1 */
 static const ACMapAttributesType  spss_sp_v2[23] = {
   {
     .uSize          = 0x1000,
@@ -6573,7 +6589,7 @@ static const ACMapAttributesType  spss_sp_v2[23] = {
   }
 };
 
-/* 0x85756bd8 HYP_CODE1 */
+/* 0x85758040 HYP_CODE1 */
 static const ACMapAttributesType  hlos_v2[439] = {
   {
     .uSize          = 0x10000,
@@ -10089,7 +10105,7 @@ static const ACMapAttributesType  hlos_v2[439] = {
   }
 };
 
-/* 0x8575c600 HYP_CODE1 */
+/* 0x8575dab8 HYP_CODE1 */
 static const ACMapAttributesType  npu_fw_v2[46] = {
   {
     .uSize          = 0xe000,
@@ -10461,7 +10477,7 @@ static const ACMapAttributesType  npu_fw_v2[46] = {
   }
 };
 
-/* 0x8575b070 HYP_CODE1 */
+/* 0x8575c4d8 HYP_CODE1 */
 static const ACMapAttributesType  cdsp_q6_elf_v2[74] = {
   {
     .uSize          = 0x4000,
@@ -11057,8 +11073,8 @@ static const ACMapAttributesType  cdsp_q6_elf_v2[74] = {
   }
 };
 
-/* 0x8575bc50 HYP_CODE1 */
-static const ACMapAttributesType  ssc_q6_elf_v2[62] = {
+/* 0x8575d0b8 HYP_CODE1 */
+static const ACMapAttributesType  ssc_q6_elf_v2[64] = {
   {
     .uSize          = 0xe000,
     .uInputAddr     = 0x100000,
@@ -11092,9 +11108,25 @@ static const ACMapAttributesType  ssc_q6_elf_v2[62] = {
     .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
   },
   {
-    .uSize          = 0x2a000,
+    .uSize          = 0x5000,
     .uInputAddr     = 0x119000,
     .uOutputAddr    = 0x119000,
+    .uPermissions   = 4,
+    .eShareability  = AC_MEMORY_SHAREABLE_NONE,
+    .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
+  },
+  {
+    .uSize          = 0x1000,
+    .uInputAddr     = 0x11e000,
+    .uOutputAddr    = 0x11e000,
+    .uPermissions   = 6,
+    .eShareability  = AC_MEMORY_SHAREABLE_NONE,
+    .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
+  },
+  {
+    .uSize          = 0x24000,
+    .uInputAddr     = 0x11f000,
+    .uOutputAddr    = 0x11f000,
     .uPermissions   = 4,
     .eShareability  = AC_MEMORY_SHAREABLE_NONE,
     .eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB
@@ -11557,7 +11589,7 @@ static const ACMapAttributesType  ssc_q6_elf_v2[62] = {
   }
 };
 
-/* 0x8575cd30 HYP_CODE1 */
+/* 0x8575e1e8 HYP_CODE1 */
 static const ACMapAttributesType  hlos_auto[4] = {
   {
     .uSize          = 0x6000,
@@ -11593,7 +11625,7 @@ static const ACMapAttributesType  hlos_auto[4] = {
   }
 };
 
-/* 0x85771e88 HYP_RW */
+/* 0x85773008 HYP_RW */
 uint32  *p_aperture_policy_update_arr[7] = {
   &vf_decentralize_policy,
   &ad_decentralize_policy,
@@ -11604,10 +11636,10 @@ uint32  *p_aperture_policy_update_arr[7] = {
   &np_decentralize_policy
 };
 
-/* 0x85771ec0 HYP_RW */
+/* 0x85773040 HYP_RW */
 int  use_smmu_default_policy = 1;
 
-/* 0x85771ec8 HYP_RW */
+/* 0x85773048 HYP_RW */
 static ACApertureGroup  aperture_groups_debug[7] = {
   { .aperture_size = 0xa,   .aperture = &vf, .eVM = AC_VM_VIDEO_FW    },
   { .aperture_size = 0x5a,  .aperture = &ad, .eVM = AC_VM_ADSP_Q6_ELF },
@@ -11618,60 +11650,60 @@ static ACApertureGroup  aperture_groups_debug[7] = {
   { .aperture_size = 0x50,  .aperture = &np, .eVM = AC_VM_NPU_FW      }
 };
 
-/* 0x85771f70 HYP_RW */
+/* 0x857730f0 HYP_RW */
 static aperture  aperture_groups_auto[1] = {
   { .aperture_size = 4, .aperture = &hlos_auto, .eVM = AC_VM_HLOS }
 };
 
-/* 0x85778848 HYP_RW */
+/* 0x85779a50 HYP_RW */
 uint32  ad_decentralize_policy;
 
-/* 0x8577884c HYP_RW */
+/* 0x85779a54 HYP_RW */
 uint32  cd_decentralize_policy;
 
-/* 0x85778850 HYP_RW */
+/* 0x85779a58 HYP_RW */
 uint32  hl_decentralize_policy;
 
-/* 0x85778854 HYP_RW */
+/* 0x85779a5c HYP_RW */
 uint32  np_decentralize_policy;
 
-/* 0x85778858 HYP_RW */
+/* 0x85779a60 HYP_RW */
 uint32  sp_decentralize_policy;
 
-/* 0x8577885c HYP_RW */
+/* 0x85779a64 HYP_RW */
 uint32  ss_decentralize_policy;
 
-/* 0x85778860 HYP_RW */
+/* 0x85779a68 HYP_RW */
 uint32  vf_decentralize_policy;
 
-/* 0x85778868 HYP_RW */
+/* 0x85779a70 HYP_RW */
 ACMapAttributesType  ad[90];
 
-/* 0x85779678 HYP_RW */
+/* 0x8577a880 HYP_RW */
 ACMapAttributesType  cd[95];
 
-/* 0x8577a550 HYP_RW */
+/* 0x8577b758 HYP_RW */
 ACMapAttributesType  hl[500];
 
-/* 0x8577f370 HYP_RW */
+/* 0x85780578 HYP_RW */
 ACMapAttributesType  np[80];
 
-/* 0x8577fff0 HYP_RW */
+/* 0x857811f8 HYP_RW */
 ACMapAttributesType  sp[35];
 
-/* 0x85780568 HYP_RW */
+/* 0x85781770 HYP_RW */
 ACMapAttributesType  ss[80];
 
-/* 0x857811e8 HYP_RW */
+/* 0x857823f0 HYP_RW */
 ACMapAttributesType  vf[10];
 
-/* 0x858bb4d8 HYP_ZI */
+/* 0x858bc658 HYP_ZI */
 void  *aperture_to_use;
 
-/* 0x858bb4e0 HYP_ZI */
+/* 0x858bc660 HYP_ZI */
 uint32  g_debug_static_aperture_size;
 
-/* 0x85754ae0 HYP_CODE1 */
+/* 0x85755ef8 HYP_CODE1 */
 static const ACMapAttributesType  fusion_modem[2] = {
   {
     .uSize          = 0x2000,
@@ -11691,7 +11723,7 @@ static const ACMapAttributesType  fusion_modem[2] = {
   }
 };
 
-/* 0x8575bc00 HYP_CODE1 */
+/* 0x8575d068 HYP_CODE1 */
 static const ACMapAttributesType  fusion_modem_v2[2] = {
   {
     .uSize          = 0x2000,
@@ -11721,7 +11753,7 @@ static const ACMapAttributesType  fusion_modem_v2[2] = {
   from it for every group the policy update array leaves at 0. As in
   stock, aperture_to_use is only set for the default policy.
 
-  Original: 0x85739e4c
+  Original: 0x8573acb4
 **/
 void
 AcSmmuTargetApertureUpdate (
@@ -11766,7 +11798,7 @@ AcSmmuTargetApertureUpdate (
 /**
   Share the IPA data buffers from HLOS with the modem (Fusion platforms).
 
-  Original: 0x85739f3c
+  Original: 0x8573ada4
 **/
 int
 ACMapIPADataBuffersForModem (
@@ -11790,7 +11822,7 @@ ACMapIPADataBuffersForModem (
   Target specific access control setup: on a Fusion platform of subtype 1
   the IPA data buffers are shared with the modem.
 
-  Original: 0x85739fd4
+  Original: 0x8573ae3c
 **/
 int
 ACSmmuTargetSpecificApertureConfiguration (
@@ -11820,7 +11852,7 @@ ACSmmuTargetSpecificApertureConfiguration (
 /**
   No CPZ VM remapping on this target.
 
-  Original: 0x8573a08c
+  Original: 0x8573aef4
 **/
 uint32
 ACRemapCPZVmList (
@@ -11836,7 +11868,7 @@ ACRemapCPZVmList (
 /**
   SMMU aperture table for automotive: HLOS only.
 
-  Original: 0x85739f24
+  Original: 0x8573ad8c
 **/
 void
 AcSmmuAutoTargetApertureUpdate (

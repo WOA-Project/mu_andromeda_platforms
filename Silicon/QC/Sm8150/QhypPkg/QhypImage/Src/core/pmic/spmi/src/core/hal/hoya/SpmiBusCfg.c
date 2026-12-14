@@ -467,3 +467,41 @@ SpmiBusCfg_GetNumChannels (
 
   return SPMI_SUCCESS;
 }
+
+#if QHYP_SDM855
+
+/**
+  Find the channel of the peripheral slaveId/periphId for this bus owner.
+
+  Original: (SM8150: 0x85732c6c, no stock symbol)
+**/
+Spmi_Result
+SpmiBusCfg_FindChannel (
+  uint8   busId,
+  uint8   slaveId,
+  uint8   periphId,
+  uint16  *channel
+  )
+{
+  Spmi_Result  rslt;
+  uint16       chan;
+
+  chan = 0;
+
+  if (initialized != TRUE) {
+    return SPMI_FAILURE_NOT_INITIALIZED;
+  }
+
+  if (channel == NULL) {
+    return SPMI_FAILURE_INVALID_PARAMETER;
+  }
+
+  rslt = PmicArb_FindChannel (&pSpmiInfo->devices[busId], slaveId, periphId, pSpmiInfo->owner, &chan);
+  if (rslt == SPMI_SUCCESS) {
+    *channel = chan;
+  }
+
+  return rslt;
+}
+
+#endif

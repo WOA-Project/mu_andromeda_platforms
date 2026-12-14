@@ -90,6 +90,7 @@
   Src/core/peripherals/src/video/video.c
   Src/core/peripherals/src/video/video_syscall.c
   Src/core/pmic/pm/app/misc/src/pm_app_mor_hyp.c
+  Src/core/pmic/pm/app/misc/src/pm_app_sui_hyp.c
   Src/core/pmic/pm/framework/src/pm_device.c
   Src/core/pmic/pm/framework/src/pm_hyp_image.c
   Src/core/pmic/spmi/src/core/SpmiBus.c

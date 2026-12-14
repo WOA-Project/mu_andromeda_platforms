@@ -5,7 +5,7 @@
   memory info lists (one node per range with its sharing/read/write VM
   masks) kept by the AC components.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -15,13 +15,11 @@
 #define AC_PERM_W  0x2
 #define AC_PERM_R  0x4
 
-#if !QHYP_SDM855
 //
 // ACFatalError code for a range to remove that overflows (not an
 // AC_ERROR_CODE value).
 //
 #define AC_ERR_REMOVE_RANGE_OVERFLOW  ((AC_ERROR_CODE)0x1001CA)
-#endif
 
 //
 // Code
@@ -141,8 +139,6 @@ ACConvertVmlistToWriteMask (
   return uVmWriteMask;
 }
 
-#if !QHYP_SDM855
-
 /**
   Reject a range that wraps around and an out of range VM.
 
@@ -167,8 +163,6 @@ ACValidateParams (
 
   return ret;
 }
-
-#endif
 
 /**
   Also inlined into its callers in stock.
@@ -341,12 +335,9 @@ ACRemoveAndModifyPartialNode (
   // As in stock, an overflowing range is only reported. SDM855 does not
   // check it.
   //
- #if !QHYP_SDM855
   if (uStartAddr > ~(uint64)uSize) {
     ACFatalError (AC_ERR_REMOVE_RANGE_OVERFLOW);
   }
-
- #endif
 
   pNewNode = (ACMemoryInfoType *)ACAllocateMemory (sizeof (ACMemoryInfoType));
   if (pNewNode == NULL) {

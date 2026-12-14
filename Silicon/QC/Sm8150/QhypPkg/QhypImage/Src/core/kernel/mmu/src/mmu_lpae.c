@@ -10,7 +10,7 @@
   aligned, physically contiguous entries with identical attributes carries
   the contiguous hint; map_block keeps the hint up to date.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

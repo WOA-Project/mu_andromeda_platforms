@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/npu/npu.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/peripherals/src/npu/npu.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   NPU subsystem PIL callbacks: bring up, tear down and state change, the SID
   mapping table and the firmware memory assignment.

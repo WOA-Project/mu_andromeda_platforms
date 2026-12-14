@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/spss/sdm855/spss.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/peripherals/src/spss/sdm855/spss.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Secure processor (SPSS) subsystem: bring up and tear down callbacks for PIL.
 
@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x85720afc
+// Original: 0x8572100c
 int
 spss_bring_up (
   PILSubsys  *subsys
@@ -51,7 +51,7 @@ spss_bring_up (
   return 1;
 }
 
-// Original: 0x85720c0c
+// Original: 0x8572111c
 int
 spss_tear_down (
   PILSubsys  *subsys

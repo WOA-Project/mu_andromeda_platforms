@@ -8,7 +8,7 @@
   over copies of the tables listed in XSDT_TABLES_INFO, hands the memory
   back to HLOS and asks TZ to unlock it.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -87,7 +87,7 @@ hyp_acpi_update_checksum (
 //
 // Every table is required.
 //
-/* SDM855 0x85760d4c HYP_RW */
+/* SDM855 0x85761d50 HYP_RW */
 static XSDT_TABLE  XSDT_TABLES_INFO[6] = {
   { .signature = ACPI_SIGNATURE_32 ('I', 'O', 'R', 'T') },
   { .signature = ACPI_SIGNATURE_32 ('A', 'P', 'I', 'C') },

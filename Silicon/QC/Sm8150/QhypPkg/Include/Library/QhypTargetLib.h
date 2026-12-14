@@ -11,7 +11,7 @@
 
   Two targets exist, one per stock hyp.elf:
     Sdm1000  SC8180X (sdm1000), TZ.XF.5.7    -DQHYP_SDM1000=1
-    Sdm855   SM8150 (sdm855),   TZ.XF.5.2.2  -DQHYP_SDM855=1
+    Sdm855   SM8150 (sdm855),   TZ.XF.5.2-577283  -DQHYP_SDM855=1
   QHYP_TARGET also sets the define, so the core follows the matching stock
   build (#if QHYP_SDM855 where the two images differ, including the entry
   assembly and the memory layout in Qhyp/QhypLayout.h).
@@ -55,6 +55,7 @@
     smem_targ_hwio_mutex_reg_offsets, smem_targ_hwio_wonce_reg_offsets,
     smem_targ_hwio_tcsr_base, smem_ac_host_to_vm_get
     Sdm1000 only: pm_get_ship_mode_data, DCC_LL_CONFIGn, DCC_LL_LOCKn
+    Sdm855 only: pm_get_sui_periph_data
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

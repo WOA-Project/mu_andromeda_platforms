@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/accesscontrol/cfg/855/ACStaticConfig.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+  QHYP port of ssg/securemsm/accesscontrol/cfg/855/ACStaticConfig.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
 
   Access control static configuration: device memory map, VM configuration,
   shared VMs, unmapped regions, TZ secure channels and SID whitelists.
@@ -10,7 +10,7 @@
 #include <Qhyp/QhypInternal.h>
 
 // TZ OEM configuration XPU regions. Not referenced by the hypervisor code.
-/* 0x85772410 HYP_RW */
+/* 0x85773590 HYP_RW */
 ACOEMConfigRegion  ACTZOEMConfigRegions[4] = {
   { .rgId = 11, .xpuId = 26 },
   { .rgId = 12, .xpuId = 26 },
@@ -18,27 +18,27 @@ ACOEMConfigRegion  ACTZOEMConfigRegions[4] = {
   { .rgId = 14, .xpuId = 26 },
 };
 
-/* 0x8575ce30 HYP_CODE1 */
+/* 0x8575e2e8 HYP_CODE1 */
 const uint32  ACTZOEMConfigRegionsCount = 4;
 
-/* 0x8575ce08 HYP_CODE1 */
+/* 0x8575e2c0 HYP_CODE1 */
 const uint32  uDebugWhiteListCount;
 
-/* 0x8575ce0c HYP_CODE1 */
+/* 0x8575e2c4 HYP_CODE1 */
 const uint16  uSidWhitelistCount = 0x36;
 
-/* 0x8575ce10 HYP_CODE1 */
+/* 0x8575e2c8 HYP_CODE1 */
 const uint32  uUnmapRegionsCount = 5;
 
-/* 0x8575ce14 HYP_CODE1 */
+/* 0x8575e2cc HYP_CODE1 */
 const uint32  uVmidCfgArrCount = 0x23;
 
-/* 0x8575ce18 HYP_CODE1 */
+/* 0x8575e2d0 HYP_CODE1 */
 const ACDeviceMemoryInfo  ACDeviceMemoryMap[1] = {
   { .size = 0x80000000ULL, .valid = 1 }
 };
 
-/* 0x85771f88 HYP_RW */
+/* 0x85773108 HYP_RW */
 ACVmidCfg  vmidCfgArr[35] = {
   {
     .eVM       = AC_VM_RPM,
@@ -252,7 +252,7 @@ ACVmidCfg  vmidCfgArr[35] = {
   }
 };
 
-/* 0x85772244 HYP_RW */
+/* 0x857733c4 HYP_RW */
 ACSharedVMType  ACSharedVMList[4] = {
   { .eSharedVM = AC_VM_ADSP_SHARED,       .eMappingVM = AC_VM_ADSP_Q6_ELF },
   { .eSharedVM = AC_VM_SPSS_SP_SHARED,    .eMappingVM = AC_VM_SPSS_SP     },
@@ -260,10 +260,10 @@ ACSharedVMType  ACSharedVMList[4] = {
   { .eSharedVM = AC_VM_KERNEL_PROTECTION, .eMappingVM = AC_VM_HLOS        }
 };
 
-/* 0x85772264 HYP_RW */
+/* 0x857733e4 HYP_RW */
 uint32  uACSharedVMListMapSize = 4;
 
-/* 0x85772268 HYP_RW */
+/* 0x857733e8 HYP_RW */
 ACRegion  unmapRegions[5] = {
   { .uMemoryStart = 0x87500000ULL, .uMemorySize = 0x400000  },
   { .uMemoryStart = 0x86300000ULL, .uMemorySize = 0x1200000 },
@@ -272,7 +272,7 @@ ACRegion  unmapRegions[5] = {
   { .uMemoryStart = 0x862dd000ULL, .uMemorySize = 0x23000   }
 };
 
-/* 0x857722b8 HYP_RW */
+/* 0x85773438 HYP_RW */
 uint16  sidWhitelist[54] = {
   0x1820,
   0x1821,
@@ -330,7 +330,7 @@ uint16  sidWhitelist[54] = {
   0x1477
 };
 
-/* 0x85772328 HYP_RW */
+/* 0x857734a8 HYP_RW */
 ACTZSubsysSecChannel  ACTZSecChannels[4] = {
   {
     .IPAaddr   = 0x862c0000ULL,
@@ -362,13 +362,13 @@ ACTZSubsysSecChannel  ACTZSecChannels[4] = {
   }
 };
 
-/* 0x85772408 HYP_RW */
+/* 0x85773588 HYP_RW */
 uint32  ACTZSecChannelLength = 4;
 
-/* 0x8577240c HYP_RW */
+/* 0x8577358c HYP_RW */
 uint8  ACDeviceMemoryMapSize = 1;
 
-/* 0x85772430 HYP_RW */
+/* 0x857735b0 HYP_RW */
 ACTZSubsysMSAChannel  ACIPADatabuffer[3] = {
   {
     .IPAaddr   = 0xa0000000ULL,
@@ -393,10 +393,10 @@ ACTZSubsysMSAChannel  ACIPADatabuffer[3] = {
   }
 };
 
-/* 0x857724d8 HYP_RW */
+/* 0x85773658 HYP_RW */
 uint32  uACIPADatabufferSize = 3;
 
-/* 0x858bb4e8 HYP_ZI */
+/* 0x858bc668 HYP_ZI */
 // Ranges ACAllowAccessToSmmuProtectedRegions may open up; empty on this
 // target (uDebugWhiteListCount is 0), so it takes no storage.
 ACRegion  debugWhiteList[0];

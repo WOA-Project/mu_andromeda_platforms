@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/gpu/sdm855/gpu_arch.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/peripherals/src/gpu/sdm855/gpu_arch.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   GPU (GMU) microcode bring-up: hands the GMU the load address of its
   firmware image.
@@ -24,7 +24,7 @@
 /**
   Programs the GPU microcode start address and starts it.
 
-  Original: 0x8571f7d0
+  Original: 0x8571fce0
 **/
 int
 gpu_ucode_bring_up (

@@ -7,7 +7,7 @@
 
     header | hdr item | hdr item | ... free ... | item hdr | item hdr | end
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead:
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead:
   there, as in stock, item addresses are compared through their low 32 bits
   (hypervisor virtual addresses are below 4 GB) and a corrupted item header
   does not stop the partition scan.

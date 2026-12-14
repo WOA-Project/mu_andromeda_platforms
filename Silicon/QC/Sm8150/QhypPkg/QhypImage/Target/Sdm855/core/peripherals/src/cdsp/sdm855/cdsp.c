@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/cdsp/sdm855/cdsp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of core/peripherals/src/cdsp/sdm855/cdsp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Compute DSP (CDSP) subsystem: bring up and tear down callbacks for PIL.
 
@@ -56,7 +56,7 @@ cdsp_reset_shared_channel (
   }
 }
 
-// Original: 0x85720894
+// Original: 0x85720da4
 int
 cdsp_bring_up (
   PILSubsys  *subsys
@@ -85,7 +85,7 @@ cdsp_bring_up (
   return 1;
 }
 
-// Original: 0x85720a78
+// Original: 0x85720f88
 int
 cdsp_tear_down (
   PILSubsys  *subsys

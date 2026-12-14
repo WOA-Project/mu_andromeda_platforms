@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/accesscontrol/cfg/855/hyp/ACAssignRulesInfo.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+  QHYP port of ssg/securemsm/accesscontrol/cfg/855/hyp/ACAssignRulesInfo.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
 
   Access control hyp assign rules: the rule hash table that validates memory
   assignment requests.
@@ -25,7 +25,7 @@ static ACRulesInfo        AC_RULE_KEY_16[2];
 static ACRulesInfo        AC_RULE_KEY_18[4];
 static ACRulesInfo        AC_RULE_KEY_19[1];
 static ACRulesInfo        AC_RULE_KEY_20[1];
-static ACRulesInfo        AC_RULE_KEY_21[4];
+static ACRulesInfo        AC_RULE_KEY_21[5];
 static ACRulesInfo        AC_RULE_KEY_22[2];
 static ACRulesInfo        AC_RULE_KEY_24[1];
 static ACRulesInfo        AC_RULE_KEY_25[2];
@@ -71,7 +71,7 @@ static ACRulesInfo        AC_RULE_KEY_75[2];
 static ACRulesInfo        AC_RULE_KEY_76[1];
 static ACRulesInfo        AC_RULE_KEY_77[2];
 static ACRulesInfo        AC_RULE_KEY_78[1];
-static ACRulesInfo        AC_RULE_KEY_79[5];
+static ACRulesInfo        AC_RULE_KEY_79[6];
 static ACRulesInfo        AC_RULE_KEY_80[1];
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_4[1];
 static ACDestinationInfo  AC_DEST_PERM_TZ_SSC_SMEM_SECCH_RULE_2[3];
@@ -108,6 +108,7 @@ static ACDestinationInfo  AC_DEST_PERM_CP_RULE_13[1];
 static ACDestinationInfo  AC_DEST_PERM_HYP_DIAG[2];
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_13[1];
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_SP_RULE_3[2];
+static ACDestinationInfo  AC_DEST_PERM_HLOS_TO_EXT_DSP_RULE[2];
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_17[1];
 static ACDestinationInfo  AC_DEST_PERM_SEC_FACEAUTH_RULE2[2];
 static ACDestinationInfo  AC_DEST_PERM_SSC_SHARE_RULE_2[1];
@@ -180,6 +181,7 @@ static ACDestinationInfo  AC_DEST_PERM_SMC_BUFFERS_HYP_RULE_2[1];
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_4[2];
 static ACDestinationInfo  AC_DEST_PERM_APP_REGION[1];
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_15[1];
+static ACDestinationInfo  AC_DEST_PERM_EXT_DSP_TO_HLOS_RULE[1];
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_14[1];
 static ACDestinationInfo  AC_DEST_PERM_SSC_SHARE_RULE_1[2];
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_9[1];
@@ -190,7 +192,7 @@ static ACDestinationInfo  AC_DEST_PERM_TZ_MSS_SECCHANNEL_RULE[2];
 /* No address: declared in the stock debug info, not placed in the image. */
 const uint32  uACRuleHashTableSize;
 
-/* 0x857724e0 HYP_RW */
+/* 0x85773660 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_0[2] = {
   {
     .uRuleIndex            = 2,
@@ -207,7 +209,7 @@ static ACRulesInfo  AC_RULE_KEY_0[2] = {
   }
 };
 
-/* 0x85772540 HYP_RW */
+/* 0x857736c0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_1[2] = {
   {
     .uRuleIndex            = 0xd,
@@ -225,7 +227,7 @@ static ACRulesInfo  AC_RULE_KEY_1[2] = {
   }
 };
 
-/* 0x857725a0 HYP_RW */
+/* 0x85773720 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_2[1] = {
   {
     .uRuleIndex            = 6,
@@ -237,7 +239,7 @@ static ACRulesInfo  AC_RULE_KEY_2[1] = {
   }
 };
 
-/* 0x857725d0 HYP_RW */
+/* 0x85773750 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_3[2] = {
   {
     .uRuleIndex            = 0xa,
@@ -256,7 +258,7 @@ static ACRulesInfo  AC_RULE_KEY_3[2] = {
   }
 };
 
-/* 0x85772630 HYP_RW */
+/* 0x857737b0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_6[2] = {
   {
     .uRuleIndex            = 0x3d,
@@ -272,7 +274,7 @@ static ACRulesInfo  AC_RULE_KEY_6[2] = {
   }
 };
 
-/* 0x85772690 HYP_RW */
+/* 0x85773810 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_8[3] = {
   {
     .uRuleIndex            = 0x3b,
@@ -296,7 +298,7 @@ static ACRulesInfo  AC_RULE_KEY_8[3] = {
   }
 };
 
-/* 0x85772720 HYP_RW */
+/* 0x857738a0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_9[1] = {
   {
     .uRuleIndex            = 0x65,
@@ -306,7 +308,7 @@ static ACRulesInfo  AC_RULE_KEY_9[1] = {
   }
 };
 
-/* 0x85772750 HYP_RW */
+/* 0x857738d0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_10[4] = {
   {
     .uRuleIndex            = 0x16,
@@ -339,7 +341,7 @@ static ACRulesInfo  AC_RULE_KEY_10[4] = {
   }
 };
 
-/* 0x85772810 HYP_RW */
+/* 0x85773990 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_11[2] = {
   {
     .uRuleIndex            = 0x15,
@@ -358,7 +360,7 @@ static ACRulesInfo  AC_RULE_KEY_11[2] = {
   }
 };
 
-/* 0x85772870 HYP_RW */
+/* 0x857739f0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_12[2] = {
   {
     .uRuleIndex            = 0x24,
@@ -374,7 +376,7 @@ static ACRulesInfo  AC_RULE_KEY_12[2] = {
   }
 };
 
-/* 0x857728d0 HYP_RW */
+/* 0x85773a50 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_14[1] = {
   {
     .uRuleIndex            = 0x69,
@@ -386,7 +388,7 @@ static ACRulesInfo  AC_RULE_KEY_14[1] = {
   }
 };
 
-/* 0x85772900 HYP_RW */
+/* 0x85773a80 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_15[1] = {
   {
     .uRuleIndex            = 0x2c,
@@ -396,7 +398,7 @@ static ACRulesInfo  AC_RULE_KEY_15[1] = {
   }
 };
 
-/* 0x85772930 HYP_RW */
+/* 0x85773ab0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_16[2] = {
   {
     .uRuleIndex            = 0x20,
@@ -413,7 +415,7 @@ static ACRulesInfo  AC_RULE_KEY_16[2] = {
   }
 };
 
-/* 0x85772990 HYP_RW */
+/* 0x85773b10 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_18[4] = {
   {
     .uRuleIndex            = 8,
@@ -436,7 +438,7 @@ static ACRulesInfo  AC_RULE_KEY_18[4] = {
     .uNumDestinations      = 1
   },
   {
-    .uRuleIndex            = 0x6f,
+    .uRuleIndex            = 0x71,
     .uSourceMask           = 0x200000000000ULL,
     .bClear                = 1,
     .bAllowExternalCalls   = 1,
@@ -445,7 +447,7 @@ static ACRulesInfo  AC_RULE_KEY_18[4] = {
   }
 };
 
-/* 0x85772a50 HYP_RW */
+/* 0x85773bd0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_19[1] = {
   {
     .uRuleIndex            = 0x4e,
@@ -457,7 +459,7 @@ static ACRulesInfo  AC_RULE_KEY_19[1] = {
   }
 };
 
-/* 0x85772a80 HYP_RW */
+/* 0x85773c00 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_20[1] = {
   {
     .uRuleIndex            = 0x59,
@@ -467,8 +469,8 @@ static ACRulesInfo  AC_RULE_KEY_20[1] = {
   }
 };
 
-/* 0x85772ab0 HYP_RW */
-static ACRulesInfo  AC_RULE_KEY_21[4] = {
+/* 0x85773c30 HYP_RW */
+static ACRulesInfo  AC_RULE_KEY_21[5] = {
   {
     .uRuleIndex            = 0xf,
     .uSourceMask           = 0x20000000,
@@ -496,10 +498,17 @@ static ACRulesInfo  AC_RULE_KEY_21[4] = {
     .bAllowExternalCalls   = 1,
     .pDestinationVmAndPerm = &AC_DEST_PERM_SHARED_VM_SP_RULE_3,
     .uNumDestinations      = 2
+  },
+  {
+    .uRuleIndex            = 0x6c,
+    .uSourceMask           = 8,
+    .bAllowExternalCalls   = 1,
+    .pDestinationVmAndPerm = &AC_DEST_PERM_HLOS_TO_EXT_DSP_RULE,
+    .uNumDestinations      = 2
   }
 };
 
-/* 0x85772b70 HYP_RW */
+/* 0x85773d20 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_22[2] = {
   {
     .uRuleIndex            = 0x48,
@@ -518,7 +527,7 @@ static ACRulesInfo  AC_RULE_KEY_22[2] = {
   }
 };
 
-/* 0x85772bd0 HYP_RW */
+/* 0x85773d80 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_24[1] = {
   {
     .uRuleIndex            = 0x1f,
@@ -529,7 +538,7 @@ static ACRulesInfo  AC_RULE_KEY_24[1] = {
   }
 };
 
-/* 0x85772c00 HYP_RW */
+/* 0x85773db0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_25[2] = {
   {
     .uRuleIndex            = 0x43,
@@ -546,7 +555,7 @@ static ACRulesInfo  AC_RULE_KEY_25[2] = {
   }
 };
 
-/* 0x85772c60 HYP_RW */
+/* 0x85773e10 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_26[1] = {
   {
     .uRuleIndex            = 3,
@@ -557,7 +566,7 @@ static ACRulesInfo  AC_RULE_KEY_26[1] = {
   }
 };
 
-/* 0x85772c90 HYP_RW */
+/* 0x85773e40 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_27[2] = {
   {
     .uRuleIndex            = 0x18,
@@ -567,7 +576,7 @@ static ACRulesInfo  AC_RULE_KEY_27[2] = {
     .uNumDestinations      = 1
   },
   {
-    .uRuleIndex            = 0x6e,
+    .uRuleIndex            = 0x70,
     .uSourceMask           = 8,
     .bAllowExternalCalls   = 1,
     .pDestinationVmAndPerm = &AC_DEST_PERM_HLOS_TO_MLVM_RULE,
@@ -575,7 +584,7 @@ static ACRulesInfo  AC_RULE_KEY_27[2] = {
   }
 };
 
-/* 0x85772cf0 HYP_RW */
+/* 0x85773ea0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_28[2] = {
   {
     .uRuleIndex            = 0x1a,
@@ -585,7 +594,7 @@ static ACRulesInfo  AC_RULE_KEY_28[2] = {
     .uNumDestinations      = 2
   },
   {
-    .uRuleIndex               = 0x6d,
+    .uRuleIndex               = 0x6f,
     .uSourceMask              = 0x400000000000ULL,
     .bClear                   = 1,
     .bClearOnlyOnSecureDevice = 1,
@@ -594,7 +603,7 @@ static ACRulesInfo  AC_RULE_KEY_28[2] = {
   }
 };
 
-/* 0x85772d50 HYP_RW */
+/* 0x85773f00 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_30[3] = {
   {
     .uRuleIndex            = 0x17,
@@ -617,7 +626,7 @@ static ACRulesInfo  AC_RULE_KEY_30[3] = {
   }
 };
 
-/* 0x85772de0 HYP_RW */
+/* 0x85773f90 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_32[1] = {
   {
     .uRuleIndex            = 0x5c,
@@ -627,7 +636,7 @@ static ACRulesInfo  AC_RULE_KEY_32[1] = {
   }
 };
 
-/* 0x85772e10 HYP_RW */
+/* 0x85773fc0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_33[2] = {
   {
     .uRuleIndex            = 0xb,
@@ -646,7 +655,7 @@ static ACRulesInfo  AC_RULE_KEY_33[2] = {
   }
 };
 
-/* 0x85772e70 HYP_RW */
+/* 0x85774020 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_34[1] = {
   {
     .uRuleIndex               = 0x46,
@@ -658,7 +667,7 @@ static ACRulesInfo  AC_RULE_KEY_34[1] = {
   }
 };
 
-/* 0x85772ea0 HYP_RW */
+/* 0x85774050 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_35[1] = {
   {
     .uRuleIndex               = 0x1c,
@@ -671,7 +680,7 @@ static ACRulesInfo  AC_RULE_KEY_35[1] = {
   }
 };
 
-/* 0x85772ed0 HYP_RW */
+/* 0x85774080 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_37[1] = {
   {
     .uRuleIndex            = 0x22,
@@ -681,7 +690,7 @@ static ACRulesInfo  AC_RULE_KEY_37[1] = {
   }
 };
 
-/* 0x85772f00 HYP_RW */
+/* 0x857740b0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_39[1] = {
   {
     .uRuleIndex            = 0x42,
@@ -692,7 +701,7 @@ static ACRulesInfo  AC_RULE_KEY_39[1] = {
   }
 };
 
-/* 0x85772f30 HYP_RW */
+/* 0x857740e0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_40[2] = {
   {
     .uRuleIndex            = 0x12,
@@ -709,7 +718,7 @@ static ACRulesInfo  AC_RULE_KEY_40[2] = {
   }
 };
 
-/* 0x85772f90 HYP_RW */
+/* 0x85774140 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_41[1] = {
   {
     .uRuleIndex            = 0x5e,
@@ -719,7 +728,7 @@ static ACRulesInfo  AC_RULE_KEY_41[1] = {
   }
 };
 
-/* 0x85772fc0 HYP_RW */
+/* 0x85774170 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_42[2] = {
   {
     .uRuleIndex            = 0x34,
@@ -735,7 +744,7 @@ static ACRulesInfo  AC_RULE_KEY_42[2] = {
   }
 };
 
-/* 0x85773020 HYP_RW */
+/* 0x857741d0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_43[1] = {
   {
     .uRuleIndex               = 0x29,
@@ -747,7 +756,7 @@ static ACRulesInfo  AC_RULE_KEY_43[1] = {
   }
 };
 
-/* 0x85773050 HYP_RW */
+/* 0x85774200 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_45[3] = {
   {
     .uRuleIndex            = 0xc,
@@ -773,7 +782,7 @@ static ACRulesInfo  AC_RULE_KEY_45[3] = {
   }
 };
 
-/* 0x857730e0 HYP_RW */
+/* 0x85774290 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_46[1] = {
   {
     .uRuleIndex            = 0x58,
@@ -783,7 +792,7 @@ static ACRulesInfo  AC_RULE_KEY_46[1] = {
   }
 };
 
-/* 0x85773110 HYP_RW */
+/* 0x857742c0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_47[1] = {
   {
     .uRuleIndex            = 0x53,
@@ -794,7 +803,7 @@ static ACRulesInfo  AC_RULE_KEY_47[1] = {
   }
 };
 
-/* 0x85773140 HYP_RW */
+/* 0x857742f0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_48[1] = {
   {
     .uRuleIndex            = 0x1b,
@@ -805,7 +814,7 @@ static ACRulesInfo  AC_RULE_KEY_48[1] = {
   }
 };
 
-/* 0x85773170 HYP_RW */
+/* 0x85774320 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_49[1] = {
   {
     .uRuleIndex            = 0x5d,
@@ -815,7 +824,7 @@ static ACRulesInfo  AC_RULE_KEY_49[1] = {
   }
 };
 
-/* 0x857731a0 HYP_RW */
+/* 0x85774350 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_50[1] = {
   {
     .uRuleIndex            = 0x35,
@@ -825,7 +834,7 @@ static ACRulesInfo  AC_RULE_KEY_50[1] = {
   }
 };
 
-/* 0x857731d0 HYP_RW */
+/* 0x85774380 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_51[3] = {
   {
     .uRuleIndex            = 5,
@@ -851,7 +860,7 @@ static ACRulesInfo  AC_RULE_KEY_51[3] = {
   }
 };
 
-/* 0x85773260 HYP_RW */
+/* 0x85774410 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_52[1] = {
   {
     .uRuleIndex            = 0x39,
@@ -861,7 +870,7 @@ static ACRulesInfo  AC_RULE_KEY_52[1] = {
   }
 };
 
-/* 0x85773290 HYP_RW */
+/* 0x85774440 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_53[1] = {
   {
     .uRuleIndex            = 0x6b,
@@ -873,7 +882,7 @@ static ACRulesInfo  AC_RULE_KEY_53[1] = {
   }
 };
 
-/* 0x857732c0 HYP_RW */
+/* 0x85774470 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_54[2] = {
   {
     .uRuleIndex            = 0x4d,
@@ -884,14 +893,14 @@ static ACRulesInfo  AC_RULE_KEY_54[2] = {
     .uNumDestinations      = 1
   },
   {
-    .uRuleIndex            = 0x6c,
+    .uRuleIndex            = 0x6e,
     .uSourceMask           = 0x10,
     .pDestinationVmAndPerm = &AC_DEST_PERM_EXTERNAL_DSP_PIL_RULE_1,
     .uNumDestinations      = 1
   }
 };
 
-/* 0x85773320 HYP_RW */
+/* 0x857744d0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_55[1] = {
   {
     .uRuleIndex            = 0x25,
@@ -901,7 +910,7 @@ static ACRulesInfo  AC_RULE_KEY_55[1] = {
   }
 };
 
-/* 0x85773350 HYP_RW */
+/* 0x85774500 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_58[1] = {
   {
     .uRuleIndex            = 0x2e,
@@ -911,7 +920,7 @@ static ACRulesInfo  AC_RULE_KEY_58[1] = {
   }
 };
 
-/* 0x85773380 HYP_RW */
+/* 0x85774530 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_60[1] = {
   {
     .uRuleIndex            = 0x3a,
@@ -921,7 +930,7 @@ static ACRulesInfo  AC_RULE_KEY_60[1] = {
   }
 };
 
-/* 0x857733b0 HYP_RW */
+/* 0x85774560 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_61[1] = {
   {
     .uRuleIndex            = 0x23,
@@ -931,7 +940,7 @@ static ACRulesInfo  AC_RULE_KEY_61[1] = {
   }
 };
 
-/* 0x857733e0 HYP_RW */
+/* 0x85774590 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_62[2] = {
   {
     .uRuleIndex            = 0x3e,
@@ -940,7 +949,7 @@ static ACRulesInfo  AC_RULE_KEY_62[2] = {
     .uNumDestinations      = 3
   },
   {
-    .uRuleIndex            = 0x70,
+    .uRuleIndex            = 0x72,
     .uSourceMask           = 8,
     .bAllowExternalCalls   = 1,
     .pDestinationVmAndPerm = &AC_DEST_PERM_FASTRPC_HEAP,
@@ -948,7 +957,7 @@ static ACRulesInfo  AC_RULE_KEY_62[2] = {
   }
 };
 
-/* 0x85773440 HYP_RW */
+/* 0x857745f0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_63[1] = {
   {
     .uRuleIndex            = 0x30,
@@ -958,7 +967,7 @@ static ACRulesInfo  AC_RULE_KEY_63[1] = {
   }
 };
 
-/* 0x85773470 HYP_RW */
+/* 0x85774620 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_64[1] = {
   {
     .uRuleIndex               = 0x63,
@@ -970,7 +979,7 @@ static ACRulesInfo  AC_RULE_KEY_64[1] = {
   }
 };
 
-/* 0x857734a0 HYP_RW */
+/* 0x85774650 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_66[5] = {
   {
     .uRuleIndex            = 1,
@@ -1009,7 +1018,7 @@ static ACRulesInfo  AC_RULE_KEY_66[5] = {
   }
 };
 
-/* 0x85773590 HYP_RW */
+/* 0x85774740 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_69[1] = {
   {
     .uSourceMask           = 8,
@@ -1020,7 +1029,7 @@ static ACRulesInfo  AC_RULE_KEY_69[1] = {
   }
 };
 
-/* 0x857735c0 HYP_RW */
+/* 0x85774770 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_70[3] = {
   {
     .uRuleIndex            = 9,
@@ -1044,7 +1053,7 @@ static ACRulesInfo  AC_RULE_KEY_70[3] = {
   }
 };
 
-/* 0x85773650 HYP_RW */
+/* 0x85774800 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_71[1] = {
   {
     .uRuleIndex            = 0x21,
@@ -1055,7 +1064,7 @@ static ACRulesInfo  AC_RULE_KEY_71[1] = {
   }
 };
 
-/* 0x85773680 HYP_RW */
+/* 0x85774830 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_72[1] = {
   {
     .uRuleIndex            = 0x4b,
@@ -1067,7 +1076,7 @@ static ACRulesInfo  AC_RULE_KEY_72[1] = {
   }
 };
 
-/* 0x857736b0 HYP_RW */
+/* 0x85774860 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_73[5] = {
   {
     .uRuleIndex            = 7,
@@ -1103,7 +1112,7 @@ static ACRulesInfo  AC_RULE_KEY_73[5] = {
   }
 };
 
-/* 0x857737a0 HYP_RW */
+/* 0x85774950 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_74[1] = {
   {
     .uRuleIndex            = 0x36,
@@ -1113,7 +1122,7 @@ static ACRulesInfo  AC_RULE_KEY_74[1] = {
   }
 };
 
-/* 0x857737d0 HYP_RW */
+/* 0x85774980 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_75[2] = {
   {
     .uRuleIndex            = 0xe,
@@ -1133,7 +1142,7 @@ static ACRulesInfo  AC_RULE_KEY_75[2] = {
   }
 };
 
-/* 0x85773830 HYP_RW */
+/* 0x857749e0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_76[1] = {
   {
     .uRuleIndex            = 0x31,
@@ -1143,7 +1152,7 @@ static ACRulesInfo  AC_RULE_KEY_76[1] = {
   }
 };
 
-/* 0x85773860 HYP_RW */
+/* 0x85774a10 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_77[2] = {
   {
     .uRuleIndex            = 0x26,
@@ -1160,7 +1169,7 @@ static ACRulesInfo  AC_RULE_KEY_77[2] = {
   }
 };
 
-/* 0x857738c0 HYP_RW */
+/* 0x85774a70 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_78[1] = {
   {
     .uRuleIndex            = 4,
@@ -1171,8 +1180,15 @@ static ACRulesInfo  AC_RULE_KEY_78[1] = {
   }
 };
 
-/* 0x857738f0 HYP_RW */
-static ACRulesInfo  AC_RULE_KEY_79[5] = {
+/* 0x85774ad0 HYP_RW */
+static ACRulesInfo  AC_RULE_KEY_79[6] = {
+  {
+    .uRuleIndex            = 0x6d,
+    .uSourceMask           = 0x400000004000ULL,
+    .bAllowExternalCalls   = 1,
+    .pDestinationVmAndPerm = &AC_DEST_PERM_EXT_DSP_TO_HLOS_RULE,
+    .uNumDestinations      = 1
+  },
   {
     .uRuleIndex            = 0x10,
     .uSourceMask           = 0x40000,
@@ -1210,7 +1226,7 @@ static ACRulesInfo  AC_RULE_KEY_79[5] = {
   }
 };
 
-/* 0x857739e0 HYP_RW */
+/* 0x85774bc0 HYP_RW */
 static ACRulesInfo  AC_RULE_KEY_80[1] = {
   {
     .uRuleIndex            = 0x56,
@@ -1220,7 +1236,7 @@ static ACRulesInfo  AC_RULE_KEY_80[1] = {
   }
 };
 
-/* 0x85773a10 HYP_RW */
+/* 0x85774bf0 HYP_RW */
 ACRulesGroup  ACRuleHashTable[81] = {
   { .pRule = &AC_RULE_KEY_0,  .uNumRules = 2 },
   { .pRule = &AC_RULE_KEY_1,  .uNumRules = 2 },
@@ -1243,7 +1259,7 @@ ACRulesGroup  ACRuleHashTable[81] = {
   { .pRule = &AC_RULE_KEY_18, .uNumRules = 4 },
   { .pRule = &AC_RULE_KEY_19, .uNumRules = 1 },
   { .pRule = &AC_RULE_KEY_20, .uNumRules = 1 },
-  { .pRule = &AC_RULE_KEY_21, .uNumRules = 4 },
+  { .pRule = &AC_RULE_KEY_21, .uNumRules = 5 },
   { .pRule = &AC_RULE_KEY_22, .uNumRules = 2 },
   { 0 },
   { .pRule = &AC_RULE_KEY_24, .uNumRules = 1 },
@@ -1301,223 +1317,229 @@ ACRulesGroup  ACRuleHashTable[81] = {
   { .pRule = &AC_RULE_KEY_76, .uNumRules = 1 },
   { .pRule = &AC_RULE_KEY_77, .uNumRules = 2 },
   { .pRule = &AC_RULE_KEY_78, .uNumRules = 1 },
-  { .pRule = &AC_RULE_KEY_79, .uNumRules = 5 },
+  { .pRule = &AC_RULE_KEY_79, .uNumRules = 6 },
   { .pRule = &AC_RULE_KEY_80, .uNumRules = 1 }
 };
 
-/* 0x85773f20 HYP_RW */
+/* 0x85775100 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_4[1] = {
   { .eDestinationVm = AC_VM_CP_BITSTREAM, .uPermission = 0xff }
 };
 
-/* 0x85773f28 HYP_RW */
+/* 0x85775108 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_SSC_SMEM_SECCH_RULE_2[3] = {
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,         .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS,       .uPermission = 0xd0 }
 };
 
-/* 0x85773f40 HYP_RW */
+/* 0x85775120 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_12[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85773f48 HYP_RW */
+/* 0x85775128 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_3_A[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA,     .uPermission = 0xff },
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x85773f58 HYP_RW */
+/* 0x85775138 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_7[1] = {
   { .eDestinationVm = AC_VM_CP_APP, .uPermission = 0xff }
 };
 
-/* 0x85773f60 HYP_RW */
+/* 0x85775140 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_8[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85773f68 HYP_RW */
+/* 0x85775148 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_11[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85773f70 HYP_RW */
+/* 0x85775150 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_7[2] = {
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xff }
 };
 
-/* 0x85773f80 HYP_RW */
+/* 0x85775160 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_14[1] = {
   { .eDestinationVm = AC_VM_SHARED_GPU_PIL, .uPermission = 0xff }
 };
 
-/* 0x85773f88 HYP_RW */
+/* 0x85775168 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_6[3] = {
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xd0 }
 };
 
-/* 0x85773fa0 HYP_RW */
+/* 0x85775180 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_SP_RULE_1[1] = {
   { .eDestinationVm = AC_VM_SPSS_SP_SHARED, .uPermission = 0xff }
 };
 
-/* 0x85773fa8 HYP_RW */
+/* 0x85775188 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_SSC_SMEM_SECCH_RULE_1[2] = {
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,         .uPermission = 0xd4 }
 };
 
-/* 0x85773fb8 HYP_RW */
+/* 0x85775198 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MODEM_DATA_SHARING_RULE_1[3] = {
   { .eDestinationVm = AC_VM_MSS_MSA,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_MSS_NAV,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_FUSION_MODEM, .uPermission = 0xff }
 };
 
-/* 0x85773fd0 HYP_RW */
+/* 0x857751b0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_2[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xff }
 };
 
-/* 0x85773fe0 HYP_RW */
+/* 0x857751c0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_4[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xff }
 };
 
-/* 0x85773ff0 HYP_RW */
+/* 0x857751d0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_SP_RULE_4[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85773ff8 HYP_RW */
+/* 0x857751d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_EXTERNAL_DSP_RULE_1[2] = {
   { .eDestinationVm = AC_VM_DSP_EXT,   .uPermission = 0xd0 },
   { .eDestinationVm = AC_VM_CP_CAMERA, .uPermission = 0xd4 }
 };
 
-/* 0x85774008 HYP_RW */
+/* 0x857751e8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_1_NAV[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_MSS_NAV, .uPermission = 0xff }
 };
 
-/* 0x85774018 HYP_RW */
+/* 0x857751f8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SEC_FACEAUTH_RULE1[1] = {
   { .eDestinationVm = AC_VM_CP_CDSP, .uPermission = 0xff }
 };
 
-/* 0x85774020 HYP_RW */
+/* 0x85775200 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_2[1] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x85774028 HYP_RW */
+/* 0x85775208 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_MSS_SMEM_SECCH_RULE_2[3] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xd0 }
 };
 
-/* 0x85774040 HYP_RW */
+/* 0x85775220 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SEC_FACEAUTH_RULE3[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774048 HYP_RW */
+/* 0x85775228 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_10[1] = {
   { .eDestinationVm = AC_VM_VIDEO_FW, .uPermission = 0xff }
 };
 
-/* 0x85774050 HYP_RW */
+/* 0x85775230 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_SPSS_RULE[2] = {
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff }
 };
 
-/* 0x85774060 HYP_RW */
+/* 0x85775240 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_6_A[2] = {
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff }
 };
 
-/* 0x85774070 HYP_RW */
+/* 0x85775250 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_5[2] = {
   { .eDestinationVm = AC_VM_CP_PIXEL, .uPermission = 0xd0 },
   { .eDestinationVm = AC_VM_HLOS,     .uPermission = 0xd4 }
 };
 
-/* 0x85774080 HYP_RW */
+/* 0x85775260 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_1[1] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff }
 };
 
-/* 0x85774088 HYP_RW */
+/* 0x85775268 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_NPU_PIL_RULE1[1] = {
   { .eDestinationVm = AC_VM_NPU_FW, .uPermission = 0xff }
 };
 
-/* 0x85774090 HYP_RW */
+/* 0x85775270 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MLVM_TO_HLOS_RULE[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774098 HYP_RW */
+/* 0x85775278 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_SP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857740a0 HYP_RW */
+/* 0x85775280 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_MSS_SMEM_SECCH_RULE_1[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xd4 }
 };
 
-/* 0x857740b0 HYP_RW */
+/* 0x85775290 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_13[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857740b8 HYP_RW */
+/* 0x85775298 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_HYP_DIAG[2] = {
   { .eDestinationVm = AC_VM_HYP,  .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xd0 }
 };
 
-/* 0x857740c8 HYP_RW */
+/* 0x857752a8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_13[1] = {
   { .eDestinationVm = AC_VM_CDSP_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x857740d0 HYP_RW */
+/* 0x857752b0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_SP_RULE_3[2] = {
   { .eDestinationVm = AC_VM_SPSS_HLOS_SHARED, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,             .uPermission = 0xff }
 };
 
-/* 0x857740e0 HYP_RW */
+/* 0x857752c0 HYP_RW (no stock name) */
+static ACDestinationInfo  AC_DEST_PERM_HLOS_TO_EXT_DSP_RULE[2] = {
+  { .eDestinationVm = AC_VM_DSP_EXT,       .uPermission = 0xff },
+  { .eDestinationVm = AC_VM_HLOS_UNMAPPED, .uPermission = 0xff }
+};
+
+/* 0x857752d0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_17[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857740e8 HYP_RW */
+/* 0x857752d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SEC_FACEAUTH_RULE2[2] = {
   { .eDestinationVm = AC_VM_CP_CDSP,   .uPermission = 0xff },
   { .eDestinationVm = AC_VM_CP_CAMERA, .uPermission = 0xff }
 };
 
-/* 0x857740f8 HYP_RW */
+/* 0x857752e8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SSC_SHARE_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774100 HYP_RW */
+/* 0x857752f0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_AOP_CMD_DB[9] = {
   { .eDestinationVm = AC_VM_MSS_MSA,     .uPermission = 0xd0 },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xd0 },
@@ -1530,7 +1552,7 @@ static ACDestinationInfo  AC_DEST_PERM_AOP_CMD_DB[9] = {
   { .eDestinationVm = AC_VM_TZ,          .uPermission = 0xd0 }
 };
 
-/* 0x85774148 HYP_RW */
+/* 0x85775338 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_IMPROVED_TOUCH[4] = {
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xff },
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
@@ -1538,183 +1560,183 @@ static ACDestinationInfo  AC_DEST_PERM_IMPROVED_TOUCH[4] = {
   { .eDestinationVm = AC_VM_MSS_MSA,     .uPermission = 0xff }
 };
 
-/* 0x85774168 HYP_RW */
+/* 0x85775358 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_5[1] = {
   { .eDestinationVm = AC_VM_CP_PIXEL, .uPermission = 0xff }
 };
 
-/* 0x85774170 HYP_RW */
+/* 0x85775360 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_SSR[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774178 HYP_RW */
+/* 0x85775368 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_HLOS_TO_MLVM_RULE[1] = {
   { .eDestinationVm = AC_VM_GUEST_OS_MLVM, .uPermission = 0xff }
 };
 
-/* 0x85774180 HYP_RW */
+/* 0x85775370 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_WLAN_PIL_RULE_1[2] = {
   { .eDestinationVm = AC_VM_WLAN,    .uPermission = 0xff },
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff }
 };
 
-/* 0x85774190 HYP_RW */
+/* 0x85775380 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_EXTERNAL_DSP_PIL_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774198 HYP_RW */
+/* 0x85775388 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_3[1] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff }
 };
 
-/* 0x857741a0 HYP_RW */
+/* 0x85775390 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_10[2] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xff }
 };
 
-/* 0x857741b0 HYP_RW */
+/* 0x857753a0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_KERNEL_VM_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741b8 HYP_RW */
+/* 0x857753a8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_LPASS_SMEM_SECCH_RULE_2[3] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,          .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xd0 }
 };
 
-/* 0x857741d0 HYP_RW */
+/* 0x857753c0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_9[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741d8 HYP_RW */
+/* 0x857753c8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_16[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741e0 HYP_RW */
+/* 0x857753d0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_15[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741e8 HYP_RW */
+/* 0x857753d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_WLAN_SSR_RULE_1[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741f0 HYP_RW */
+/* 0x857753e0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MAP_TO_HLOS[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857741f8 HYP_RW */
+/* 0x857753e8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_11_FASTCVV[2] = {
   { .eDestinationVm = AC_VM_CDSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xff }
 };
 
-/* 0x85774208 HYP_RW */
+/* 0x857753f8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_12[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774210 HYP_RW */
+/* 0x85775400 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_LPASS_SMEM_SECCH_RULE_1[2] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,          .uPermission = 0xd4 }
 };
 
-/* 0x85774220 HYP_RW */
+/* 0x85775410 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_CDSP_SMEM_SECCH_RULE_2[3] = {
   { .eDestinationVm = AC_VM_CDSP_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,          .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xd0 }
 };
 
-/* 0x85774238 HYP_RW */
+/* 0x85775428 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_2[3] = {
   { .eDestinationVm = AC_VM_MSS_MSA,    .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,       .uPermission = 0xd0 }
 };
 
-/* 0x85774250 HYP_RW */
+/* 0x85775440 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_KERNEL_VM_RULE_1[1] = {
   { .eDestinationVm = AC_VM_KERNEL_PROTECTION, .uPermission = 0xff }
 };
 
-/* 0x85774258 HYP_RW */
+/* 0x85775448 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_7[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774260 HYP_RW */
+/* 0x85775450 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_11[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774268 HYP_RW */
+/* 0x85775458 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_8[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774270 HYP_RW */
+/* 0x85775460 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MODEM_DATA_SHARING_RULE_2[2] = {
   { .eDestinationVm = AC_VM_FUSION_MODEM, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,         .uPermission = 0xff }
 };
 
-/* 0x85774280 HYP_RW */
+/* 0x85775470 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_WLAN_SECCHANNEL_RULE[2] = {
   { .eDestinationVm = AC_VM_WLAN,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_TZ_STATIC, .uPermission = 0xff }
 };
 
-/* 0x85774290 HYP_RW */
+/* 0x85775480 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_HLOS_RO_MAP_RULE[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xd0 }
 };
 
-/* 0x85774298 HYP_RW */
+/* 0x85775488 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_WLAN_PIL_RULE_2[3] = {
   { .eDestinationVm = AC_VM_WLAN,         .uPermission = 0xff },
   { .eDestinationVm = AC_VM_MSS_MSA,      .uPermission = 0xff },
   { .eDestinationVm = AC_VM_WLAN_COPYENG, .uPermission = 0xff }
 };
 
-/* 0x857742b0 HYP_RW */
+/* 0x857754a0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_CDSP_SMEM_SECCH_RULE_1[2] = {
   { .eDestinationVm = AC_VM_CDSP_Q6_ELF, .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_TZ,          .uPermission = 0xd4 }
 };
 
-/* 0x857742c0 HYP_RW */
+/* 0x857754b0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_2_A[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA,    .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x857742d0 HYP_RW */
+/* 0x857754c0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_6[1] = {
   { .eDestinationVm = AC_VM_CP_CAMERA_PREVIEW, .uPermission = 0xff }
 };
 
-/* 0x857742d8 HYP_RW */
+/* 0x857754c8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_WLAN_SSR_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857742e0 HYP_RW */
+/* 0x857754d0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_5[1] = {
   { .eDestinationVm = AC_VM_HLOS_UNMAPPED, .uPermission = 0xff }
 };
 
-/* 0x857742e8 HYP_RW */
+/* 0x857754d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_5[4] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff },
@@ -1722,134 +1744,134 @@ static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_5[4] = {
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xd0 }
 };
 
-/* 0x85774308 HYP_RW */
+/* 0x857754f8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_EXTERNAL_DSP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xd4 }
 };
 
-/* 0x85774310 HYP_RW */
+/* 0x85775500 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_ADSP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774318 HYP_RW */
+/* 0x85775508 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_EXTERNAL_DSP_PIL_RULE_1[1] = {
   { .eDestinationVm = AC_VM_DSP_EXT, .uPermission = 0xff }
 };
 
-/* 0x85774320 HYP_RW */
+/* 0x85775510 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_3[2] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_LPASS,       .uPermission = 0xff }
 };
 
-/* 0x85774330 HYP_RW */
+/* 0x85775520 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_12[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774338 HYP_RW */
+/* 0x85775528 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_5_A[3] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_TZ,      .uPermission = 0xff }
 };
 
-/* 0x85774350 HYP_RW */
+/* 0x85775540 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_1[1] = {
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x85774358 HYP_RW */
+/* 0x85775548 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_8[3] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF,  .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xd0 }
 };
 
-/* 0x85774370 HYP_RW */
+/* 0x85775560 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_FASTRPC_HEAP[3] = {
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xff },
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF,  .uPermission = 0xff }
 };
 
-/* 0x85774388 HYP_RW */
+/* 0x85775578 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMC_BUFFERS_HYP_AND_KP_RULE[2] = {
   { .eDestinationVm = AC_VM_HYP,  .uPermission = 0xd4 },
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774398 HYP_RW */
+/* 0x85775588 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_NPU_PIL_RULE2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857743a0 HYP_RW */
+/* 0x85775590 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_CP_CAMERA, .uPermission = 0xff }
 };
 
-/* 0x857743a8 HYP_RW */
+/* 0x85775598 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_6[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857743b0 HYP_RW */
+/* 0x857755a0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_16[1] = {
   { .eDestinationVm = AC_VM_HYP, .uPermission = 0xff }
 };
 
-/* 0x857743b8 HYP_RW */
+/* 0x857755a8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_4[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857743c0 HYP_RW */
+/* 0x857755b0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE_HYP_NAV[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_MSS_NAV, .uPermission = 0xff }
 };
 
-/* 0x857743d0 HYP_RW */
+/* 0x857755c0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_1[1] = {
   { .eDestinationVm = AC_VM_CP_SECDISP, .uPermission = 0xd0 }
 };
 
-/* 0x857743d8 HYP_RW */
+/* 0x857755c8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_15[2] = {
   { .eDestinationVm = AC_VM_CP_NON_PIXEL, .uPermission = 0xd0 },
   { .eDestinationVm = AC_VM_HLOS,         .uPermission = 0xd4 }
 };
 
-/* 0x857743e8 HYP_RW */
+/* 0x857755d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_SSR_NAV[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857743f0 HYP_RW */
+/* 0x857755e0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_8_A[2] = {
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF,  .uPermission = 0xff }
 };
 
-/* 0x85774400 HYP_RW */
+/* 0x857755f0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MAP_TO_HYP[1] = {
   { .eDestinationVm = AC_VM_HYP, .uPermission = 0xff }
 };
 
-/* 0x85774408 HYP_RW */
+/* 0x857755f8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SHARED_VM_ADSP_RULE_1[1] = {
   { .eDestinationVm = AC_VM_ADSP_SHARED, .uPermission = 0xff }
 };
 
-/* 0x85774410 HYP_RW */
+/* 0x85775600 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_PT_RULE_4[2] = {
   { .eDestinationVm = AC_VM_CP_BITSTREAM, .uPermission = 0xd0 },
   { .eDestinationVm = AC_VM_HLOS,         .uPermission = 0xd4 }
 };
 
-/* 0x85774420 HYP_RW */
+/* 0x85775610 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_1[7] = {
   { .eDestinationVm = AC_VM_MSS_MSA,     .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xff },
@@ -1860,89 +1882,94 @@ static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_1[7] = {
   { .eDestinationVm = AC_VM_HYP,         .uPermission = 0xff }
 };
 
-/* 0x85774458 HYP_RW */
+/* 0x85775648 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_MSA_PIL_RULE[1] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff }
 };
 
-/* 0x85774460 HYP_RW */
+/* 0x85775650 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_CP_CDSP_SECCHANNEL_RULE[2] = {
   { .eDestinationVm = AC_VM_CP_CDSP,   .uPermission = 0xff },
   { .eDestinationVm = AC_VM_TZ_STATIC, .uPermission = 0xff }
 };
 
-/* 0x85774470 HYP_RW */
+/* 0x85775660 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_FASTCVV_UNASSIGN_RULE[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774478 HYP_RW */
+/* 0x85775668 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_3[3] = {
   { .eDestinationVm = AC_VM_MSS_MSA,     .uPermission = 0xff },
   { .eDestinationVm = AC_VM_ADSP_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,        .uPermission = 0xd0 }
 };
 
-/* 0x85774490 HYP_RW */
+/* 0x85775680 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_16[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85774498 HYP_RW */
+/* 0x85775688 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_11[1] = {
   { .eDestinationVm = AC_VM_HLOS_UNMAPPED, .uPermission = 0xff }
 };
 
-/* 0x857744a0 HYP_RW */
+/* 0x85775690 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMC_BUFFERS_HYP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857744a8 HYP_RW */
+/* 0x85775698 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_4[2] = {
   { .eDestinationVm = AC_VM_SPSS_SP, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,    .uPermission = 0xff }
 };
 
-/* 0x857744b8 HYP_RW */
+/* 0x857756a8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_APP_REGION[1] = {
   { .eDestinationVm = AC_VM_HLOS_UNMAPPED, .uPermission = 0xff }
 };
 
-/* 0x857744c0 HYP_RW */
+/* 0x857756b0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_15[1] = {
   { .eDestinationVm = AC_VM_CP_NON_PIXEL, .uPermission = 0xff }
 };
 
-/* 0x857744c8 HYP_RW */
+/* 0x857756b8 HYP_RW (no stock name) */
+static ACDestinationInfo  AC_DEST_PERM_EXT_DSP_TO_HLOS_RULE[1] = {
+  { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
+};
+
+/* 0x857756c0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_CP_RULE_14[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857744d0 HYP_RW */
+/* 0x857756c8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SSC_SHARE_RULE_1[2] = {
   { .eDestinationVm = AC_VM_HLOS,       .uPermission = 0xff },
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xff }
 };
 
-/* 0x857744e0 HYP_RW */
+/* 0x857756d8 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_INTERNAL_PIL_RULE_9[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x857744e8 HYP_RW */
+/* 0x857756e0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_SMEM_RULE_9[2] = {
   { .eDestinationVm = AC_VM_SSC_Q6_ELF, .uPermission = 0xff },
   { .eDestinationVm = AC_VM_HLOS,       .uPermission = 0xff }
 };
 
-/* 0x857744f8 HYP_RW */
+/* 0x857756f0 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_LPASS_SECCHANNEL_RULE[2] = {
   { .eDestinationVm = AC_VM_LPASS,     .uPermission = 0xff },
   { .eDestinationVm = AC_VM_TZ_STATIC, .uPermission = 0xff }
 };
 
-/* 0x85774508 HYP_RW */
+/* 0x85775700 HYP_RW */
 static ACDestinationInfo  AC_DEST_PERM_TZ_MSS_SECCHANNEL_RULE[2] = {
   { .eDestinationVm = AC_VM_MSS_MSA,   .uPermission = 0xff },
   { .eDestinationVm = AC_VM_TZ_STATIC, .uPermission = 0xff }

@@ -5,7 +5,7 @@
   stage 2 tables, applies the static configuration and aperture policies, and
   tracks shared, read-only and unmapped HLOS memory.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -2295,12 +2295,11 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   return AC_SUCCESS;
 }
 
-#if !QHYP_SDM855
-
 /**
   Report the VMs with access to [uStart, uStart + uSize) from the shared,
   shared VM and master-side MPU tables. The range must be normal memory that
-  is neither HLOS read-only nor unmapped from HLOS.
+  is neither HLOS read-only nor unmapped from HLOS. As in stock, SDM855
+  reports an HLOS read-only overlap as AC_FAILURE.
 
   @return AC_SUCCESS when at least one entry was reported, or an error.
 
@@ -2341,7 +2340,11 @@ ACHypGetMemoryPerm (
   pHLOSROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, uStart, uSize, &eStatus);
 
   if (eStatus != AC_ABSENT) {
+ #if QHYP_SDM855
+    eRetVal = AC_FAILURE;
+ #else
     eRetVal = AC_ERR_OVERLAPPING_MEMORY;
+ #endif
     goto Exit;
   }
 
@@ -2402,8 +2405,6 @@ Exit:
   return eRetVal;
 }
 
-#endif
-
 /**
   Append the entries of a memory list to a caller VM-info array.
 
@@ -2437,8 +2438,6 @@ ACAddEntryFromListWithCount (
 
   return tempEntryCount;
 }
-
-#if !QHYP_SDM855
 
 /**
   Report the VM permissions of a memory list into pVMInfo, according to the
@@ -2478,5 +2477,3 @@ ACGetVMPermsFromList (
 
   return eRetVal;
 }
-
-#endif

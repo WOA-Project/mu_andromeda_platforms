@@ -3,7 +3,7 @@
 
   The stock image collects hyp_syscall_entry_t objects in the linker section
   _hyp_syscall$$Base (SDM1000: 0x85759370..0x85759670, 32 x 0x18 bytes;
-  SDM855: 0x8575fb00..0x8575fe78, 37 x 0x18 bytes) and walks it between
+  SDM855: 0x85760c00..0x85760f78, 37 x 0x18 bytes) and walks it between
   hyp_syscall_start and hyp_syscall_end. PE/COFF gives no ordering or
   retention guarantee for such a section, so the entries are listed here in
   stock address order instead.

@@ -10,7 +10,7 @@
     uSizeAndFlags            size | NS VM count << 9 | caller perm << 2 | 2 (caller included)
     uNSVmids                 NS VM ids, 16 bits each
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -59,8 +59,6 @@ bool32  bSHMBridgeHypEnabled;
 // Code
 //
 
-#if !QHYP_SDM855
-
 /**
   Original: 0x85723984
 **/
@@ -71,8 +69,6 @@ ACIsSHMBridgeEnabled (
 {
   return bSHMBridgeHypEnabled;
 }
-
-#endif
 
 /**
   Validates an SHM bridge request, registers it with TZ and marks the memory
@@ -118,16 +114,13 @@ ACHypCreateSHMBridge (
   IpaInfo.IPAaddr  = uIPAddress;
 
   //
-  // Only identity (PFN == IPFN) bridges are supported. SDM855 does not
-  // check it.
+  // Only identity (PFN == IPFN) bridges are supported.
   //
- #if !QHYP_SDM855
   if ((uPFNAndNSPermFlags & ~SHM_PAGE_MASK) != (uIPFNAndSecurePermFlags & ~SHM_PAGE_MASK)) {
     eRetVal = AC_ERR_MAPPING_TYPE_NOT_SUPPORTED;
     goto exit;
   }
 
- #endif
   if (uIdx > SHM_MAX_NS_VMS) {
     eRetVal = AC_ERR_VM_SIZE_OVERFLOW;
     goto exit;
@@ -146,7 +139,7 @@ ACHypCreateSHMBridge (
     }
 
     if (uPerm == 0) {
-      hyp_log (HYP_LOG_ERROR, "NS perm incorrect  failed 0x%x", eRetVal);
+      HYP_LOGN (HYP_LOG_ERROR, "NS perm incorrect  failed 0x%x", eRetVal);
       eRetVal = AC_ERR_INCORRECT_PERM;
       goto exit;
     }

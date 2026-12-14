@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp_process_mp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp_process_mp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Parsing of the MP (memory protection) data that MPGen builds into the
   kernel: header checks against the running kernel, the read-only,
@@ -21,7 +21,7 @@
 #define MP_MARKER_STRING         "--==!!!RTIC MP!!!==--"
 #define MP_MARKER_STRING_LEN     24
 #define MPGEN_INTERFACE_VER_LOW  0x1e
-#define MP_KERNEL_BANNER_LEN     0x100
+#define MP_KERNEL_BANNER_LEN     0x200
 #define MP_DISCOVERY_NAME_LEN    32
 
 /* mp_rtic_header_t.features[] */

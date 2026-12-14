@@ -6,7 +6,7 @@
   registration, secure MOR, and the cold / warm boot MMU initialization
   (hyp_mm_cold_init, hyp_mm_warm_init).
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -50,6 +50,16 @@
 #define PSCI_VERSION_PARAM_ID              0x80000000u
 
 //
+// Fusion platform test (hyp_global_consts_init): SDM855 also requires
+// platform subtype 1.
+//
+#if QHYP_SDM855
+#define HYP_PLATFORM_IS_FUSION(Plat)  (((Plat).fusion == 1) && ((Plat).subtype == 1))
+#else
+#define HYP_PLATFORM_IS_FUSION(Plat)  ((Plat).fusion == 1)
+#endif
+
+//
 // Other fixed EL2 stage-1 mappings.
 //
 #define HYP_PT_ADDR_BITS       36
@@ -86,6 +96,19 @@
 #define RAM_PARTITION_SDRAM                   14
 #define RAM_PARTITION_SYS_MEMORY              1
 
+#if QHYP_SDM855
+
+//
+// check_region_overlap results.
+//
+#define REGION_OVERLAP_NONE    0u
+#define REGION_OVERLAP_END     1u
+#define REGION_OVERLAP_START   2u
+#define REGION_OVERLAP_INSIDE  3u
+#define REGION_OVERLAP_COVER   4u
+
+#endif
+
 //
 // Dynamic stage-2 page table pool.
 //
@@ -100,7 +123,7 @@
 
 /*
   SDM1000: no address (declared in the stock debug info, not placed in the
-  image). SDM855: 0x85775ac8 HYP_RW, used by hyp_config_download_mode_backup.
+  image). SDM855: 0x85776cd0 HYP_RW, used by hyp_config_download_mode_backup.
 */
 qhee_dload_dump_region_info_type_t  hyp_dump_info;
 
@@ -113,10 +136,7 @@ uint32  hyp_secure_device_state = 0xffffffff;
 /* 0x8575a9c0 HYP_RW */
 uint32  hyp_enable_dvm = 1;
 
-#if QHYP_SDM855
-/* SDM855 0x858a4918 HYP_ZI */
-uint32  hyp_enable_smc_log;
-#else
+#if !QHYP_SDM855
 /* 0x8575a9c4 HYP_RW */
 uint32  hyp_enable_smc_log = 1;
 #endif
@@ -210,15 +230,11 @@ uint32  g_hyp_tph_debug_loading;
 /* 0x858a284c HYP_ZI */
 uint32  hyp_clean_evict_SWA_flag;
 
-#if !QHYP_SDM855
-
 /* 0x858a2850 HYP_ZI */
 uint32  hyp_num_protected_ranges;
 
 /* 0x858a2854 HYP_ZI */
 uint32  hyp_protected_ranges[16][2];
-
-#endif
 
 /* 0x858a28d4 HYP_ZI */
 uint32  hyp_num_uncached_ranges;
@@ -316,6 +332,17 @@ static uint32  ddrpartcount;
 
 /* 0x858a2ad8 HYP_ZI */
 static struct ram_part_export_table_entry  ramptable[RAM_NUM_PART_ENTRIES + 1];
+
+#if QHYP_SDM855
+
+/*
+  SDM855 0x858a5c10 HYP_ZI: Spectre-BHB (CVE-2022-23960) branch history loop
+  count per CPU, 0 until hyp_spectre_bhb_init has run on that CPU. Read by
+  the lower EL synchronous exception entries (SPECTRE_BHB_LOOP).
+*/
+uint8  hyp_spectre_bhb_loop_count[QHYP_MAX_CPUS];
+
+#endif
 
 //
 // Data without debug information (types and values recovered from the image)
@@ -580,8 +607,6 @@ hypPTPhysAddrStartGet (
   return g_hyp_pt_offset + g_hyp_pt_addr;
 }
 
-#if !QHYP_SDM855
-
 /**
   HypX 1.0 callback: the secure device state (hyp_secure_device_state).
 
@@ -623,8 +648,6 @@ hypx_map_memory_el2 (
     return VMUnmap (AC_VM_HYP, ipa, size);
   }
 }
-
-#endif
 
 /**
   Load the OEM HypX extension described by the "HypX" devcfg properties:
@@ -738,18 +761,12 @@ DalConfigChkHypX (
       return 1;
     }
 
- #if QHYP_SDM855
-    /* SDM855 leaves the lock/unlock region callbacks NULL. */
-    g_qhee_fpt.fpt_v1_0.hypx_log_func         = Hypx_log_func_wrapper;
-    g_qhee_fpt.fpt_v1_0.hypx_error_fatal_func = Hypx_log_fatal_wrapper;
- #else
     g_qhee_fpt.fpt_v1_0.hypx_el2_map_func       = hypx_map_memory_el2;
     g_qhee_fpt.fpt_v1_0.hypx_lock_region_func   = ACLockRegion;
     g_qhee_fpt.fpt_v1_0.hypx_unlock_region_func = ACUnlockRegion;
     g_qhee_fpt.fpt_v1_0.hypx_log_func           = Hypx_log_func_wrapper;
     g_qhee_fpt.fpt_v1_0.hypx_error_fatal_func   = Hypx_log_fatal_wrapper;
     g_qhee_fpt.fpt_v1_0.hypx_get_secstate_func  = hypx_get_secure_state;
- #endif
 
     if (((hypxEntryHandleFPT)hypxentry)(hypx_version, &hypxSMC, &g_qhee_fpt, &g_oem_fpt) != 0) {
       hypxSMC         = 0;
@@ -762,9 +779,7 @@ DalConfigChkHypX (
     hypxcallback = g_oem_fpt.fpt_v1_0.hypx_smc_callback;
   }
 
- #if !QHYP_SDM855
-  hyp_log (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION SUCCESS~~~~~");
- #endif
+  HYP_LOGN (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION SUCCESS~~~~~");
   return 0;
 }
 
@@ -964,6 +979,137 @@ check_region_within (
   return (exclude_region_base >= part_base) && (exclude_region_end <= part_end);
 }
 
+#if QHYP_SDM855
+
+/**
+  Classify how [exclude_region_base, exclude_region_end] lies against
+  [part_base, part_end].
+
+  @return REGION_OVERLAP_COVER if it covers the whole partition,
+          REGION_OVERLAP_END if it overlaps the end, REGION_OVERLAP_START if
+          it overlaps the start, REGION_OVERLAP_INSIDE if it lies inside
+          (ending before part_end), REGION_OVERLAP_NONE otherwise.
+
+  Original: 0x85712a98. Called, not inlined, by hypExcludeRegionFromRamPartition
+  and isHypMemory in stock.
+**/
+__attribute__ ((noinline)) uint32
+check_region_overlap (
+  uint64  exclude_region_base,
+  uint64  part_base,
+  uint64  exclude_region_end,
+  uint64  part_end
+  )
+{
+  if ((exclude_region_base <= part_base) && (exclude_region_end >= part_end)) {
+    return REGION_OVERLAP_COVER;
+  }
+
+  if ((exclude_region_end >= part_end) && (exclude_region_base > part_base) && (exclude_region_base < part_end)) {
+    return REGION_OVERLAP_END;
+  }
+
+  if ((exclude_region_base < part_base) && (exclude_region_end > part_base) && (exclude_region_end < part_end)) {
+    return REGION_OVERLAP_START;
+  }
+
+  if ((exclude_region_base >= part_base) && (exclude_region_end < part_end)) {
+    return REGION_OVERLAP_INSIDE;
+  }
+
+  return REGION_OVERLAP_NONE;
+}
+
+/**
+  Cut [exclude_region_base, exclude_region_base + exclude_size) out of RAM
+  partition index. A region inside the partition splits it, the upper part
+  going to the next empty entry (or staying in index when nothing is left
+  below the region); a region overlapping one end trims it; a region
+  covering the partition empties it.
+
+  Original: 0x85712918
+**/
+IxErrnoType
+hypExcludeRegionFromRamPartition (
+  uint64                       exclude_region_base,
+  uint32                       exclude_size,
+  uint32                       index,
+  ram_part_export_table_entry  *ddrMapTable,
+  uint32                       ddrMapTableMaxCount,
+  uint32                       *emptyPtIndex
+  )
+{
+  uint64  part_base;
+  uint64  curr_partition_end;
+  uint64  exclude_region_end;
+  uint64  lower_size;
+  uint64  upper_size;
+  uint32  slot;
+
+  //
+  // As in stock, a bad index is only logged (at fatal level) before the
+  // entry is used.
+  //
+  if (index > ddrMapTableMaxCount) {
+    HYP_LOGN (HYP_LOG_FATAL, "hypExcludeRegionFromRamPartition bad index");
+  }
+
+  part_base          = ddrMapTable[index].address;
+  curr_partition_end = part_base + ddrMapTable[index].length;
+  exclude_region_end = exclude_region_base + exclude_size;
+
+  if ((curr_partition_end < part_base) || (exclude_region_end < exclude_region_base)) {
+    HYP_LOGN (HYP_LOG_ERROR, "hypExcludeRegionFromRamPartition bad range!");
+    return E_BAD_ADDRESS;
+  }
+
+  switch (check_region_overlap (exclude_region_base, part_base, exclude_region_end, curr_partition_end)) {
+    case REGION_OVERLAP_END:
+      ddrMapTable[index].length = exclude_region_base - part_base;
+      break;
+
+    case REGION_OVERLAP_START:
+      ddrMapTable[index].address = exclude_region_end;
+      ddrMapTable[index].length  = curr_partition_end - exclude_region_end;
+      break;
+
+    case REGION_OVERLAP_INSIDE:
+      lower_size                = exclude_region_base - part_base;
+      upper_size                = curr_partition_end - exclude_region_end;
+      ddrMapTable[index].length = lower_size;
+      if (upper_size == 0) {
+        break;
+      }
+
+      if (lower_size == 0) {
+        slot = index;
+      } else {
+        slot = *emptyPtIndex;
+        if (slot >= ddrMapTableMaxCount) {
+          HYP_LOGN (HYP_LOG_ERROR, "No empty RAM partition entry available!");
+          return E_OUT_OF_RANGE;
+        }
+
+        *emptyPtIndex = slot + 1;
+      }
+
+      ddrMapTable[slot].address = exclude_region_end;
+      ddrMapTable[slot].length  = upper_size;
+      break;
+
+    case REGION_OVERLAP_COVER:
+      ddrMapTable[index].length = 0;
+      break;
+
+    default:
+      break;
+  }
+
+  return E_SUCCESS;
+}
+
+#else
+
 /**
   Classify a partial overlap of [exclude_region_base, exclude_region_end]
   with [part_base, part_end].
@@ -1039,6 +1185,8 @@ hypExcludeRegionFromRamPartition (
 
   return E_SUCCESS;
 }
+
+#endif
 
 #if !QHYP_SDM855
 
@@ -1371,8 +1519,6 @@ clean_evict_rw_workaround (
   }
 }
 
-#if !QHYP_SDM855
-
 /**
   Unmap the devcfg OEM protected ranges from HLOS.
 
@@ -1389,16 +1535,145 @@ protect_oem_ranges (
   for (range_count = 0; range_count < hyp_num_protected_ranges; range_count++) {
     result = VMUnmap (AC_VM_HLOS, hyp_protected_ranges[range_count][0], hyp_protected_ranges[range_count][1]);
     if (result != E_SUCCESS) {
-      hyp_log (
+      HYP_LOGN (
         HYP_LOG_FATAL,
         "Failed to protect OEM region from HLOS 0x%x:0x%x",
         hyp_protected_ranges[range_count][0],
         hyp_protected_ranges[range_count][1]
         );
     } else {
-      hyp_log (HYP_LOG_ERROR, "Protected OEM region <%d> from HLOS", range_count);
+      HYP_LOGN (HYP_LOG_ERROR, "Protected OEM region <%d> from HLOS", range_count);
     }
   }
+}
+
+#if QHYP_SDM855
+
+//
+// MIDR_EL1 implementer codes.
+//
+#define MIDR_IMPLEMENTER_ARM   0x41u
+#define MIDR_IMPLEMENTER_QCOM  0x51u
+
+//
+// Spectre-BHB loop counts: the stock MIDR tables (Arm cores by part number,
+// Qualcomm Kryo cores 0x800..0x805 by lookup). 1 marks an unaffected core.
+//
+#define BHB_LOOP_NONE  1u
+
+/**
+  Compute the Spectre-BHB branch history loop count of a CPU from its MIDR,
+  once per CPU. Implementers other than Arm and Qualcomm are left at 0.
+
+  Original: 0x8571472c (no stock symbol)
+
+  @param[in] cpu  Logical CPU number (hyp_current_cpu).
+**/
+void
+hyp_spectre_bhb_init (
+  uint32  cpu
+  )
+{
+  //
+  // Bytes for Kryo part numbers 0x800..0x805 (stock: the 64-bit constant
+  // 0x0000181801080108).
+  //
+  static const uint64  kryo_loops = 0x0000181801080108ULL;
+  uint32               implementer;
+  uint16               part;
+  uint8                loops;
+
+  if (hyp_spectre_bhb_loop_count[(int32)cpu] != 0) {
+    return;
+  }
+
+  implementer = hyp_cpu_get_implementer ();
+  part        = (uint16)hyp_cpu_get_partnum ();
+
+  if ((uint8)implementer == MIDR_IMPLEMENTER_QCOM) {
+    if ((uint16)(part - 0x800) < 6) {
+      loops = (uint8)(kryo_loops >> ((uint16)(part - 0x800) * 8));
+    } else {
+      loops = BHB_LOOP_NONE;
+    }
+  } else if ((uint8)implementer == MIDR_IMPLEMENTER_ARM) {
+    switch (part) {
+      case 0xC0F:
+      case 0xD07:   // Cortex-A57
+      case 0xD08:   // Cortex-A72
+      case 0xD09:   // Cortex-A73
+      case 0xD0A:   // Cortex-A75
+        loops = 8;
+        break;
+
+      case 0xD0B:   // Cortex-A76
+      case 0xD0C:   // Neoverse-N1
+      case 0xD0D:   // Cortex-A77
+      case 0xD0E:   // Cortex-A76AE
+        loops = 24;
+        break;
+
+      case 0xD40:   // Neoverse-V1
+      case 0xD41:   // Cortex-A78
+      case 0xD42:   // Cortex-A78AE
+      case 0xD44:   // Cortex-X1
+      case 0xD47:   // Cortex-A710
+      case 0xD48:   // Cortex-X2
+      case 0xD49:   // Neoverse-N2
+      case 0xD4B:   // Cortex-A78C
+        loops = 32;
+        break;
+
+      case 0xD4D:   // Cortex-A715
+        loops = 38;
+        break;
+
+      case 0xD4E:   // Cortex-X3
+      case 0xD82:
+        loops = 132;
+        break;
+
+      default:
+        loops = BHB_LOOP_NONE;
+        break;
+    }
+  } else {
+    return;
+  }
+
+  hyp_spectre_bhb_loop_count[(int32)cpu] = loops;
+}
+
+/**
+  Run hyp_spectre_bhb_init for the calling CPU.
+
+  As in stock, nothing calls it: the boot paths call hyp_spectre_bhb_init
+  directly.
+
+  Original: 0x8571306c (no stock symbol)
+**/
+void
+hyp_spectre_bhb_init_current_cpu (
+  void
+  )
+{
+  hyp_spectre_bhb_init ((uint32)hyp_current_cpu ());
+}
+
+/**
+  Tell whether the CPU implements the SB speculation barrier
+  (ID_AA64ISAR1_EL1.SB).
+
+  As in stock, nothing calls it.
+
+  Original: 0x85714710 (no stock symbol)
+**/
+boolean
+hyp_cpu_has_sb (
+  void
+  )
+{
+  return (hyp_cpu_get_id_aa64isar1 () & 0xF000000000ULL) != 0;
 }
 
 #endif
@@ -1548,7 +1823,7 @@ hyp_global_consts_init (
     DALret = PlatformInfo_GetPlatformInfo (&plat);
     if (DALret != DAL_SUCCESS) {
       HYP_LOGN (HYP_LOG_ERROR, "hyp_global_init: PlatformInfo_GetPlatformInfo failed: %x", DALret);
-    } else if (plat.fusion == 1) {
+    } else if (HYP_PLATFORM_IS_FUSION (plat)) {
       hyp_is_fusion_device_flag = 1;
     }
   }
@@ -1731,16 +2006,16 @@ hyp_devcfg_init (
     hyp_map_debug_ranges_flag = PropVar.Val.dwVal;
   }
 
+ #endif
+
   // The count property name in the log differs from the property itself in stock.
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_protected_ranges", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_prot_ranges");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_prot_ranges");
   } else {
     hyp_num_protected_ranges = PropVar.Val.dwVal;
   }
 
   HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_protected_ranges", hyp_num_protected_ranges, hyp_protected_ranges);
-
- #endif
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_uncached_ranges", 0, &PropVar) != DAL_SUCCESS) {
     HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_uncached_ranges");
@@ -1799,11 +2074,14 @@ hyp_devcfg_init (
     }
   }
 
+ #if !QHYP_SDM855
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_enable_smc_log", 0, &PropVar) != DAL_SUCCESS) {
-    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
+    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
   } else {
     hyp_enable_smc_log = PropVar.Val.dwVal;
   }
+
+ #endif
 }
 
 //
@@ -2097,9 +2375,7 @@ hyp_mm_cold_init (
   map_DIAG_Regions_to_HLOS_S2 ();
 
   if (DalConfigChkHypX () != 0) {
- #if !QHYP_SDM855
-    hyp_log (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION FAILED~~~~~ Reason: 0x%x", bHypXPropHandle);
- #endif
+    HYP_LOGN (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION FAILED~~~~~ Reason: 0x%x", bHypXPropHandle);
     if (kp_register (&hypxTrapHandler, &hypx_perm_fault_handler) == 0) {
       if (map_HLOS_for_Hypx () != E_SUCCESS) {
         HYP_LOGN (HYP_LOG_FATAL, "Failed to map HLOS for HypX");
@@ -2124,6 +2400,7 @@ hyp_mm_cold_init (
   }
 
  #if QHYP_SDM855
+  protect_oem_ranges ();
   DCC_HYP_Parser_CheckAndEnable_BlackListing ();
   SMMU_hackVirtualizationImpl ();
 
@@ -2144,6 +2421,9 @@ hyp_mm_cold_init (
   hyp_config_el1_sp_table_addr (format);
  #endif
   bHypColdBootComplete = 1;
+ #if QHYP_SDM855
+  hyp_spectre_bhb_init ((uint32)hyp_current_cpu ());
+ #endif
 }
 
 #if QHYP_SDM855
@@ -2275,8 +2555,12 @@ hypPTAddrStartInit (
       addr                       = HYP_PT_TOP - required_PT_space;
       entry->available_length    = addr - start;
       ramptable[s2_index].length = addr - start;
-      /* As in stock, ramptable is indexed with the partition table index here. */
-      if ((i > RAM_NUM_PART_ENTRIES) || (ramptableSize > RAM_NUM_PART_ENTRIES)) {
+
+      /*
+        As in stock, ramptable is indexed with the partition table index here,
+        and only i is checked against the last valid index.
+      */
+      if ((i >= RAM_NUM_PART_ENTRIES) || (ramptableSize > RAM_NUM_PART_ENTRIES)) {
         HYP_LOGN (HYP_LOG_FATAL, "ramptable structure num_partitions > RAM_NUM_PART_ENTRIES");
       } else {
         memscpy (&ptable->ram_part_entry[i], sizeof (struct ram_partition_entry), entry, sizeof (struct ram_partition_entry));
@@ -2462,6 +2746,9 @@ hyp_mm_warm_init (
   void
   )
 {
+ #if QHYP_SDM855
+  hyp_spectre_bhb_init ((uint32)hyp_current_cpu ());
+ #endif
   if (VMManagerInit (0)) {
     HYP_LOGN (HYP_LOG_FATAL, "VMManagerInit failed");
   }

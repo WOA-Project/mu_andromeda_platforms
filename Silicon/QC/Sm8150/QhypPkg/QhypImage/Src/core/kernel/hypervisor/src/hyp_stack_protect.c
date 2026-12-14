@@ -4,7 +4,7 @@
   Stack protector support: the canary (__stack_chk_guard, seeded from the PRNG
   at cold boot) and the failure handler.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

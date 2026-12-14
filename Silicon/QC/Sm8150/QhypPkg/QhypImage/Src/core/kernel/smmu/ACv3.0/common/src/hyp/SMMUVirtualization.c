@@ -5,7 +5,7 @@
   space trap to EL2 and are emulated here, so that HLOS cannot take over
   stage 2 context banks or streams owned by other VMs.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -46,7 +46,7 @@
 #define SMMU_HYP_MICRO_MMU_CTRL_OFFSET  0x6000
 
 //
-// Last SMRn and S2CRn: 128 of each on SDM855 (TZ.XF.5.2.2), 256 SMRn and
+// Last SMRn and S2CRn: 128 of each on SDM855 (TZ.XF.5.2-577283), 256 SMRn and
 // 244 S2CRn on SDM1000.
 //
 #if QHYP_SDM855

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Kernel protection: registration with the hypervisor trap path, the EL1
   permission fault and TVM (trap virtual memory controls) handlers.

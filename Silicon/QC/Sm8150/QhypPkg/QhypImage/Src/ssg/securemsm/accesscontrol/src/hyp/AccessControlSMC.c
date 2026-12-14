@@ -8,7 +8,7 @@
   The HLOS buffers are validated, mapped into the hypervisor, copied into
   hypervisor-owned buffers and unmapped again before anything is parsed.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -346,23 +346,17 @@ mapBuffersToHyp (
 cleanup:
   if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
     hyp_free (*IPAinfo_hyp);
- #if !QHYP_SDM855
     *IPAinfo_hyp = NULL;
- #endif
   }
 
   if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
     hyp_free (*srcVMlist_hyp);
- #if !QHYP_SDM855
     *srcVMlist_hyp = NULL;
- #endif
   }
 
   if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
     hyp_free (*destVMlist_hyp);
- #if !QHYP_SDM855
     *destVMlist_hyp = NULL;
- #endif
   }
 
   return err;
@@ -411,68 +405,6 @@ copyBuffersToHyp (
   }
 }
 
-#if QHYP_SDM855
-
-/**
-  Unmap the HLOS buffers mapped by mapBuffersToHyp.
-
-  On failure the hypervisor copies are freed but, as in stock, the caller's
-  pointers are not cleared, so hyp_assign frees them again on exit.
-
-  Original: 0x85724328
-**/
-static err_ret_t
-unmapBuffersFromHyp (
-  const hyp_memprot_ipa_info_t         *IPAinfo,
-  uint32                               IPAinfolistsize,
-  hyp_memprot_ipa_info_t               **IPAinfo_hyp,
-  const uint32                         *sourceVMlist,
-  uint32                               srcVMlistsize,
-  uint32                               **srcVMlist_hyp,
-  const hyp_memprot_dstVM_perm_info_t  *destVMlist,
-  uint32                               dstVMlistsize,
-  hyp_memprot_dstVM_perm_info_t        **destVMlist_hyp
-  )
-{
-  err_ret_t  err;
-
-  err = hyp_smc_ac_vm_vmu;
-
-  if (VMUnmap (AC_VM_HYP, (uint64_t)IPAinfo, IPAinfolistsize) != E_SUCCESS) {
-    err = hyp_smc_ac_IPAvmu_fail;
-    goto cleanup;
-  }
-
-  if (VMUnmap (AC_VM_HYP, (uint64_t)sourceVMlist, srcVMlistsize) != E_SUCCESS) {
-    goto cleanup;
-  }
-
-  if (dstVMlistsize != 0) {
-    if (VMUnmap (AC_VM_HYP, (uint64_t)destVMlist, dstVMlistsize) != E_SUCCESS) {
-      goto cleanup;
-    }
-  }
-
-  return hyp_smc_ac_success;
-
-cleanup:
-  if ((IPAinfo_hyp != NULL) && (*IPAinfo_hyp != NULL)) {
-    hyp_free (*IPAinfo_hyp);
-  }
-
-  if ((srcVMlist_hyp != NULL) && (*srcVMlist_hyp != NULL)) {
-    hyp_free (*srcVMlist_hyp);
-  }
-
-  if ((destVMlist_hyp != NULL) && (*destVMlist_hyp != NULL)) {
-    hyp_free (*destVMlist_hyp);
-  }
-
-  return err;
-}
-
-#else
-
 /**
   Unmap the HLOS buffers mapped by mapBuffersToHyp. The hypervisor copies
   are left to the caller.
@@ -514,8 +446,6 @@ exit:
   return err;
 }
 
-#endif
-
 /**
   hyp_assign SMC: reassign IPA ranges from the source VMs to the
   destination VMs with the requested permissions.
@@ -524,9 +454,6 @@ exit:
   buffer errors, the same plus hyp_smc_ac_marker (0x2xxxxxxx) for errors
   on the destination list and from the map/unmap helpers, or the
   cpz_hyp_err_t / ACMapMemoryRange result.
-
-  On SDM855, as in stock, a map/unmap helper failure frees the hypervisor
-  copies without clearing the pointers, so they are freed again on exit.
 
   Original: 0x85722bfc
 **/
@@ -623,20 +550,10 @@ hyp_assign (
   int_err = unmapBuffersFromHyp (
               IPAinfo,
               IPAinfolistsize,
- #if QHYP_SDM855
-              &IPAinfo_hyp,
-              sourceVMlist,
-              srcVMlistsize,
-              &srcVMlist_hyp,
-              destVMlist,
-              dstVMlistsize,
-              &destVMlist_hyp
- #else
               sourceVMlist,
               srcVMlistsize,
               destVMlist,
               dstVMlistsize
- #endif
               );
   if (int_err != hyp_smc_ac_success) {
     final_res = int_err + hyp_smc_ac_marker;
@@ -819,11 +736,7 @@ ACAllowAccessToSmmuProtectedRegions (
 
   copyBuffersToHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
 
- #if QHYP_SDM855
-  uErr = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, &IPAinfo_hyp, VMlist, VMlistsize, &srcVMlist_hyp, NULL, 0, NULL);
- #else
   uErr = unmapBuffersFromHyp (IPAinfo, IPAinfolistsize, VMlist, VMlistsize, NULL, 0);
- #endif
   if (uErr != hyp_smc_ac_success) {
     final_res = uErr + hyp_smc_ac_marker;
     hyp_log (HYP_LOG_ERROR, "mapAndCopyDestVMList failed");

@@ -4,7 +4,7 @@
   Aligned buffer allocation on top of the hypervisor heap, and SHM bridge
   buffers: allocations that are also registered with TZ as shared memory.
 
-  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2-577283) instead.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

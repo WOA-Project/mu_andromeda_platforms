@@ -7,7 +7,7 @@
 #
 #    vaddr = paddr = 0x85710000, entry = 0x85710000
 #    filesz = code + initialised data, memsz up to the end of the carveout
-#    region used by the hypervisor (0x85965000 on SDM1000, 0x85961000 on
+#    region used by the hypervisor (0x85965000 on SDM1000, 0x85962000 on
 #    SDM855: stacks, DIAG log, allocator).
 #
 #  This tool rebuilds that shape from the PE/COFF image produced by EDK2:
@@ -43,7 +43,7 @@ QHYP_IMAGE_BASE  = 0x85711000
 #
 TARGETS = {
   'Sdm1000': (0x858C1000, 0x858E5000 + 0x80000),
-  'Sdm855':  (0x858BD000, 0x858E1000 + 0x80000),
+  'Sdm855':  (0x858BE000, 0x858E2000 + 0x80000),
 }
 
 IMAGE_REL_BASED_ABSOLUTE = 0

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/kernelprotect/src/kp_protect_mp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
+  QHYP port of ssg/securemsm/kernelprotect/src/kp_protect_mp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
 
   Stage 2 protection of the kernel assets listed in the MP data: every
   asset page owned by the kernel protection VM is remapped read-only (or
