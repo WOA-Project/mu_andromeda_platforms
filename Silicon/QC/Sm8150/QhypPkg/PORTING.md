@@ -115,7 +115,7 @@ SizeOfImage 0x1B0000. At `0x85711000` the image ends at exactly
 build if it ever goes past it. There is no headroom left: a larger image needs
 the trampoline page or `.reloc` taken out of the loaded range.
 
-The SDM855 build gives `.text` 0x308AC, `.data` 0x176A42, `.reloc` 0xAB4 and
+The SDM855 build gives `.text` 0x3083C, `.data` 0x1768C2, `.reloc` 0xAB4 and
 SizeOfImage 0x1AA000. Without `.reloc` it ends at 0x858BA000, below its
 stack base 0x858BD000.
 
