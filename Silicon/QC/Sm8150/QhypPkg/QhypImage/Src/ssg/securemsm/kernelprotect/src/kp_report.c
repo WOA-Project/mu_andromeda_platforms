@@ -26,10 +26,10 @@
 //
 // Data
 //
-/* 0x85782c80 HYP_RW */
+/* 0x85783e80 HYP_RW */
 EL2ReportRegionInfoType  gEL2ReportForHLOS;
 
-/* 0x85782e00 HYP_RW */
+/* 0x85784000 HYP_RW */
 EL2ReportRegionInfoType  gEL2ReportForQSEE;
 
 //
@@ -41,7 +41,7 @@ EL2ReportRegionInfoType  gEL2ReportForQSEE;
   The QSEE region carries the debug counters and the MP hash after its
   header; the reports follow.
 
-  Original: 0x8573bce0
+  Original: 0x8573d064
 **/
 void
 kp_populate_report_region_struct (
@@ -84,7 +84,7 @@ kp_populate_report_region_struct (
 /**
   Fill in the report header of a laid out region and mark it ready.
 
-  Original: 0x8573bd8c
+  Original: 0x8573d110
 **/
 void
 kp_populate_report_header (
@@ -121,7 +121,7 @@ kp_populate_report_header (
 /**
   Mark a report region ready (or not) for reports.
 
-  Original: 0x8573be60
+  Original: 0x8573d1e4
 **/
 void
 kp_set_reportRegionReady (
@@ -137,7 +137,7 @@ kp_set_reportRegionReady (
 /**
   Count a permission fault in the QSEE debug counters.
 
-  Original: 0x8573bea4
+  Original: 0x8573d228
 **/
 void
 kp_report_pf_counter (
@@ -155,7 +155,7 @@ kp_report_pf_counter (
 /**
   Refresh the protection state in a region's header and current report.
 
-  Original: 0x8573bef0
+  Original: 0x8573d274
 **/
 void
 kp_update_report_header (
@@ -174,7 +174,7 @@ kp_update_report_header (
 /**
   Write an incident report to the QSEE region, with the actor data after it.
 
-  Original: 0x8573bf1c
+  Original: 0x8573d2a0
 **/
 void
 kp_write_report_to_qsee (
@@ -214,7 +214,7 @@ kp_write_report_to_qsee (
 /**
   Write an incident report to the HLOS region, with the actor data after it.
 
-  Original: 0x8573c020
+  Original: 0x8573d3a4
 **/
 void
 kp_write_report_to_hlos (
@@ -252,7 +252,7 @@ kp_write_report_to_hlos (
 /**
   Write an incident report to the HLOS or the QSEE region.
 
-  Original: 0x8573c0f0
+  Original: 0x8573d474
 **/
 void
 kp_write_report (

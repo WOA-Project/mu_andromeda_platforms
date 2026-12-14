@@ -29,7 +29,7 @@
 /**
   Forward a camera PHY protect request for phy_id to TZ.
 
-  Original: 0x8573fa84
+  Original: 0x85740e08
 **/
 uint64_t
 CameraSS_DynamicPHYProtect (
@@ -50,7 +50,7 @@ CameraSS_DynamicPHYProtect (
 /**
   Forward a camera PHY protect request for the PHYs of phy_id_mask to TZ.
 
-  Original: 0x8573fb18
+  Original: 0x85740e9c
 **/
 int32_t
 CameraSS_DynamicPHYProtectLanes (

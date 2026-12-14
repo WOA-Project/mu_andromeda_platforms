@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x8571aef8
+// Original: 0x8571b5a0
 int
 hyp_image_soc_config (
   void

@@ -45,10 +45,10 @@
 //
 // Data
 //
-/* 0x85782f80 HYP_RW */
+/* 0x85784180 HYP_RW */
 boolean  gIsCheckableKernel;
 
-/* 0x85782f88 HYP_RW */
+/* 0x85784188 HYP_RW */
 rtic_mp_data_t  rtic_mp_data;
 
 //
@@ -60,7 +60,7 @@ rtic_mp_data_t  rtic_mp_data;
 
   @return 0, or -1 if va lies below the kernel base.
 
-  Original: 0x8573c428
+  Original: 0x8573d7ac
 **/
 int
 kp_kernel_compile_va_to_pa (
@@ -80,7 +80,7 @@ kp_kernel_compile_va_to_pa (
   Check the MP header against the running kernel and pick up the kernel
   addresses it describes.
 
-  Original: 0x8573c12c
+  Original: 0x8573d4b0
 **/
 int
 kp_validate_mp_header (
@@ -169,7 +169,7 @@ kp_validate_mp_header (
   Locate and check the read-only asset list, and work out the kernel text
   range from the assets marked as text.
 
-  Original: 0x8573c45c
+  Original: 0x8573d7e0
 **/
 int
 kp_process_ro_section (
@@ -246,7 +246,7 @@ kp_process_ro_section (
 /**
   Locate and check the write-once asset list with known writers.
 
-  Original: 0x8573c644
+  Original: 0x8573d9c8
 **/
 int
 kp_process_wo_known_section (
@@ -316,7 +316,7 @@ kp_process_wo_known_section (
 /**
   Locate and check the write-once asset list with unknown writers.
 
-  Original: 0x8573c894
+  Original: 0x8573dc18
 **/
 int
 kp_process_wo_unknown_section (
@@ -386,7 +386,7 @@ kp_process_wo_unknown_section (
 /**
   Locate and check the black-listed asset list.
 
-  Original: 0x8573cae4
+  Original: 0x8573de68
 **/
 int
 kp_process_bl_section (
@@ -459,7 +459,7 @@ kp_process_bl_section (
 
   @return 0 when found and valid, -1 otherwise.
 
-  Original: 0x8573cd38
+  Original: 0x8573e0bc
 **/
 int
 kp_process_dynamic_section (
@@ -513,7 +513,7 @@ kp_process_dynamic_section (
 /**
   Fill the monitor table with one entry per asset of the four lists.
 
-  Original: 0x8573ce8c
+  Original: 0x8573e210
 **/
 int
 kp_populate_mp_monitor (
@@ -602,7 +602,7 @@ kp_populate_mp_monitor (
 
   @return 0 on success, -1 if any part of the MP data is invalid.
 
-  Original: 0x8573d16c
+  Original: 0x8573e4f0
 **/
 int
 kp_process_mp_data (

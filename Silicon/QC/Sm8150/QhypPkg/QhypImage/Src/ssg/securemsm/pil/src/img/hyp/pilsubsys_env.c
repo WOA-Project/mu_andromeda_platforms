@@ -171,7 +171,7 @@ pil_map_memory (
   read/write into the hypervisor, and me->end moves to its end. Only an
   addr below me->start is refused.
 
-  Original: 0x857266f0
+  Original: 0x85726eec
 **/
 static int
 protect_metadata (

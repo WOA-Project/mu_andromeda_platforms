@@ -57,10 +57,10 @@ SMMU_ConfigSMT (
 // Data
 //
 
-/* 0x85778290 HYP_RW */
+/* 0x85778288 HYP_RW */
 uint32  numNestedSIDs[2];
 
-/* 0x85778298 HYP_RW */
+/* 0x85778290 HYP_RW */
 uint32  numS2andBypassSIDs[2];
 
 /* 0x858b24f8 HYP_ZI */

@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x8572100c
+// Original: 0x85720c18
 int
 spss_bring_up (
   PILSubsys  *subsys
@@ -51,7 +51,7 @@ spss_bring_up (
   return 1;
 }
 
-// Original: 0x8572111c
+// Original: 0x85720d40
 int
 spss_tear_down (
   PILSubsys  *subsys

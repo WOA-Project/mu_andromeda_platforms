@@ -29,13 +29,13 @@
 //
 // Data
 //
-/* 0x85781378 HYP_RW */
+/* 0x85782578 HYP_RW */
 static uint32_t  kp_perm_fault_data_index;
 
-/* 0x85781380 HYP_RW */
+/* 0x85782580 HYP_RW */
 static kp_perm_fault_t  kp_perm_fault_data[KP_PERM_FAULT_DATA_COUNT];
 
-/* 0x85782b80 HYP_RW */
+/* 0x85783d80 HYP_RW */
 static hyp_mutex_t  kp_fault_data_mutex;
 
 /* 0x858bb4e8 HYP_ZI */
@@ -59,7 +59,7 @@ uint32_t  gTVMEnableFlag;
 
   @return 0 to let the write through, ~0 to block it.
 
-  Original: 0x8573ad80
+  Original: 0x8573c104
 **/
 uint64
 KPTVMHandler (
@@ -72,7 +72,7 @@ KPTVMHandler (
 /**
   Install the TVM handler and trap EL1 writes to the VM control registers.
 
-  Original: 0x8573ad9c
+  Original: 0x8573c120
 **/
 void
 kp_enable_tvm (
@@ -88,7 +88,7 @@ kp_enable_tvm (
 /**
   Stop trapping EL1 writes to the VM control registers.
 
-  Original: 0x8573adc4
+  Original: 0x8573c148
 **/
 void
 kp_disable_tvm (
@@ -101,7 +101,7 @@ kp_disable_tvm (
 /**
   Record a permission fault in the kp_perm_fault_data ring.
 
-  Original: 0x8573add4
+  Original: 0x8573c158
 **/
 void
 kp_add_perm_fault_info (
@@ -138,7 +138,7 @@ kp_add_perm_fault_info (
 
   @return 0 when handled, ~0 otherwise.
 
-  Original: 0x8573ae68
+  Original: 0x8573c1ec
 **/
 uint64_t
 KPPFHandler (
@@ -219,7 +219,7 @@ KPPFHandler (
 
   @return 0, or 1 when the property is missing.
 
-  Original: 0x8573b014
+  Original: 0x8573c398
 **/
 int
 kp_read_dev_cfg_property (
@@ -243,7 +243,7 @@ kp_read_dev_cfg_property (
   Hand a zeroed page to QSEE for the EL2 incident report and set up its
   report region. The page is freed again if QSEE does not take it.
 
-  Original: 0x8573b09c
+  Original: 0x8573c420
 **/
 void
 kp_share_report_region_with_qsee (
@@ -291,7 +291,7 @@ kp_share_report_region_with_qsee (
 
   @return 0 when kernel protection is enabled, 1 otherwise.
 
-  Original: 0x8573b1a0
+  Original: 0x8573c524
 **/
 int
 kp_register (

@@ -40,7 +40,7 @@ const uint32  smem_targ_hwio_wonce_reg_offsets[2] = { 0xd4000, 0xd4004 };
 // Code
 //
 
-// Original: 0x85731a14
+// Original: 0x85733258
 ACVirtualMachineId
 smem_ac_host_to_vm_get (
   smem_host_type  host

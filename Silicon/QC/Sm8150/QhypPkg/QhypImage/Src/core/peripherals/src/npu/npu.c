@@ -43,7 +43,7 @@
 //
 // Data
 //
-/* 0x85760dc4 HYP_RW */
+/* 0x85761dc8 HYP_RW */
 static struct npu_sid_table_t  npuSIDTable = {
   .numEntries      = 4,
   .indexPreFwLoad  = 1,
@@ -68,7 +68,7 @@ static int  usTimeWaited;
 
   @return 0, or 1 (logged) once the budget is spent.
 
-  Original: 0x85721734
+  Original: 0x85721c44
 **/
 static int
 npu_pil_timeout_wait (
@@ -90,7 +90,7 @@ npu_pil_timeout_wait (
 
   @return 0, or 1 on timeout.
 
-  Original: 0x85721794
+  Original: 0x85721ca4
 **/
 static int
 npu_sid_mapping_table_set_table_index (
@@ -126,7 +126,7 @@ npu_sid_mapping_table_set_table_index (
 
   @return 0, or non-zero on timeout.
 
-  Original: 0x857214f8
+  Original: 0x85721a08
 **/
 int
 npu_bring_up (
@@ -235,7 +235,7 @@ npu_bring_up (
 
   @return 0, or 1 on timeout.
 
-  Original: 0x85721808
+  Original: 0x85721d18
 **/
 int
 npu_tear_down (
@@ -261,7 +261,7 @@ npu_tear_down (
 }
 
 /**
-  Original: 0x8572186c
+  Original: 0x85721d7c
 **/
 int
 npu_set_state (
@@ -277,7 +277,7 @@ npu_set_state (
   when the subsystem takes it, from there to HLOS when HLOS gets it back.
   Any other move is refused.
 
-  Original: 0x85721874
+  Original: 0x85721d84
 **/
 int
 pil_npu_mem_assign (

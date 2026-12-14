@@ -46,37 +46,37 @@
 //
 // Data
 //
-/* 0x85783100 HYP_RW */
+/* 0x85784300 HYP_RW */
 static boolean  el1_mmu_enabled;
 
-/* 0x85783101 HYP_RW */
+/* 0x85784301 HYP_RW */
 static boolean  gKASLROffsetSet;
 
-/* 0x85783102 HYP_RW */
+/* 0x85784302 HYP_RW */
 static boolean  valid_write;
 
-/* 0x85783108 HYP_RW */
+/* 0x85784308 HYP_RW */
 static uintptr_t  asset_pa_start;
 
-/* 0x85783110 HYP_RW */
+/* 0x85784310 HYP_RW */
 static uintptr_t  gKASLROffset;
 
-/* 0x85783118 HYP_RW */
+/* 0x85784318 HYP_RW */
 static uintptr_t  kernel_runtime_VA_end;
 
-/* 0x85783120 HYP_RW */
+/* 0x85784320 HYP_RW */
 static uintptr_t  kernel_runtime_VA_start;
 
-/* 0x85783128 HYP_RW */
+/* 0x85784328 HYP_RW */
 static uintptr_t  kernel_text_VA_end;
 
-/* 0x85783130 HYP_RW */
+/* 0x85784330 HYP_RW */
 static uintptr_t  kernel_text_VA_start;
 
-/* 0x85783138 HYP_RW */
+/* 0x85784338 HYP_RW */
 uintptr_t  linux_kernel_base_va;
 
-/* 0x85783140 HYP_RW */
+/* 0x85784340 HYP_RW */
 static el2_actor_report_t  report;
 
 /* 0x858bb518 HYP_ZI */
@@ -107,7 +107,7 @@ static kp_temp_unprotection_region_t  *kp_temp_unprotection_region_tail;
 /**
   Kernel compile-time VA to runtime VA, once the KASLR offset is known.
 
-  Original: 0x8573db74
+  Original: 0x8573eef8
 **/
 uintptr_t
 kp_kernel_compileVA_to_runtimeVA (
@@ -128,7 +128,7 @@ kp_kernel_compileVA_to_runtimeVA (
 /**
   Kernel PA to compile-time VA.
 
-  Original: 0x8573dbf8
+  Original: 0x8573ef7c
 **/
 uintptr_t
 kp_kernel_PA_to_compileVA (
@@ -141,7 +141,7 @@ kp_kernel_PA_to_compileVA (
 /**
   Kernel runtime VA to compile-time VA.
 
-  Original: 0x8573dc14
+  Original: 0x8573ef98
 **/
 uintptr_t
 kp_kernel_runtimeVA_to_compileVA (
@@ -159,7 +159,7 @@ kp_kernel_runtimeVA_to_compileVA (
   Work out the KASLR offset from the EL1 vector base the kernel installed,
   and the runtime ranges of the kernel and its text.
 
-  Original: 0x8573dc40
+  Original: 0x8573efc4
 **/
 void
 kp_calc_update_kaslr_offset (
@@ -191,7 +191,7 @@ kp_calc_update_kaslr_offset (
 
   @return The PA, or 0 if the VA does not translate.
 
-  Original: 0x8573dd64
+  Original: 0x8573f0e8
 **/
 uintptr_t
 kp_kernel_runtimeVA_to_PA (
@@ -213,7 +213,7 @@ kp_kernel_runtimeVA_to_PA (
   Whether the part of an asset that lies in the page at asset_page_addr
   differs from the backup taken when the page was unprotected.
 
-  Original: 0x8573ddc8
+  Original: 0x8573f14c
 **/
 _Bool
 kp_check_unprotected_asset (
@@ -257,7 +257,7 @@ kp_check_unprotected_asset (
 /**
   Compare every asset in a re-protected page with its backup.
 
-  Original: 0x8573de7c
+  Original: 0x8573f200
 **/
 void
 kp_validate_unprotected_asset_update (
@@ -318,7 +318,7 @@ kp_validate_unprotected_asset_update (
 
   @return 0, or -1 if any page could not be handled.
 
-  Original: 0x8573e240
+  Original: 0x8573f5c4
 **/
 int
 kp_reprotect_unprotected_addrs (
@@ -375,7 +375,7 @@ kp_reprotect_unprotected_addrs (
 
   @return 0, or -1 on allocation failure or a corrupted queue.
 
-  Original: 0x8573e3ac
+  Original: 0x8573f730
 **/
 int
 kp_add_unprotected_addr (
@@ -444,7 +444,7 @@ exit:
   TVM trap after an unprotected write: protect the pages again, then retry
   the trapped instruction.
 
-  Original: 0x8573e4d0
+  Original: 0x8573f854
 **/
 int
 kp_handle_tvm_fault (
@@ -483,7 +483,7 @@ kp_handle_tvm_fault (
 
   @return The task_struct runtime VA, or 0 if it cannot be read.
 
-  Original: 0x8573e5bc
+  Original: 0x8573f940
 **/
 uint64_t
 kp_get_incident_actor (
@@ -538,7 +538,7 @@ kp_get_incident_actor (
   A write the hypervisor cannot decode: unprotect the page, let the write
   run, and trap the next VM control register write to protect it again.
 
-  Original: 0x8573e6c0
+  Original: 0x8573fa44
 **/
 int
 kp_handle_isv_invalid_fault (
@@ -596,7 +596,7 @@ kp_handle_isv_invalid_fault (
 /**
   Perform the trapped write on the HLOS' behalf.
 
-  Original: 0x8573e860
+  Original: 0x8573fbe4
 **/
 int
 kp_emulate_write_access (
@@ -636,7 +636,7 @@ kp_emulate_write_access (
   Whether the monitor still permits writes to the asset; a write-once asset
   loses that permission with its first write.
 
-  Original: 0x8573e8b0
+  Original: 0x8573fc34
 **/
 _Bool
 kp_is_write_allowed_by_monitor (
@@ -672,7 +672,7 @@ kp_is_write_allowed_by_monitor (
   Whether the faulting instruction lies in one of the asset's authorized
   writers.
 
-  Original: 0x8573e990
+  Original: 0x8573fd14
 **/
 _Bool
 kp_is_current_writer_authorized (
@@ -716,7 +716,7 @@ kp_is_current_writer_authorized (
   Whether the write [addr, addr + size) touches the asset. A write that
   only shares a page with the asset is marked for emulation.
 
-  Original: 0x8573ee4c
+  Original: 0x857401d0
 **/
 static _Bool
 kp_addr_in_protected_addr_range (
@@ -763,7 +763,7 @@ kp_addr_in_protected_addr_range (
 
   @return 1 if no asset matched, 0 if the write was handled, -1 on error.
 
-  Original: 0x8573ec1c
+  Original: 0x8573ffa0
 **/
 int
 kp_scan_ro_assets (
@@ -830,7 +830,7 @@ kp_scan_ro_assets (
 
   @return 1 if no asset matched, 0 if the write was handled, -1 on error.
 
-  Original: 0x8573ef0c
+  Original: 0x85740290
 **/
 int
 kp_scan_wo_known_assets (
@@ -901,7 +901,7 @@ kp_scan_wo_known_assets (
 
   @return 1 if no asset matched, 0 if the write was handled, -1 on error.
 
-  Original: 0x8573f18c
+  Original: 0x85740510
 **/
 int
 kp_scan_wo_unknown_assets (
@@ -973,7 +973,7 @@ kp_scan_wo_unknown_assets (
 
   @return 1 if no asset matched, 0 if the write was handled, -1 on error.
 
-  Original: 0x8573f418
+  Original: 0x8574079c
 **/
 int
 kp_scan_bl_assets (
@@ -1045,7 +1045,7 @@ kp_scan_bl_assets (
 
   @return 0 if the write was handled, -1 if it is refused, 1 for neither.
 
-  Original: 0x8573f6a0
+  Original: 0x85740a24
 **/
 int
 kp_validate_access_and_emulate (
@@ -1099,7 +1099,7 @@ kp_validate_access_and_emulate (
 /**
   Check the task_struct offsets found in the MP data.
 
-  Original: 0x8573f7d4
+  Original: 0x85740b58
 **/
 int
 check_kernel_task_struct_sanity (
@@ -1128,7 +1128,7 @@ check_kernel_task_struct_sanity (
 
   @return The number of actor_data entries filled.
 
-  Original: 0x8573f890
+  Original: 0x85740c14
 **/
 uint8_t
 kp_get_incident_actor_data (

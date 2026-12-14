@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x857331b4
+// Original: 0x857349fc
 DALResult
 Clock_InitImage (
   ClockDrvCtxtType  *pDrvCtxt
@@ -21,7 +21,7 @@ Clock_InitImage (
   return 0;
 }
 
-// Original: 0x857331bc
+// Original: 0x85734a04
 DALResult
 Clock_PostInitImage (
   ClockDrvCtxtType  *pDrvCtxt

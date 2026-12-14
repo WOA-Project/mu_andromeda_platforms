@@ -29,10 +29,10 @@
 //
 // Data
 //
-/* 0x85782c00 HYP_RW */
+/* 0x85783e00 HYP_RW */
 RTICDTBType  DTBInfo;
 
-/* 0x85782c34 HYP_RW */
+/* 0x85783e34 HYP_RW */
 uint32_t  gKPFeatureEnabled;
 
 /* 0x858bb500 HYP_ZI */
@@ -47,19 +47,19 @@ static boolean  sDTBLocationSyscallServed;
 /* 0x858bb510 HYP_ZI */
 static boolean  sEL2ReportForHLOSSyscallServed;
 
-/* 0x8575fde8 HYP_CODE2 */
+/* 0x85760ee8 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_notify_rtic_dtb_location = { .smc_id = 0x2001901, .param_id = 0x43, .flags = 0x80000000, .func = (hyp_syscall_func_t)hyp_notify_rtic_dtb_location };
 
-/* 0x8575fe00 HYP_CODE2 */
+/* 0x85760f00 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_share_el2_report_mem_hlos = { .smc_id = 0x2001902, .param_id = 0x22, .flags = 0x80000000, .func = (hyp_syscall_func_t)hyp_share_el2_report_mem_hlos };
 
-/* 0x8575fe18 HYP_CODE2 */
+/* 0x85760f18 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_enable_hlos_mem_protection = { .smc_id = 0x2001904, .param_id = 0, .flags = 0x80000000, .func = (hyp_syscall_func_t)hyp_enable_hlos_mem_protection };
 
-/* 0x8575fe30 HYP_CODE2 */
+/* 0x85760f30 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SHARE_EL2_REPORT_MEM_RTIC = { .smc_id = 0x2001903, .param_id = 0x22, .func = (hyp_syscall_func_t)hyp_block_hlos_smc_call };
 
-/* 0x8575fe48 HYP_CODE2 */
+/* 0x85760f48 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_hyp_invalidate_el2_report_mem_hlos = { .smc_id = 0x2001905, .param_id = 0, .flags = 0x80000000, .func = (hyp_syscall_func_t)hyp_invalidate_el2_report_mem_hlos };
 
 //
@@ -75,7 +75,7 @@ hyp_syscall_entry_t  hyp_syscall_entry_hyp_invalidate_el2_report_mem_hlos = { .s
   The syscall result goes to rsp->data[0]; the return value is 0 unless rsp
   is NULL.
 
-  Original: 0x8573b244
+  Original: 0x8573c5c8
 **/
 uint64
 hyp_notify_rtic_dtb_location (
@@ -321,7 +321,7 @@ out:
   reports to. The region is locked read-only for the HLOS, cleared, and set
   up as the HLOS report region.
 
-  Original: 0x8573b9b8
+  Original: 0x8573cd3c
 **/
 uint64
 hyp_share_el2_report_mem_hlos (
@@ -415,7 +415,7 @@ out:
   @return -2 if rsp is NULL, -1 if the hypervisor does not run an AArch64
           EL1, 0 otherwise (the syscall result is in rsp->data[0]).
 
-  Original: 0x8573bba4
+  Original: 0x8573cf28
 **/
 uint64
 hyp_enable_hlos_mem_protection (
@@ -459,7 +459,7 @@ hyp_enable_hlos_mem_protection (
   The HLOS withdraws its EL2 report region: no further reports are written
   to it.
 
-  Original: 0x8573bc80
+  Original: 0x8573d004
 **/
 uint64
 hyp_invalidate_el2_report_mem_hlos (

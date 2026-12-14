@@ -11,10 +11,10 @@
 /* Only part of the SDM855 build. */
 #if QHYP_SDM855
 
-/* 0x8575fda0 HYP_CODE2 */
+/* 0x85760ea0 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_CameraSS_DynamicPHYProtect = { .smc_id = 0x2001806, .param_id = 2, .func = (hyp_syscall_func_t)CameraSS_DynamicPHYProtect };
 
-/* 0x8575fdb8 HYP_CODE2 */
+/* 0x85760eb8 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_CameraSS_DynamicPHYProtectLanes = { .smc_id = 0x2001807, .param_id = 2, .func = (hyp_syscall_func_t)CameraSS_DynamicPHYProtectLanes };
 
 #endif

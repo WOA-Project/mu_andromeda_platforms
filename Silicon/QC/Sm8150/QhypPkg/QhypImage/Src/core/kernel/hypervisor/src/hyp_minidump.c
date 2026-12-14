@@ -34,10 +34,10 @@
 //
 // Data
 //
-/* 0x85775f80 HYP_RW */
+/* 0x85777180 HYP_RW */
 md_hyp_info_type  g_hyp_md_info;
 
-/* 0x85775f98 HYP_RW */
+/* 0x85777198 HYP_RW */
 md_ss_region  mdssreg[1];
 
 //
@@ -48,7 +48,7 @@ md_ss_region  mdssreg[1];
   Point g_hyp_md_info at the hypervisor minidump region list and return it.
   Not called anywhere in stock.
 
-  Original: 0x857188b0
+  Original: 0x85718ca0
 **/
 md_ss_region *
 get_qhee_md_regions (
@@ -63,7 +63,7 @@ get_qhee_md_regions (
   Return the global minidump table of contents from SMEM, caching it once it
   is seen initialised (revision 1).
 
-  Original: 0x857188c8
+  Original: 0x85718cb8
 **/
 md_global_toc_type *
 hyp_md_get_global_mdtoc_addr (
@@ -97,7 +97,7 @@ hyp_md_get_global_mdtoc_addr (
 /**
   Return the table of contents of subsystem ss, or NULL.
 
-  Original: 0x85718978
+  Original: 0x85718d68
 **/
 md_ss_toc_type *
 hyp_md_get_subsystem_toc (
@@ -119,7 +119,7 @@ hyp_md_get_subsystem_toc (
   Set up the table of contents of subsystem ss. Only the hypervisor entry is
   written: enabled, encryption requested, with the region list in mdssreg.
 
-  Original: 0x857189bc
+  Original: 0x85718dac
 **/
 boolean
 hyp_md_init_subsystem_toc (
@@ -156,7 +156,7 @@ hyp_md_init_subsystem_toc (
 
   @return 0, or -1 when minidump is not initialised.
 
-  Original: 0x85718a4c
+  Original: 0x85718e3c
 **/
 int
 hyp_add_minidump_region (
@@ -200,7 +200,7 @@ hyp_add_minidump_region (
 
   @return 0, or -1 on failure.
 
-  Original: 0x85718af4
+  Original: 0x85718ee4
 **/
 int
 hyp_mini_dump_init (

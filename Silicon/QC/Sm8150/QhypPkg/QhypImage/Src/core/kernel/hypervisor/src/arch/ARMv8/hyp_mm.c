@@ -123,7 +123,7 @@
 
 /*
   SDM1000: no address (declared in the stock debug info, not placed in the
-  image). SDM855: 0x85776cd0 HYP_RW, used by hyp_config_download_mode_backup.
+  image). SDM855: 0x85775cd0 HYP_RW, used by hyp_config_download_mode_backup.
 */
 qhee_dload_dump_region_info_type_t  hyp_dump_info;
 
@@ -2102,7 +2102,7 @@ hyp_devcfg_init (
   that overlaps one of them is split around it and each side is handled by
   a recursive call.
 
-  Original: 0x8571431c
+  Original: 0x857145a4
 
   @param[in] region_start  Region physical address.
   @param[in] region_size   Region length in bytes.
@@ -2441,7 +2441,7 @@ hyp_mm_cold_init (
 
   Without a valid SMEM partition table the stock default pool is used.
 
-  Original: 0x85713c60
+  Original: 0x85713ee0
 **/
 void
 hypPTAddrStartInit (
@@ -2776,7 +2776,7 @@ hyp_mm_warm_init (
   Called by hyp_main on cold boot (QhypEntrySdm855.S) with hyp_main and the
   end of the buffer-alloc region.
 
-  Original: 0x857140f4
+  Original: 0x8571437c
 
   @return TRUE if TZ accepted the request and returned both response words
           non-zero.

@@ -120,7 +120,7 @@ static QUPv3_gpii_current_assignments_type  ssc_qup_gpii_current_assign[16];
   As in stock, the fallback search returns the entry indexed by x, not the
   matching entry.
 
-  Original: 0x8573b798
+  Original: 0x8573b798 (SM8150: 0x85743568)
 **/
 static int
 MapAC_to_VMAC (
@@ -184,7 +184,7 @@ hyp_blsp_get_chip_ver (
   @retval 0    Success.
   @retval 119  An SE index is out of range, or an AC assignment failed.
 
-  Original: 0x8573b50c
+  Original: 0x8573b50c (SM8150: 0x85743138)
 **/
 static int
 QUPV3_ACIOCommonAssign (

@@ -11655,46 +11655,46 @@ static aperture  aperture_groups_auto[1] = {
   { .aperture_size = 4, .aperture = &hlos_auto, .eVM = AC_VM_HLOS }
 };
 
-/* 0x85779a50 HYP_RW */
+/* 0x85779a48 HYP_RW */
 uint32  ad_decentralize_policy;
 
-/* 0x85779a54 HYP_RW */
+/* 0x85779a4c HYP_RW */
 uint32  cd_decentralize_policy;
 
-/* 0x85779a58 HYP_RW */
+/* 0x85779a50 HYP_RW */
 uint32  hl_decentralize_policy;
 
-/* 0x85779a5c HYP_RW */
+/* 0x85779a54 HYP_RW */
 uint32  np_decentralize_policy;
 
-/* 0x85779a60 HYP_RW */
+/* 0x85779a58 HYP_RW */
 uint32  sp_decentralize_policy;
 
-/* 0x85779a64 HYP_RW */
+/* 0x85779a5c HYP_RW */
 uint32  ss_decentralize_policy;
 
-/* 0x85779a68 HYP_RW */
+/* 0x85779a60 HYP_RW */
 uint32  vf_decentralize_policy;
 
-/* 0x85779a70 HYP_RW */
+/* 0x85779a68 HYP_RW */
 ACMapAttributesType  ad[90];
 
-/* 0x8577a880 HYP_RW */
+/* 0x8577a878 HYP_RW */
 ACMapAttributesType  cd[95];
 
-/* 0x8577b758 HYP_RW */
+/* 0x8577b750 HYP_RW */
 ACMapAttributesType  hl[500];
 
-/* 0x85780578 HYP_RW */
+/* 0x85780570 HYP_RW */
 ACMapAttributesType  np[80];
 
-/* 0x857811f8 HYP_RW */
+/* 0x857811f0 HYP_RW */
 ACMapAttributesType  sp[35];
 
-/* 0x85781770 HYP_RW */
+/* 0x85781768 HYP_RW */
 ACMapAttributesType  ss[80];
 
-/* 0x857823f0 HYP_RW */
+/* 0x857823e8 HYP_RW */
 ACMapAttributesType  vf[10];
 
 /* 0x858bc658 HYP_ZI */

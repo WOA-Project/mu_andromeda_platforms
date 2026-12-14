@@ -26,31 +26,31 @@
 //
 // Data
 //
-/* 0x85783018 HYP_RW */
+/* 0x85784218 HYP_RW */
 boolean  gEL2ProtectionEnabled;
 
-/* 0x8578301c HYP_RW */
+/* 0x8578421c HYP_RW */
 static uint32_t  attributes;
 
-/* 0x85783020 HYP_RW */
+/* 0x85784220 HYP_RW */
 static uint32_t  perm;
 
-/* 0x85783028 HYP_RW */
+/* 0x85784228 HYP_RW */
 static uintptr_t  addr;
 
-/* 0x85783030 HYP_RW */
+/* 0x85784230 HYP_RW */
 static uintptr_t  addr_aligned;
 
-/* 0x85783038 HYP_RW */
+/* 0x85784238 HYP_RW */
 static uintptr_t  end_addr;
 
-/* 0x85783040 HYP_RW */
+/* 0x85784240 HYP_RW */
 static size_t  size;
 
-/* 0x85783048 HYP_RW */
+/* 0x85784248 HYP_RW */
 static size_t  size_aligned;
 
-/* 0x85783080 HYP_RW */
+/* 0x85784280 HYP_RW */
 hyp_mutex_t  kp_unprotected_data_mutex;
 
 //
@@ -64,7 +64,7 @@ hyp_mutex_t  kp_unprotected_data_mutex;
   @return 0 if the region is not owned, otherwise the ACMapMemoryRangeExt
           result.
 
-  Original: 0x8573d230
+  Original: 0x8573e5b4
 **/
 int
 kp_protect_hlos_region (
@@ -105,7 +105,7 @@ kp_protect_hlos_region (
 /**
   Protect the read-only assets.
 
-  Original: 0x8573d2d0
+  Original: 0x8573e654
 **/
 int
 kp_protect_ro_assets (
@@ -156,7 +156,7 @@ kp_protect_ro_assets (
 /**
   Protect the write-once assets with known writers.
 
-  Original: 0x8573d4e4
+  Original: 0x8573e868
 **/
 int
 kp_protect_wo_known_assets (
@@ -207,7 +207,7 @@ kp_protect_wo_known_assets (
 /**
   Protect the write-once assets with unknown writers.
 
-  Original: 0x8573d6f8
+  Original: 0x8573ea7c
 **/
 int
 kp_protect_wo_unknown_assets (
@@ -258,7 +258,7 @@ kp_protect_wo_unknown_assets (
 /**
   Protect the black-listed assets.
 
-  Original: 0x8573d90c
+  Original: 0x8573ec90
 **/
 int
 kp_protect_bl_assets (
@@ -309,7 +309,7 @@ kp_protect_bl_assets (
 /**
   Protect all kernel assets and switch EL2 protection on.
 
-  Original: 0x8573db20
+  Original: 0x8573eea4
 **/
 int
 kp_protect_kernel_assets (
