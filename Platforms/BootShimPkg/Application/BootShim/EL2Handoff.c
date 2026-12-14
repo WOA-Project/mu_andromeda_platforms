@@ -35,6 +35,14 @@
 #define RTIC_DTB_ADDRESS           0x8A000000ULL
 #define RTIC_BLOCK_SIZE            0x1000
 
+/*----------------------------------------------------------------------------
+ * Preprocessor Definitions and Constants
+ * -------------------------------------------------------------------------*/
+/** @name Helper Macros
+@{ */
+/** General helper macro to create a bitmask from bits low to high. */
+#define TZ_MASK_BITS(h, l) ((0xffffffff >> (32 - ((h - l) + 1))) << l)
+
 /**
    Macro used to define an SMC ID based on the owner ID,
    service ID, and function number.
