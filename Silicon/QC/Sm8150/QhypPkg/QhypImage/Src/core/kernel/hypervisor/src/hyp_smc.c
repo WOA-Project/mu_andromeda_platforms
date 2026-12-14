@@ -139,11 +139,15 @@ hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_ASSIGN_IO_RANGE = { .smc_id = 0x2
 /* 0x85759430 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockHYP_PRNG_GETDATA_ID = { .smc_id = 0x2000a02, .param_id = 0x22, .func = hyp_block_hlos_smc_call };
 
+#if !QHYP_SDM855
+
 /* 0x85759448 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SMMU_TRANSFER_NS_FAULT_INT_ID = { .smc_id = 0x2001504, .func = hyp_block_hlos_smc_call };
 
 /* 0x85759460 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SECURE_MOR_REGIONS_ID = { .smc_id = 0x200090b, .param_id = 0x13, .func = hyp_block_hlos_smc_call };
+
+#endif
 
 //
 // 0x8575abf0 / 0x8575abf8 HYP_RW: hyp_syscall_start/end.
@@ -283,7 +287,7 @@ hyp_share_rpm_region (
 
   err = VMMap (AC_VM_HLOS, &vmap_attr);
   if (err != 0) {
-    hyp_log (HYP_LOG_ERROR, "Failed to map RPM Msg Region to HLOS using VMMap ");
+    HYP_LOGN (HYP_LOG_ERROR, "Failed to map RPM Msg Region to HLOS using VMMap ");
     return err;
   }
 
@@ -338,7 +342,7 @@ hyp_unmap_apps_region_notif (
     return err;
   }
 
-  hyp_log (HYP_LOG_ERROR, "Is TZ APP region mapped to HLOS VM = %d", mapStatus);
+  HYP_LOGN (HYP_LOG_ERROR, "Is TZ APP region mapped to HLOS VM = %d", mapStatus);
 
   if (mapStatus == VM_MAPPED) {
     dest_list.eDestinationVm = AC_VM_HLOS_UNMAPPED;
@@ -367,12 +371,12 @@ hyp_unmap_apps_region_notif (
     return err;
   }
 
-  hyp_log (HYP_LOG_ERROR, "Is TZ APP region mapped to HYP VM = %d", mapStatus);
+  HYP_LOGN (HYP_LOG_ERROR, "Is TZ APP region mapped to HYP VM = %d", mapStatus);
 
   if (mapStatus == VM_MAPPED) {
     vmMapRet = VMUnmap_NoCommit_Forced (AC_VM_HYP, app_rgn_addr, app_rgn_size);
     if (vmMapRet != E_SUCCESS) {
-      hyp_log (HYP_LOG_FATAL, "remap_region: Failed to unmap region from EL2 0x%x:0x%x", app_rgn_addr, app_rgn_size);
+      HYP_LOGN (HYP_LOG_FATAL, "remap_region: Failed to unmap region from EL2 0x%x:0x%x", app_rgn_addr, app_rgn_size);
     }
 
     //
@@ -388,7 +392,7 @@ hyp_unmap_apps_region_notif (
     if (vmMapRet != E_SUCCESS) {
       hyp_log (HYP_LOG_FATAL, "Failed to remap TZ APPS region from EL2");
     } else {
-      hyp_log (HYP_LOG_ERROR, "Mapped TZ APPS region as non-cached to EL2");
+      HYP_LOGN (HYP_LOG_ERROR, "Mapped TZ APPS region as non-cached to EL2");
     }
   }
 
@@ -402,7 +406,7 @@ hyp_unmap_apps_region_notif (
           app_rgn_size
           );
   if (err != 0) {
-    hyp_log (HYP_LOG_ERROR, "Failed syscall to XPU protect app_region");
+    HYP_LOGN (HYP_LOG_ERROR, "Failed syscall to XPU protect app_region");
   }
 
   return err;
@@ -503,7 +507,7 @@ loadIndirectParam (
 
     errno = isHypMemory (mapped_addr, mapped_size, &isHypMem);
     if ((errno != E_SUCCESS) || (isHypMem == TRUE)) {
-      hyp_log (
+      HYP_LOGN (
         HYP_LOG_ERROR,
         "HLOS has attempted to pass Hypervisor memory as an indirect pointer - EC: %d isHypMem: %d",
         errno,
@@ -521,7 +525,7 @@ loadIndirectParam (
 
     errno = VMMap (AC_VM_HYP, &vm_map_attr);
     if (errno != E_SUCCESS) {
-      hyp_log (HYP_LOG_FATAL, "Failed to map indirect parameters");
+      HYP_LOGN (HYP_LOG_FATAL, "Failed to map indirect parameters");
     }
 
     if (ctx_p->func_id & SMC_64) {
@@ -781,7 +785,7 @@ hyp_smc_arm_calls (
       ret = 0;
       break;
     default:
-      hyp_log (HYP_LOG_ERROR, "ARM SMC 0x%x not in hyp", smc_id);
+      HYP_LOGN (HYP_LOG_ERROR, "ARM SMC 0x%x not in hyp", smc_id);
     // fall through
     case SMCCC_ARCH_WORKAROUND_2_ID:
     {
@@ -994,7 +998,7 @@ hyp_smc_handler (
   }
 
   if ((caller_mode != 1) && (caller_mode != 2)) {
-    hyp_log (HYP_LOG_FATAL, "SMC caller_mode unknowon\n");
+    HYP_LOGN (HYP_LOG_FATAL, "SMC caller_mode unknowon\n");
   }
 
   in = &ctx_p->in;
@@ -1031,10 +1035,13 @@ hyp_smc_handler (
                    in->param1,
                    in->param2,
                    in->param3,
-                   in->param4,
+                   in->param4
+ #if !QHYP_SDM855
+                              ,
                    &res_p->rsp.data[0],
                    &res_p->rsp.data[1],
                    &res_p->rsp.data[2]
+ #endif
                    );
         goto exit;
       }
@@ -1053,7 +1060,7 @@ hyp_smc_handler (
 
   tracker = hyp_msg_tracker_create (smc_id, (hyp_syscall_entry_t *)sc_entry);
   if (tracker == NULL) {
-    hyp_log (HYP_LOG_FATAL, "Failed to create msg_tracker ");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to create msg_tracker ");
   }
 
   if ((hyp_msg_tracker_get_routing (tracker) == MSG_ROUTE_TO_TZ) || (sc_entry == NULL)) {

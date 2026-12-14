@@ -57,6 +57,8 @@ bool32  bSHMBridgeHypEnabled;
 // Code
 //
 
+#if !QHYP_SDM855
+
 /**
   Original: 0x85723984
 **/
@@ -67,6 +69,8 @@ ACIsSHMBridgeEnabled (
 {
   return bSHMBridgeHypEnabled;
 }
+
+#endif
 
 /**
   Validates an SHM bridge request, registers it with TZ and marks the memory
@@ -156,7 +160,7 @@ ACHypCreateSHMBridge (
   if (uSizeAndFlags & SHM_FLAG_CALLER_INCLUDED) {
     uPerm = ((uint32)uSizeAndFlags >> SHM_CALLER_PERM_SHIFT) & SHM_PERM_MASK;
     if (uPerm == 0) {
-      hyp_log (HYP_LOG_ERROR, "Caller perm incorrect  failed 0x%x", eRetVal);
+      HYP_LOGN (HYP_LOG_ERROR, "Caller perm incorrect  failed 0x%x", eRetVal);
       eRetVal = AC_ERR_INCORRECT_PERM;
       goto exit;
     }
@@ -215,7 +219,7 @@ ACHypCreateSHMBridge (
 
 exit:
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "ACCreateSHMBridge  failed 0x%x", eRetVal);
+    HYP_LOGN (HYP_LOG_ERROR, "ACCreateSHMBridge  failed 0x%x", eRetVal);
   }
 
   return eRetVal;

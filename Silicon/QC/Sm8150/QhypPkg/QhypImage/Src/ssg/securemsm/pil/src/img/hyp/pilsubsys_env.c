@@ -11,7 +11,7 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define PIL_LOG_ERR(err)  hyp_log (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (err))
+#define PIL_LOG_ERR(err)  HYP_LOGN (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (err))
 
 //
 // Error codes of this file.
@@ -59,8 +59,8 @@
 
 /**
   Move [inputAddr, inputAddr + size) from the srcVM to the destVM stage 2
-  tables. Nothing is done when both VM lists are the same. On success the
-  mapped input address is returned in vaddr.
+  tables. Nothing is done when both VM lists are the same. On SDM1000 the
+  mapped input address is returned in vaddr on success.
 
   Original: 0x8572514c
 **/
@@ -73,8 +73,11 @@ pil_map_memory (
   uint64_t                  inputAddr,
   uint64_t                  outputAddr,
   uint64_t                  size,
-  unsigned int              permissions,
+  unsigned int              permissions
+#if !                       QHYP_SDM855
+               ,
   uintptr_t                 *vaddr
+#endif
   )
 {
   int                            ret;
@@ -141,10 +144,12 @@ pil_map_memory (
       ret = PIL_ERR_MAP_FAILED;
       PIL_LOG_ERR (ret);
     } else {
+ #if !QHYP_SDM855
       if (vaddr != NULL) {
         *vaddr = mapping.uInputAddr;
       }
 
+ #endif
       ret = 0;
     }
 
@@ -153,6 +158,60 @@ pil_map_memory (
 
   return ret;
 }
+
+#if QHYP_SDM855
+
+/**
+  Grow the metadata window to cover addr + size: the part past me->end (or,
+  for an empty window, the range from addr) is page rounded and taken
+  read/write into the hypervisor, and me->end moves to its end. Only an
+  addr below me->start is refused.
+
+  Original: 0x857266f0
+**/
+static int
+protect_metadata (
+  PILMemProtector  *me,
+  uintptr_t        addr,
+  size_t           size
+  )
+{
+  int                 ret;
+  uintptr_t           base;
+  ACVirtualMachineId  src_vm;
+  ACVirtualMachineId  dest_vm;
+
+  if (me->start > addr) {
+    return PIL_ERR_METADATA_RANGE;
+  }
+
+  if (me->end == me->start) {
+    base = addr;
+  } else {
+    base = me->end;
+    if (me->end > addr) {
+      if ((addr + size) <= me->end) {
+        return 0;
+      }
+
+      size = addr + size - me->end;
+    }
+  }
+
+  base &= ~(uintptr_t)(PIL_PAGE_SIZE - 1);
+  size  = (size + PIL_PAGE_SIZE - 1) & ~(size_t)(PIL_PAGE_SIZE - 1);
+
+  src_vm  = AC_VM_HLOS;
+  dest_vm = AC_VM_HYP;
+  ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, base, base, size, AC_PERM_R | AC_PERM_W);
+  if (ret == 0) {
+    me->end = base + size;
+  }
+
+  return ret;
+}
+
+#else
 
 /**
   Grow the metadata window [me->start, me->end) to cover addr + size: the
@@ -196,7 +255,7 @@ protect_metadata (
 
       src_vm  = AC_VM_HYP;
       dest_vm = AC_VM_HLOS;
-      ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X, NULL);
+      ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X PIL_MAP_NO_VADDR);
       if (ret != 0) {
         goto out;
       }
@@ -229,6 +288,8 @@ out:
 
   return ret;
 }
+
+#endif
 
 /**
   Original: 0x8572533c
@@ -268,7 +329,7 @@ PILMetadataProtector_dtor (
 
     src_vm  = AC_VM_HYP;
     dest_vm = AC_VM_HLOS;
-    ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X, NULL);
+    ret     = pil_map_memory (&src_vm, 1, &dest_vm, 1, me->start, me->start, me->end - me->start, AC_PERM_R | AC_PERM_W | AC_PERM_X PIL_MAP_NO_VADDR);
   }
 
   return ret;
@@ -313,7 +374,7 @@ pil_map_or_unmap_subsys_region (
     permissions = AC_PERM_R | AC_PERM_W | AC_PERM_X;
   }
 
-  return pil_map_memory (fromVM, num_from_VM, toVM, num_to_VM, start, start, end - start, permissions, NULL);
+  return pil_map_memory (fromVM, num_from_VM, toVM, num_to_VM, start, start, end - start, permissions PIL_MAP_NO_VADDR);
 }
 
 /**
@@ -757,7 +818,7 @@ pil_zero_peripheral_memory (
 
       ret = VMUnmap (AC_VM_HYP, subsys_start_addr, subsys_size);
       if (ret != 0) {
-        hyp_log (HYP_LOG_ERROR, "%s: Failed to unmap peripheral memory\n", __func__);
+        HYP_LOGN (HYP_LOG_ERROR, "%s: Failed to unmap peripheral memory\n", __func__);
         break;
       }
     }

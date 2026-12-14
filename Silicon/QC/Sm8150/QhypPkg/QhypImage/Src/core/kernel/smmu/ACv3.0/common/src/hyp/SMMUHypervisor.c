@@ -12,8 +12,12 @@
 //
 // Local definitions
 //
+#if QHYP_SDM855
+#define SMMU_MAX_CTX_BANKS  80
+#else
 #define SMMU_MAX_CTX_BANKS  128
-#define SMMU_MAX_VMIDS      48
+#endif
+#define SMMU_MAX_VMIDS  AC_VM_LAST
 
 #define SMMU_SID_TYPE_BYPASS  0xFFFFFFFFu
 
@@ -36,13 +40,13 @@ static hyp_mutex_t  smmu_hwio_mutex[2];
 static hyp_mutex_t  smmu_vbuffer_mutex[2];
 
 /* 0x858b1d80 HYP_ZI */
-static hyp_mutex_t  smmu_ctxt_mutex[48];
+static hyp_mutex_t  smmu_ctxt_mutex[SMMU_MAX_VMIDS];
 
 /* 0x858b3580 HYP_ZI */
-static hyp_mutex_t  smmu_tlbipa_mutex[2][128];
+static hyp_mutex_t  smmu_tlbipa_mutex[2][SMMU_MAX_CTX_BANKS];
 
 /* 0x858bb580 HYP_ZI */
-static hyp_mutex_t  smmu_tlbvmid_mutex[2][48];
+static hyp_mutex_t  smmu_tlbvmid_mutex[2][SMMU_MAX_VMIDS];
 
 /* 0x858be580 HYP_ZI */
 static hyp_mutex_t  smmu_virt_op_hist_buffer_mutex;

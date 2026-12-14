@@ -142,7 +142,7 @@ hyp_get_boot_context_id (
   )
 {
   if (cpu_num >= 8) {
-    hyp_log (HYP_LOG_FATAL, "cpu num error");
+    HYP_LOGN (HYP_LOG_FATAL, "cpu num error");
   }
 
   return psci_context_id[cpu_num];
@@ -379,7 +379,7 @@ hyp_psci_cpu_suspend (
 
   if (!first_suspend_flag) {
     first_suspend_flag = TRUE;
-    hyp_log (HYP_LOG_ERROR, "first suspend time: %lu", hyp_get_uptime_usecs ());
+    HYP_LOGN (HYP_LOG_ERROR, "first suspend time: %lu", hyp_get_uptime_usecs ());
   }
 
   hlos_in_aarch64[cpu_id] = (get_hcr_el2 () >> HCR_EL2_RW_SHIFT) & 1;
@@ -428,7 +428,7 @@ hyp_psci_cpu_default_suspend (
 
   if (!first_suspend_flag) {
     first_suspend_flag = TRUE;
-    hyp_log (HYP_LOG_ERROR, "first default_suspend time: %lu", hyp_get_uptime_usecs ());
+    HYP_LOGN (HYP_LOG_ERROR, "first default_suspend time: %lu", hyp_get_uptime_usecs ());
   }
 
   return hyp_tzComm_wrapper (smc_id, hyp_psci_entry_addr, context_id, 0, 0, 0, 0, tracker, 0);
@@ -514,7 +514,7 @@ hyp_psci_cpu_on (
 
     if (!first_cpuon_flag) {
       first_cpuon_flag = TRUE;
-      hyp_log (HYP_LOG_ERROR, "first psci cpuon time: %lu", hyp_get_uptime_usecs ());
+      HYP_LOGN (HYP_LOG_ERROR, "first psci cpuon time: %lu", hyp_get_uptime_usecs ());
     }
 
     return hyp_tzComm_wrapper (smc_id, target_cpu, hyp_psci_entry_addr, context_id, 0, 0, 0, tracker, 0);

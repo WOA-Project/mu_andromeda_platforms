@@ -75,7 +75,7 @@ hypSharedMemoryBridgeInit (
 
   ret = ACCreateSHMBridge (&hypShmAddr, &hypDstVMList, 1, VM_PERM_R, FALSE, &sharedBridgeHandle);
   if (ret != AC_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to create the  hyp shared memory bridge region");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to create the  hyp shared memory bridge region");
   }
 }
 

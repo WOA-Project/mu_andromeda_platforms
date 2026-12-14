@@ -134,6 +134,8 @@ ACConvertVmlistToWriteMask (
   return uVmWriteMask;
 }
 
+#if !QHYP_SDM855
+
 /**
   Reject a range that wraps around and an out of range VM.
 
@@ -157,6 +159,8 @@ ACValidateParams (
 
   return ret;
 }
+
+#endif
 
 /**
   Also inlined into its callers in stock.

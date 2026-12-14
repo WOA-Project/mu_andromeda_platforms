@@ -199,7 +199,7 @@ ACSmmuIsDeviceNonSecure (
           &rsp
           ) != 0)
     {
-      hyp_log (HYP_LOG_ERROR, "IsDeviceNonSecure failed\n");
+      HYP_LOGN (HYP_LOG_ERROR, "IsDeviceNonSecure failed\n");
       return AC_FAILURE;
     }
 
@@ -615,7 +615,7 @@ ACSmmuUnmapIoRange (
         vmidCfg = vmidCfgArr[j];
         if (vmidCfg.eVMType == AC_SMMU) {
           if (VMIsMapped (vmidCfg.eVM, pUnmapAttributes[i].uInputAddr, pUnmapAttributes[i].uSize, &mapStatus) != E_SUCCESS) {
-            hyp_log (HYP_LOG_ERROR, "VMIsMapped Failed");
+            HYP_LOGN (HYP_LOG_ERROR, "VMIsMapped Failed");
             return AC_ERR_VMISMAPPED_FAILED;
           }
 
@@ -685,7 +685,7 @@ ACSmmuUnmapIfValidIORange (
 
   eRetVal = VMUnmap (eVM, uUnMappingAddress, uSize);
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "VMUnmap Failed");
+    HYP_LOGN (HYP_LOG_ERROR, "VMUnmap Failed");
     return AC_ERR_VM_UNMAP_FAIL1;
   }
 
@@ -784,7 +784,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
   for (i = 0; i < uNumVms; i++) {
     eVMList[i] = (ACVirtualMachineId)pVMList[i].dstVM;
     if ((eVMList[i] >= AC_VM_LAST) || (eVMList[i] == AC_VM_ALL)) {
-      hyp_log (HYP_LOG_ERROR, "Incorrect Source VM");
+      HYP_LOGN (HYP_LOG_ERROR, "Incorrect Source VM");
       return AC_ERR_INCORRECT_VM;
     }
   }
@@ -796,7 +796,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
 
   // uStatus stays 1 when the range does not hit device memory.
   if (uStatus != 1) {
-    hyp_log (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
+    HYP_LOGN (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
     return AC_ERR_IS_DEVICE_MEMORY;
   }
 
@@ -817,10 +817,10 @@ ACSmmuCheckIfVMsOwnTheRegion (
 
   if (eStatus == AC_COMPLETE) {
     if (uNumVms == 1) {
-      hyp_log (HYP_LOG_ERROR, "Memory is shared and only 1 VM passed as source %x", attr->uOutputAddr);
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is shared and only 1 VM passed as source %x", attr->uOutputAddr);
       eRetVal = AC_ERR_SHARED_MEMORY_SINGLE_SOURCE;
     } else if (!ACSmmuValidateVmsInMemoryList (pSharedMemoryList, eVMList, uNumVms)) {
-      hyp_log (HYP_LOG_ERROR, "Memory is shared and not all VMs passed as source match the owner of the shared memory");
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is shared and not all VMs passed as source match the owner of the shared memory");
       eRetVal = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
     }
 
@@ -828,7 +828,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
   }
 
   if (uNumVms > 1) {
-    hyp_log (HYP_LOG_ERROR, "Memory is not shared and source VM is greater than 1");
+    HYP_LOGN (HYP_LOG_ERROR, "Memory is not shared and source VM is greater than 1");
     eRetVal = AC_ERR_NOT_SHARED_MEMORY_MULTIPLE_SOURCE_GIVEN;
     goto Exit;
   }
@@ -844,11 +844,11 @@ ACSmmuCheckIfVMsOwnTheRegion (
     pSharedVMMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
     if (eStatus == AC_COMPLETE) {
       if (!ACSmmuValidateVmsInMemoryList (pSharedVMMemoryList, eVMList, uNumVms)) {
-        hyp_log (HYP_LOG_ERROR, "Memory is shared and not all VMs passed as source match the owner of the SharedVM memory");
+        HYP_LOGN (HYP_LOG_ERROR, "Memory is shared and not all VMs passed as source match the owner of the SharedVM memory");
         eRetVal = AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH;
       }
     } else if (eStatus == AC_ABSENT) {
-      hyp_log (
+      HYP_LOGN (
         HYP_LOG_ERROR,
         "Memory is not owned by this SharedVM typer VM | Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
@@ -857,18 +857,18 @@ ACSmmuCheckIfVMsOwnTheRegion (
         );
       eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
     } else if (eStatus == AC_PARTIAL) {
-      hyp_log (HYP_LOG_ERROR, "Memory is overlapping with SharedVM memory range partially");
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is overlapping with SharedVM memory range partially");
       eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     }
   } else if (ACTypeIs (eSrcVMTemp, AC_MASTER_XPU)) {
     pMasterMPUMemoryList = ACCheckMemoryInMemoryList (pMasterSideMPUProtectedMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
     if (eStatus == AC_PARTIAL) {
-      hyp_log (HYP_LOG_ERROR, "Memory is overlapping with pMasterSideMPUProtectedMemoryTableHead memory range partially ");
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is overlapping with pMasterSideMPUProtectedMemoryTableHead memory range partially ");
       eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     } else if (eStatus == AC_COMPLETE) {
       uVmMask = ACConvertVmlistToMask (eVMList, uNumVms);
       if ((pMasterMPUMemoryList->uReadVmMask != uVmMask) || (pMasterMPUMemoryList->uWriteVmMask != uVmMask)) {
-        hyp_log (
+        HYP_LOGN (
           HYP_LOG_ERROR,
           "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
           uIsMappedAddress,
@@ -878,7 +878,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
         eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
       }
     } else if (eStatus == AC_ABSENT) {
-      hyp_log (
+      HYP_LOGN (
         HYP_LOG_ERROR,
         "Memory is not owned by this Master side VMs | Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
@@ -894,25 +894,25 @@ ACSmmuCheckIfVMsOwnTheRegion (
       hyp_log (HYP_LOG_ERROR, "Memory is not owned by this source VM Address - \xE2\x80\x8B%x  Size - \xE2\x80\x8B%x VM - \xE2\x80\x8B%x", uIsMappedAddress, attr->uSize, eVMList[0]);
       eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
     } else if (eStatus == AC_PARTIAL) {
-      hyp_log (HYP_LOG_ERROR, "Memory is overlapping with pHlosUnmappedMemoryTableHead memory range partially ");
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is overlapping with pHlosUnmappedMemoryTableHead memory range partially ");
       eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     }
   } else if (ACTypeIs (eVMList[0], AC_SMMU) || ACTypeIs (eVMList[0], AC_SMMU_NO_INIT)) {
     pSharedVMMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
     if (pSharedVMMemoryList != NULL) {
-      hyp_log (HYP_LOG_ERROR, "Memory is owned by SHAREDVM and not by SMMU type source VM ");
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is owned by SHAREDVM and not by SMMU type source VM ");
       eRetVal = AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
       goto Exit;
     }
 
     if (VMIsMapped (eVMList[0], uIsMappedAddress, attr->uSize, &mapStatus) != E_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "VMIsMapped Failed");
+      HYP_LOGN (HYP_LOG_ERROR, "VMIsMapped Failed");
       eRetVal = AC_ERR_VMISMAPPED_FAILED;
       goto Exit;
     }
 
     if (mapStatus != VM_MAPPED) {
-      hyp_log (
+      HYP_LOGN (
         HYP_LOG_ERROR,
         "Memory is not owned by this source VM Address - %x  Size - %x VM - %x",
         uIsMappedAddress,
@@ -1094,7 +1094,7 @@ ACSmmuGetOutPutAddress (
     *pOutputAddr = pOutputTable.pa_start;
     eRetVal      = AC_SUCCESS;
   } else {
-    hyp_log (HYP_LOG_ERROR, "Mappings missing - output size less than the size provided");
+    HYP_LOGN (HYP_LOG_ERROR, "Mappings missing - output size less than the size provided");
     eRetVal = AC_ERR_MAPPING_TYPE_NOT_SUPPORTED;
   }
 
@@ -1110,7 +1110,8 @@ ACSmmuGetOutPutAddress (
 #define AC_PAGE_MASK  0xFFFULL      // 4 KB granule
 
 /**
-  Allocate an uncached (SHM bridge) buffer shared with TZ.
+  Allocate an uncached buffer shared with TZ: from the SHM bridge on SDM1000,
+  inner shareable non-cacheable from the hypervisor buffer region on SDM855.
 
   Inlined into ACSmmuMapMemoryRange (through ACSmmuTZAssignExt) in stock (no symbol).
 **/
@@ -1119,7 +1120,11 @@ ACSmmuAllocateMemory_UnCached (
   uint64  uSize
   )
 {
+ #if QHYP_SDM855
+  return hyp_alloc_buffer_aligned (uSize, VM_PERM_RW, VM_SHARE_INNER, VM_CACHE_OUTER_NC_INNER_NC);
+ #else
   return hyp_alloc_buffer_shm_bridge (uSize);
+ #endif
 }
 
 /**
@@ -1133,7 +1138,11 @@ ACSmmuFreeMemory_Aligned (
   uint64  uSize
   )
 {
+ #if QHYP_SDM855
+  hyp_free_buffer_aligned (pBuffer, uSize);
+ #else
   hyp_free_buffer_shm_bridge (pBuffer, uSize);
+ #endif
 }
 
 /**
@@ -1715,7 +1724,7 @@ ACSmmuMapAndUpdateListExt (
 
         result = VMMap_NoCommit_Forced (uDestVMTemp, (const VMMapAttr_t *)&attr);
         if (result != E_SUCCESS) {
-          hyp_log (HYP_LOG_ERROR, "VMMap_NoCommit failed %x", result);
+          HYP_LOGN (HYP_LOG_ERROR, "VMMap_NoCommit failed %x", result);
           return AC_ERR_VM_MAP_FAIL3;
         }
       }
@@ -1880,7 +1889,7 @@ ACSmmuMapMemoryRange (
 
   for (i = 0; i < uNumDestinationVm; i++) {
     if ((pDestinationVMList[i].dstVM >= AC_VM_LAST) || (pDestinationVMList[i].dstVM == AC_VM_ALL)) {
-      hyp_log (HYP_LOG_ERROR, "Incorrect Dest VM");
+      HYP_LOGN (HYP_LOG_ERROR, "Incorrect Dest VM");
       eRetVal = AC_ERR_INCORRECT_VM;
       goto Exit;
     }
@@ -1892,7 +1901,7 @@ ACSmmuMapMemoryRange (
          && (pDestinationVMList[i].dstVM != AC_VM_HLOS_UNMAPPED)
          && (pMappings[j].IPAaddr != pOutPutAddresses[j]))
       {
-        hyp_log (HYP_LOG_ERROR, "Mismatch in i/o & o/p address");
+        HYP_LOGN (HYP_LOG_ERROR, "Mismatch in i/o & o/p address");
         eRetVal = AC_ERR_IO_ADDRESS_MISMATCH;
         goto Exit;
       }
@@ -1909,7 +1918,7 @@ ACSmmuMapMemoryRange (
               uNumDestinationVm
               );
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "ACSmmuUnmapAndUpdateListExt failed");
+    HYP_LOGN (HYP_LOG_ERROR, "ACSmmuUnmapAndUpdateListExt failed");
     goto Exit;
   }
 
@@ -1924,7 +1933,7 @@ ACSmmuMapMemoryRange (
                 pOutPutAddresses
                 );
     if (eRetVal != AC_SUCCESS) {
-      hyp_log (HYP_LOG_FATAL, "ACSmmuTZAssignExt failed %x", eRetVal);
+      HYP_LOGN (HYP_LOG_FATAL, "ACSmmuTZAssignExt failed %x", eRetVal);
       goto Exit;
     }
   }
@@ -1941,7 +1950,7 @@ ACSmmuMapMemoryRange (
               pDestinationAttrInfo
               );
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "ACSmmuMapAndUpdateListExt failed %x", eRetVal);
+    HYP_LOGN (HYP_LOG_FATAL, "ACSmmuMapAndUpdateListExt failed %x", eRetVal);
     eRetVal = AC_FAILURE;
   }
 
@@ -1963,7 +1972,7 @@ Exit:
   }
 
   if (eRetVal != AC_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "Assign failed %d\n", eRetVal);
+    HYP_LOGN (HYP_LOG_ERROR, "Assign failed %d\n", eRetVal);
   }
 
   return eRetVal;
@@ -2030,7 +2039,7 @@ ACSmmuHlosMapMemoryRange (
     }
 
     if (uStatus != AC_RANGE_OUTSIDE) {
-      hyp_log (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
+      HYP_LOGN (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
       return AC_ERR_IS_DEVICE_MEMORY;
     }
 
@@ -2046,12 +2055,12 @@ ACSmmuHlosMapMemoryRange (
     uIsMappedAddress = (eSourceVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) ? pMappings[i].uInputAddr : pMappings[i].uOutputAddr;
 
     if (VMIsMapped (AC_VM_HLOS, uIsMappedAddress, pMappings[i].uSize, &mapStatus) != E_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "VMIsMapped Failed");
+      HYP_LOGN (HYP_LOG_ERROR, "VMIsMapped Failed");
       return AC_ERR_VMISMAPPED_FAILED;
     }
 
     if (mapStatus != VM_MAPPED) {
-      hyp_log (HYP_LOG_ERROR, "Memory is not owned byHLOS VM Address - %x  Size - %x ", uIsMappedAddress, pMappings[i].uSize);
+      HYP_LOGN (HYP_LOG_ERROR, "Memory is not owned byHLOS VM Address - %x  Size - %x ", uIsMappedAddress, pMappings[i].uSize);
       return AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM;
     }
   }
@@ -2262,6 +2271,8 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
   return AC_SUCCESS;
 }
 
+#if !QHYP_SDM855
+
 /**
   Report the VMs with access to [uStart, uStart + uSize) from the shared,
   shared VM and master-side MPU tables. The range must be normal memory that
@@ -2299,7 +2310,7 @@ ACHypGetMemoryPerm (
   }
 
   if (uStatus != AC_RANGE_OUTSIDE) {
-    hyp_log (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
+    HYP_LOGN (HYP_LOG_ERROR, "Device Memory used in ACMapMemoryRangeExt");
     return AC_ERR_IS_DEVICE_MEMORY;
   }
 
@@ -2365,6 +2376,8 @@ Exit:
   return eRetVal;
 }
 
+#endif
+
 /**
   Append the entries of a memory list to a caller VM-info array.
 
@@ -2398,6 +2411,8 @@ ACAddEntryFromListWithCount (
 
   return tempEntryCount;
 }
+
+#if !QHYP_SDM855
 
 /**
   Report the VM permissions of a memory list into pVMInfo, according to the
@@ -2437,3 +2452,5 @@ ACGetVMPermsFromList (
 
   return eRetVal;
 }
+
+#endif

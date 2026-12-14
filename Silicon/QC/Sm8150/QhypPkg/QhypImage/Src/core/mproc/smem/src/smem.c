@@ -195,7 +195,7 @@ smem_version_set (
   } else if ((type >= SMEM_VERSION_FIRST) && (type <= SMEM_VERSION_LAST)) {
     version_array = smem_alloc (type, SMEM_VERSION_INFO_SIZE * sizeof (uint32));
     if (version_array == NULL) {
-      hyp_log (HYP_LOG_FATAL, "smem_version_set: Unable to allocate version array: type %d.", type);
+      HYP_LOGN (HYP_LOG_FATAL, "smem_version_set: Unable to allocate version array: type %d.", type);
       return FALSE;
     }
   } else {
@@ -306,7 +306,7 @@ smem_init (
   smem_info.max_items = smem_targ_max_items_get ();
 
   if (!smem_boot_init_check ()) {
-    hyp_log (HYP_LOG_FATAL, "SMEM is not initialized by Boot.");
+    HYP_LOGN (HYP_LOG_FATAL, "SMEM is not initialized by Boot.");
   }
 
   smem_spin_lock_init ();

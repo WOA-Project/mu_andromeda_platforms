@@ -527,14 +527,14 @@ hyp_blsp_private_resource_config (
   pPrivateResource = (QUPv3_private_resources *)prop_var.Val.pStruct;
 
   if (DALSYS_GetPropertyValue (hProp, "qupv3_private_arr_size", 0, &prop_var) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "qupv3_private_arr found but qupv3_private_arr_size not found.");
+    HYP_LOGN (HYP_LOG_ERROR, "qupv3_private_arr found but qupv3_private_arr_size not found.");
     return QUPV3_AC_ERR_DEVCFG;
   }
 
   pPrivateResourceSize = prop_var.Val.pdwVal;
 
   if ((pPrivateResource == NULL) || (pPrivateResourceSize == NULL)) {
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_ERROR,
       "NULL pointer access: pPrivateResource = %d, pPrivateResourceSize = %d",
       (uint32)(uintptr_t)pPrivateResource,
@@ -545,12 +545,12 @@ hyp_blsp_private_resource_config (
 
   for (i = 0; i < *pPrivateResourceSize; i++) {
     if (ACIODeviceAssign (pPrivateResource[i].sResourceName, AC_VM_UNMAPPED, MapAC_to_VMAC (pPrivateResource[i].ResourceOwner))) {
-      hyp_log (HYP_LOG_ERROR, "IOAssign failed for QUP Private Resource: %s", pPrivateResource[i].sResourceName);
+      HYP_LOGN (HYP_LOG_ERROR, "IOAssign failed for QUP Private Resource: %s", pPrivateResource[i].sResourceName);
       return QUPV3_AC_ERR_ASSIGN;
     }
   }
 
-  hyp_log (HYP_LOG_ERROR, "QUP Private Resource assignment success !!!");
+  HYP_LOGN (HYP_LOG_ERROR, "QUP Private Resource assignment success !!!");
   return QUPV3_AC_SUCCESS;
 }
 
@@ -989,7 +989,7 @@ hyp_blsp_handle_ssr (
   ClockProcessorType  eProcessorType
   )
 {
-  hyp_log (HYP_LOG_ERROR, "hyp_blsp_handle_ssr() Entry. SSR Processor id: %d", eProcessorType);
+  HYP_LOGN (HYP_LOG_ERROR, "hyp_blsp_handle_ssr() Entry. SSR Processor id: %d", eProcessorType);
 
   if (hyp_make_smc (TZ_QUP_SSR_SMC_ID, hyp_create_smc_param_id (1, 0), 0x7FFFFFFF, 1, 1, (uint32)eProcessorType)) {
     hyp_log (HYP_LOG_ERROR, "hyp_blsp_handle_ssr() HYP SCM call to TZ FAILED");

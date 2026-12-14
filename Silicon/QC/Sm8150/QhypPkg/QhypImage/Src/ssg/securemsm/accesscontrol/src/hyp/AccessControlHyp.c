@@ -77,6 +77,8 @@ ACHypMutexUnlock (
   hyp_mutex_unlock (&gAcMutex);
 }
 
+#if !QHYP_SDM855
+
 /**
   Release the AC lock for the common AC code.
 
@@ -108,6 +110,8 @@ ACRWMutexLockCommon (
   ACHypMutexLock ();
   return 0;
 }
+
+#endif
 
 /**
   Map a list of TZ-subsystem shared channels into the stage 2 of their
@@ -198,7 +202,7 @@ ACSubsysSecureChannelInit (
     // As in stock, the address of the failing channel's dstVM list is
     // logged as the subsystem ID.
     //
-    hyp_log (HYP_LOG_ERROR, "Failed to map TZ-subsys secure channel subsysID:%x ", ACTZSecChannels[rsp_idx].dstVM);
+    HYP_LOGN (HYP_LOG_ERROR, "Failed to map TZ-subsys secure channel subsysID:%x ", ACTZSecChannels[rsp_idx].dstVM);
   }
 
   return ret;
@@ -389,6 +393,8 @@ ACHlosMapMemoryRange (
   return eRetVal;
 }
 
+#if !QHYP_SDM855
+
 /**
   Check that the destination VM permissions are allowed by every locked
   region the IPA ranges touch.
@@ -425,9 +431,11 @@ HypValidateAgainstLockedRegions (
   return eRetVal;
 }
 
+#endif
+
 /**
   Move IPA ranges from the source VMs to the destination VMs, under the AC
-  lock, once the locked regions allow the new permissions.
+  lock (on SDM1000 once the locked regions allow the new permissions).
 
   @return An AC_ERROR_CODE.
 
@@ -447,6 +455,18 @@ ACMapMemoryRange (
 
   ACHypMutexLock ();
 
+ #if QHYP_SDM855
+  eRetVal = ACSmmuMapMemoryRange (
+              pDestinationVMList,
+              uNumDestinationVm,
+              pSourceVmList,
+              uNumSourceVm,
+              pIPAinfo,
+              uNumMappings,
+              NULL,
+              NULL
+              );
+ #else
   eRetVal = HypValidateAgainstLockedRegions (pIPAinfo, uNumMappings, pDestinationVMList, uNumDestinationVm);
   if (eRetVal == AC_SUCCESS) {
     eRetVal = ACSmmuMapMemoryRange (
@@ -460,6 +480,8 @@ ACMapMemoryRange (
                 NULL
                 );
   }
+
+ #endif
 
   ACHypMutexUnlock ();
 
@@ -739,7 +761,7 @@ ACAllocateMemory (
   )
 {
   if ((uSize >> 32) != 0) {
-    hyp_log (HYP_LOG_ERROR, "AC malloc parameter size more than 32 bits");
+    HYP_LOGN (HYP_LOG_ERROR, "AC malloc parameter size more than 32 bits");
     return NULL;
   }
 
@@ -757,7 +779,7 @@ ACFatalError (
   AC_ERROR_CODE  eError
   )
 {
-  hyp_log (HYP_LOG_FATAL, "Hyp Fatal from AC %x", eError);
+  HYP_LOGN (HYP_LOG_FATAL, "Hyp Fatal from AC %x", eError);
 }
 
 /**
@@ -902,18 +924,18 @@ ACIODeviceAssignMultipleDest (
     return AC_ERR_INCORRECT_DEVICE;
   }
 
-  if ((uNumSource - 1 > AC_VM_AUDIO_MDF - 1) || (uNumDestinations - 1 > AC_VM_AUDIO_MDF - 1)) {
+  if ((uNumSource - 1 > AC_VM_HIGHEST - 1) || (uNumDestinations - 1 > AC_VM_HIGHEST - 1)) {
     return AC_ERR_DST_NUM_INVALID;
   }
 
   for (i = 0; i < uNumSource; i++) {
-    if (pSourceVmList[i] > AC_VM_AUDIO_MDF) {
+    if (pSourceVmList[i] > AC_VM_HIGHEST) {
       return AC_ERR_INCORRECT_VM;
     }
   }
 
   for (i = 0; i < uNumDestinations; i++) {
-    if (pDestVMlist[i].dstVM > AC_VM_AUDIO_MDF) {
+    if (pDestVMlist[i].dstVM > AC_VM_HIGHEST) {
       return AC_ERR_INCORRECT_VM;
     }
   }
@@ -1035,6 +1057,8 @@ ACIODeviceAssign (
   return ACIODeviceAssignMultipleDest (sDeviceName, &uSourceVm, 1, &destinationInfo, 1);
 }
 
+#if !QHYP_SDM855
+
 /**
   Common memory permission query. As in stock, checkTzMemoryList is
   ignored and the query tail-calls ACHypGetMemoryPerm.
@@ -1094,16 +1118,18 @@ found:
   vm_map_attr.size       = ACTZSecChannels[i].IPAsize;
 
   if (VMMap (AC_VM_HYP, &vm_map_attr) != 0) {
-    hyp_log (HYP_LOG_ERROR, "%s Channel VMMap Failed.", __func__);
+    HYP_LOGN (HYP_LOG_ERROR, "%s Channel VMMap Failed.", __func__);
     return AC_FAILURE;
   }
 
   memset ((void *)ACTZSecChannels[i].IPAaddr, 0, ACTZSecChannels[i].IPAsize);
 
   if (VMUnmap (AC_VM_HYP, ACTZSecChannels[i].IPAaddr, ACTZSecChannels[i].IPAsize) != 0) {
-    hyp_log (HYP_LOG_ERROR, "%s Channel VMUnmap Failed.", __func__);
+    HYP_LOGN (HYP_LOG_ERROR, "%s Channel VMUnmap Failed.", __func__);
     return AC_FAILURE;
   }
 
   return AC_SUCCESS;
 }
+
+#endif

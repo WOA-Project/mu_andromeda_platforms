@@ -277,7 +277,7 @@ SMMU_HYP_ExactWriteReg (
     *uBytesToOp                         = 4;
     rc                                  = SMMU_ERR_OK;
   } else if ((bn & 1) != 0) {
-    hyp_log (HYP_LOG_ERROR, "SMMU Exact Write: buf32 not align bn=%d", bn);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Exact Write: buf32 not align bn=%d", bn);
     rc = SMMU_ERR_GENERIC_ERROR;
   } else {
     *(volatile uint64 *)(uintnt)regAddr = buf32[bn] | ((uint64)buf32[bn + 1] << 32);
@@ -419,7 +419,7 @@ SMMU_HYP_VirtualizeSMRWrite (
         }
 
         if (++s2crIndex > virtIDR0Val.formatted.NUMSMRG) {
-          hyp_log (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing SMR=0x%0x08x for Dev ID=%d", smrVal.raw, devId);
+          HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing SMR=0x%0x08x for Dev ID=%d", smrVal.raw, devId);
           goto Write;
         }
       }
@@ -590,7 +590,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
         }
 
         if (++s2crIndex > virtIDR0Val.formatted.NUMSMRG) {
-          hyp_log (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing S2CR=0x%0x08x for Dev ID=%d", s2crVal.raw, devId);
+          HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing S2CR=0x%0x08x for Dev ID=%d", s2crVal.raw, devId);
           goto Write;
         }
       }
@@ -655,7 +655,7 @@ SMMU_HYP_VirtualizeCBARWrite (
   s2crIndex    = 0;
 
   if (cbarVal.formatted.cbar_type.type_s1.TYPE != SMMU_HYP_CBAR_TYPE_S1_S2_BYPASS) {
-    hyp_log (HYP_LOG_ERROR, "SMMU Virt: Invalid CBARn value=0x%08x for Dev ID=%d", cbarVal.raw, devId);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Invalid CBARn value=0x%08x for Dev ID=%d", cbarVal.raw, devId);
     return SMMU_ERR_INVALID_PARAM;
   }
 
@@ -683,7 +683,7 @@ SMMU_HYP_VirtualizeCBARWrite (
     }
 
     if (++s2crIndex > uNumSMRG) {
-      hyp_log (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing CBAR=0x%0x08x for Dev ID=%d", cbarVal.raw, devId);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Unreachable error in writing CBAR=0x%0x08x for Dev ID=%d", cbarVal.raw, devId);
       return SMMU_ERR_OK;
     }
   }
@@ -764,7 +764,7 @@ SMMU_HYP_VirtualizeWriteReg (
   buf32[1] = (uint32)(buf >> 32);
   do {
     if (bn >= 2) {
-      hyp_log (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
       rc = SMMU_ERR_GENERIC_ERROR;
       goto Exit;
     }
@@ -780,7 +780,7 @@ SMMU_HYP_VirtualizeWriteReg (
         uBytesToOp                          = 4;
         rc                                  = SMMU_ERR_OK;
       } else if ((bn & 1) != 0) {
-        hyp_log (HYP_LOG_ERROR, "SMMU Virt Write: buf32 not align bn=%d", bn);
+        HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt Write: buf32 not align bn=%d", bn);
         rc = SMMU_ERR_GENERIC_ERROR;
       } else {
         *(volatile uint64 *)(uintnt)regAddr = buf32[bn] | ((uint64)buf32[bn + 1] << 32);
@@ -930,7 +930,7 @@ SMMU_HYP_ValidateAddrWithinGlbRange (
 
   regOffset = regAddr & SMMU_HYP_REG_PAGE_MASK;
   if ((regOffset >= SMMU_HYP_GLB_RANGE_END) && (regOffset != SMMU_HYP_IMPL_DEF1_OFFSET)) {
-    hyp_log (HYP_LOG_ERROR, "SMMU Virt: SMMU register address 0x%08x out of range", regAddr);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: SMMU register address 0x%08x out of range", regAddr);
     return FALSE;
   }
 
@@ -1249,7 +1249,7 @@ SMMU_HYP_VirtualizeCBARRead (
     *buf = cbarVal.raw;
     rc   = SMMU_ERR_OK;
   } else {
-    hyp_log (HYP_LOG_ERROR, "SMMU Virt: Invalid access to CBAR%d for Dev ID=%d", n, devId);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Invalid access to CBAR%d for Dev ID=%d", n, devId);
     rc = SMMU_ERR_INVALID_PARAM;
   }
 
@@ -1301,7 +1301,7 @@ SMMU_HYP_VirtualizeReadReg (
   bSize = bufSize;
   do {
     if (bn >= 2) {
-      hyp_log (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
       rc = SMMU_ERR_GENERIC_ERROR;
       goto Exit;
     }
@@ -1457,7 +1457,7 @@ SMMU_HYP_LogVirtOpHist (
   )
 {
   if (puHBufIndex == NULL) {
-    hyp_log (HYP_LOG_ERROR, "SMMU Virt: NULL hist buffer index pointer");
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: NULL hist buffer index pointer");
     return;
   }
 
@@ -1499,7 +1499,7 @@ SMMU_HYP_LogVirtOpHistResult (
     aSMMU_HYP_Virtual_Oper_History[uHBufIndex].uRegVal = uRegVal;
     aSMMU_HYP_Virtual_Oper_History[uHBufIndex].eResult = eRes;
   } else {
-    hyp_log (HYP_LOG_ERROR, "SMMU Virt: Hist buffer index error");
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt: Hist buffer index error");
   }
 
   SMMU_mutex_unlock (SMMU_MUTEX_TYPE_VIRTUAL_HISTORY_BUFFERS, SMMU_APPS_TCU, 0, 0);

@@ -25,6 +25,7 @@
 
 [Sources.AARCH64]
   Asm/QhypEntry.S
+  Asm/QhypEntrySdm855.S
   Asm/QhypLibc.S
   Port/QhypLayout.c
   Port/QhypSyscallTable.c
@@ -83,6 +84,7 @@
   Src/core/peripherals/src/acpi/acpi.c
   Src/core/peripherals/src/gpu/gpu.c
   Src/core/peripherals/src/lpass/lpass.c
+  Src/core/peripherals/src/npu/npu.c
   Src/core/peripherals/src/peripherals.c
   Src/core/peripherals/src/slpi/slpi.c
   Src/core/peripherals/src/video/video.c
@@ -115,7 +117,13 @@
   Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlSHM.c
   Src/ssg/securemsm/accesscontrol/src/hyp/AccessControlSMC.c
   Src/ssg/securemsm/aop_accesscontrol/src/hyp/aop_accesscontrol_hyp.c
+  Src/ssg/securemsm/kernelprotect/src/kp.c
+  Src/ssg/securemsm/kernelprotect/src/kp_process_mp.c
+  Src/ssg/securemsm/kernelprotect/src/kp_protect_mp.c
+  Src/ssg/securemsm/kernelprotect/src/kp_report.c
+  Src/ssg/securemsm/kernelprotect/src/kp_smc.c
   Src/ssg/securemsm/kernelprotect/src/kp_stub.c
+  Src/ssg/securemsm/kernelprotect/src/kp_validate_mp.c
   Src/ssg/securemsm/pil/src/img/hyp/pil_env.c
   Src/ssg/securemsm/pil/src/img/hyp/pilsubsys_env.c
   Src/ssg/securemsm/pil/src/img/hyp/pilsubsys_syscall.c
@@ -125,6 +133,8 @@
   Src/ssg/securemsm/platform/arch/arm/aarch64/lib/locks.c
   Src/ssg/securemsm/platform/drivers/interrupt_controller/qgic/hyp/qgic_cmn.c
   Src/ssg/securemsm/platform/services/interrupts/src/int_svc_cmn.c
+  Src/ssg/securemsm/seccam/src/seccam_syscall_def_hyp.c
+  Src/ssg/securemsm/seccam/src/smc_camerass_hyp.c
   Src/ssg/securemsm/secdisp/src/cpz_secdisp_hyp.c
   Src/ssg/securemsm/trustzone/qsee/mink/elflib/src/elffile.c
 

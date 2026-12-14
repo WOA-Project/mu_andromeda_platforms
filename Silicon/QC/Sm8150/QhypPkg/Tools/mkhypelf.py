@@ -7,7 +7,8 @@
 #
 #    vaddr = paddr = 0x85710000, entry = 0x85710000
 #    filesz = code + initialised data, memsz up to the end of the carveout
-#    region used by the hypervisor (0x85965000: stacks, DIAG log, allocator).
+#    region used by the hypervisor (0x85965000 on SDM1000, 0x85961000 on
+#    SDM855: stacks, DIAG log, allocator).
 #
 #  This tool rebuilds that shape from the PE/COFF image produced by EDK2:
 #
@@ -21,7 +22,8 @@
 #  (and signed, where required) hyp.mbn. The PE headers stay in memory because
 #  QhypGetRwBase() reads them at run time.
 #
-#  usage: mkhypelf.py QhypImage.dll hyp.elf
+#  usage: mkhypelf.py QhypImage.dll hyp.elf [Sdm1000|Sdm855]
+#  The target must be the QHYP_TARGET the DLL was built with (default Sdm1000).
 #
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 ##
@@ -34,8 +36,15 @@ import sys
 #
 QHYP_ENTRY_ADDR  = 0x85710000
 QHYP_IMAGE_BASE  = 0x85711000
-QHYP_STACK_TOP   = 0x858C1000          # the image must end below this
-QHYP_RUNTIME_END = 0x858E5000 + 0x80000  # QHYP_BUFF_ALLOC_BASE + SIZE (stock memsz end)
+
+#
+# Per target: (QHYP_STACK_TOP, QHYP_BUFF_ALLOC_BASE + QHYP_BUFF_ALLOC_SIZE).
+# The image must end below the stacks; memsz runs up to the stock memsz end.
+#
+TARGETS = {
+  'Sdm1000': (0x858C1000, 0x858E5000 + 0x80000),
+  'Sdm855':  (0x858BD000, 0x858E1000 + 0x80000),
+}
 
 IMAGE_REL_BASED_ABSOLUTE = 0
 IMAGE_REL_BASED_DIR64    = 10
@@ -156,8 +165,10 @@ def build_elf (segment, memsz):
 
 
 def main ():
-  if len (sys.argv) != 3:
-    sys.exit ('usage: mkhypelf.py QhypImage.dll hyp.elf')
+  if len (sys.argv) not in (3, 4) or (len (sys.argv) == 4 and sys.argv[3] not in TARGETS):
+    sys.exit ('usage: mkhypelf.py QhypImage.dll hyp.elf [%s]' % '|'.join (TARGETS))
+
+  QHYP_STACK_TOP, QHYP_RUNTIME_END = TARGETS[sys.argv[3] if len (sys.argv) == 4 else 'Sdm1000']
 
   image, image_base, entry_rva, reloc_rva, reloc_size, sections = load_pe (open (sys.argv[1], 'rb').read ())
 

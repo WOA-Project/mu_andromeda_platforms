@@ -31,7 +31,7 @@
 #define SMEM_ASSERT_AT_LINE(cond, line)                                                   \
   do {                                                                                     \
     if (!(cond)) {                                                                         \
-      hyp_log (HYP_LOG_FATAL, "SMEM ASSERT in %s() function at %d line.", __func__, line); \
+      HYP_LOGN (HYP_LOG_FATAL, "SMEM ASSERT in %s() function at %d line.", __func__, line); \
     }                                                                                      \
   } while (0)
 
@@ -582,7 +582,7 @@ smem_part_init (
 
       status = smem_part_get_addr_ex (&params);
       if ((status != SMEM_STATUS_NOT_FOUND) && (status != SMEM_STATUS_SUCCESS)) {
-        hyp_log (HYP_LOG_FATAL, "SMEM Partition %d init failed with status 0x%x", remote_host, status);
+        HYP_LOGN (HYP_LOG_FATAL, "SMEM Partition %d init failed with status 0x%x", remote_host, status);
       }
     }
   }

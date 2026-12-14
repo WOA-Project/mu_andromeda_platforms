@@ -314,10 +314,10 @@ ACHypAssignFindAndValidateRule (
     ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uSize        = pIPAinfo->IPAsize;
   } else {
     ACAssignRulesLogHistoryInfo[uACAssignRulesLogInfoIdx].uRuleIdx = -1;
-    hyp_log (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
-    hyp_log (HYP_LOG_ERROR, "Source mask is 0x%x", uSourceVMMask);
-    hyp_log (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
-    hyp_log (HYP_LOG_ERROR, "Calculated key is %d", key);
+    HYP_LOGN (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
+    HYP_LOGN (HYP_LOG_ERROR, "Source mask is 0x%x", uSourceVMMask);
+    HYP_LOGN (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
+    HYP_LOGN (HYP_LOG_ERROR, "Calculated key is %d", key);
     pRule = NULL;
   }
 
@@ -399,9 +399,9 @@ ACSHMFindAndValidateRule (
     // As in stock, the SHM path logs the hyp_assign message.
     //
     ACSHMRulesLogHistoryInfo[uACSHMRulesLogInfoIdx].uRuleIdx = -1;
-    hyp_log (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
-    hyp_log (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
-    hyp_log (HYP_LOG_ERROR, "Calculated key is %d", key);
+    HYP_LOGN (HYP_LOG_ERROR, "Invalid rule or no rule found for hyp_assign call");
+    HYP_LOGN (HYP_LOG_ERROR, "Dest mask is 0x%x", uDestVMMask);
+    HYP_LOGN (HYP_LOG_ERROR, "Calculated key is %d", key);
     pRule = NULL;
   }
 

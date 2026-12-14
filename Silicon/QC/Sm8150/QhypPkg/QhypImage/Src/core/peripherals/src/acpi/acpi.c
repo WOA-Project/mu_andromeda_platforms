@@ -101,6 +101,8 @@ static XSDT_INFORMATION  XSDT_INFO;
 // Code
 //
 
+#if !QHYP_SDM855
+
 /**
   Hand [inputAddr, inputAddr + size) from the srcVM VMs to the destVM VMs
   (HLOS memory non-shareable, others inner-shareable; HLOS and HYP
@@ -185,6 +187,8 @@ pil_acpi_map_memory (
 
   return ret;
 }
+
+#endif
 
 /**
   TRUE if si_a + si_b overflows.
@@ -697,7 +701,7 @@ hyp_acpi_preprocess_image (
 
   ret = hyp_update_elf_acpi_checksum (subsys_info_ptr);
   if (ret != 0) {
-    hyp_log (HYP_LOG_ERROR, "%s updating checksum of ACPI tables failed", __func__);
+    HYP_LOGN (HYP_LOG_ERROR, "%s updating checksum of ACPI tables failed", __func__);
     return ret;
   }
 
@@ -732,6 +736,22 @@ acpi_bring_up (
   dstVmid[0] = AC_VM_HYP;
   numDstvmid = ARRAY_SIZE (dstVmid);
 
+ #if QHYP_SDM855
+  ret = pil_map_memory (
+          subsys->cfg.VMs,
+          subsys->cfg.num_VMs,
+          dstVmid,
+          numDstvmid,
+          start,
+          start,
+          end - start,
+          AC_PERM_R | AC_PERM_W
+          );
+  if (ret != 0) {
+    HYP_LOGN (HYP_LOG_ERROR, "Failure mapping memory from HLOS to VM in %s.", __func__);
+    return ret;
+  }
+ #else
   ret = pil_acpi_map_memory (
           subsys->cfg.VMs,
           subsys->cfg.num_VMs,
@@ -747,12 +767,30 @@ acpi_bring_up (
     hyp_log (HYP_LOG_ERROR, "Failure mapping memory from HLOS to HYP VM in %s.", __func__);
     return ret;
   }
+ #endif
 
   if (hyp_acpi_preprocess_image (subsys) != 0) {
-    hyp_log (HYP_LOG_ERROR, "Failure preprocessing ACPI table.");
+    HYP_LOGN (HYP_LOG_ERROR, "Failure preprocessing ACPI table.");
     return 1;
   }
 
+ #if QHYP_SDM855
+  ret = pil_map_memory (
+          dstVmid,
+          numDstvmid,
+          subsys->cfg.VMs,
+          subsys->cfg.num_VMs,
+          start,
+          start,
+          end - start,
+          AC_PERM_R | AC_PERM_W | AC_PERM_X
+          );
+  if (ret != 0) {
+    HYP_LOGN (HYP_LOG_ERROR, "Failure unmapping memory from HYP to HLOS VM in %s.", __func__);
+  }
+
+  return ret;
+ #else
   ret = pil_acpi_map_memory (
           dstVmid,
           numDstvmid,
@@ -782,6 +820,7 @@ acpi_bring_up (
   }
 
   return ret;
+ #endif
 }
 
 /**

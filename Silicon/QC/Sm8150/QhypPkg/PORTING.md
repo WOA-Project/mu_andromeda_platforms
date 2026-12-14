@@ -3,6 +3,8 @@
 QhypPkg is a reimplementation of the Qualcomm EL2 hypervisor from the
 SC8180X `hyp.elf` (TZ.XF.5.7-00041, unstripped, with DWARF), updated to the
 behaviour of the stripped TZ.XF.5.7-00182 `hyp.mbn` (see "Stock version").
+A second build follows the SM8150 `hyp.elf` (TZ.XF.5.2.2-00117, unstripped)
+instead; `QHYP_TARGET` picks one (see "Targets" and "SDM855 build").
 It is written in
 portable C plus one generated assembly file, and builds with the UEFI
 toolchain (CLANGPDB, AArch64). It is meant to run at EL2 underneath this
@@ -18,21 +20,31 @@ UEFI on SM8150 (Surface Duo 1), with UEFI and the OS at EL1.
 | `Include/Qhyp/QhypLayout.h` | Fixed memory layout (entry, image base, stacks, DIAG log, page allocator) |
 | `Include/Library/QhypTargetLib.h` | The contract between the generic core and a target library (see "Targets") |
 | `QhypImage/Src/...` | Target-independent code: one C file per stock compilation unit, same tree as the Qualcomm sources |
-| `QhypImage/Target/<Target>/...` | Target-specific code (the stock `1000`/`sdm1000` files), same subpaths as in `Src/` |
+| `Include/Qhyp/QhypSoc.h` | `QHYP_SDM855` / `QHYP_SDM1000`, set from `QHYP_TARGET` |
+| `QhypImage/Target/<Target>/...` | Target-specific code (the stock `1000`/`sdm1000` or `855`/`sdm855` files), same subpaths as in `Src/` |
 | `QhypImage/Target/<Target>/QhypDalValues.h`, `QhypDalOem.c` | Hardcoded DAL/devcfg values and OEM property image (generated, see below) |
-| `QhypImage/Asm/QhypEntry.S` | Stock assembly regions (entry, vectors, SMC paths, cache/MMU helpers) |
+| `QhypImage/Asm/QhypEntry.S`, `QhypEntrySdm855.S` | Stock assembly regions (entry, vectors, SMC paths, cache/MMU helpers), one per build |
+| `QhypImage/Asm/QhypLibc.S` | Stock libc routines (memcpy, memset, str*), one body per build |
 | `QhypImage/Port/` | Port-only code: libc, syscall table, layout helper, missing tiny functions |
 | `Tools/` | The generators used to produce the above, and `mkhypelf.py` (see "Drop-in replacement") |
 
 Every function carries a `// Original: 0xADDR` marker with its stock address.
 Every global carries a `/* 0xADDR SECTION */` marker. Both are addresses in
-the unstripped 00041 image, the one with symbols and DWARF.
+the unstripped 00041 image, the one with symbols and DWARF. Code that exists
+only in the SDM855 build (whole files, `#if QHYP_SDM855` blocks and
+`Target/Sdm855/`) gives SM8150 hyp.elf addresses instead.
 
 ## Targets
 
 Everything that the stock image builds from a chipset folder (`.../1000/...`,
 `sdm1000`, `1000_xml`) lives in `QhypImage/Target/Sdm1000/`, built as the
-`QhypTargetLib` library class. The core never includes target files; it only
+`QhypTargetLib` library class. The SM8150 build's chipset folders (`855`,
+`sdm855`, `855_xml`) live in `QhypImage/Target/Sdm855/`.
+
+`QHYP_TARGET` in `QhypPkg.dsc` (`Sdm1000`, the default, or `Sdm855`) selects
+both the library and the define the core is compiled with (`QHYP_SDM1000=1`
+or `QHYP_SDM855=1`, CC and PP flags). Build the other one with
+`-D QHYP_TARGET=Sdm855`. The core never includes target files; it only
 uses the symbols listed in `Include/Library/QhypTargetLib.h` (SMMU and AC
 tables, clock PIL, secure camera, QUP regions, the in-image DAL SoC table).
 
@@ -41,7 +53,8 @@ To add a target:
 1. Copy `QhypImage/Target/Sdm1000/` to `QhypImage/Target/<New>/` and replace
    the chipset files. Keep every symbol from `QhypTargetLib.h`.
 2. Give the new `QhypTargetLib.inf` its own `FILE_GUID` and `BASE_NAME`.
-3. In `QhypPkg.dsc`, set `DEFINE QHYP_TARGET = <New>`.
+3. In `QhypPkg.dsc`, set `DEFINE QHYP_TARGET = <New>` and give it a
+   `QHYP_SOC_FLAGS` entry.
 
 ## Configuration: devcfg
 
@@ -54,7 +67,8 @@ As in stock, the configuration comes from two places:
   hardware (0x6003) nothing matches, so every SoC property lookup fails,
   just as it does with the stock image. `DEFINE QHYP_ACCEPT_SM8150_SOC = TRUE`
   in `QhypPkg.dsc` adds an SM8150 key that selects the same tables. This is
-  the only non-stock switch, and it is off by default.
+  the only non-stock switch, and it is off by default. The SDM855 build has
+  the SM8150 key (0x6003, `DALPROP_PropsInfo_855_hyp`) as in its stock image.
 - The OEM properties, read from the devcfg.mbn segment that the boot loader
   places at `QHYP_DEVCFG_OEM_BASE` (0x85CFD000), inside the carve-out. This
   segment must be present, with an entry for the running soc_number.
@@ -68,7 +82,10 @@ MEM_PROTECT sec-halt SCM on that flag: with 0, Windows (hvaa64) bugchecks
 
 ## Memory layout
 
-See `Include/Qhyp/QhypLayout.h`. In short:
+See `Include/Qhyp/QhypLayout.h`. In short (SDM1000; the SDM855 build moves
+everything after the image down by 0x4000, as its stock image does: stacks
+0x858BD000..0x858DF000, DIAG log 0x858DF000, page allocator 0x858E1000,
+end 0x85961000):
 
 - `0x85710000`: trampoline to `hyp_main`, the stock entry address. TZ warm-boots CPUs here.
 - `0x85711000`: PE/COFF image (`/ALIGN:4096`). It must end below `0x858C1000`.
@@ -97,6 +114,10 @@ SizeOfImage 0x1B0000. At `0x85711000` the image ends at exactly
 `0x858C1000`, the stock stack base (`QHYP_STACK_TOP`); `mkhypelf.py` fails the
 build if it ever goes past it. There is no headroom left: a larger image needs
 the trampoline page or `.reloc` taken out of the loaded range.
+
+The SDM855 build gives `.text` 0x308AC, `.data` 0x176A42, `.reloc` 0xAB4 and
+SizeOfImage 0x1AA000. Without `.reloc` it ends at 0x858BA000, below its
+stack base 0x858BD000.
 
 `.bss` is merged into `.data`, so the file is about 1.6 MiB, mostly zeros. It
 must go into the FD compressed (inside FvMain or an LZMA GUIDED section), not
@@ -144,8 +165,11 @@ boot chain in place of `hyp.mbn`:
 To build a stock-shaped image:
 
 ```
-python Tools/mkhypelf.py QhypImage.dll hyp.elf
+python Tools/mkhypelf.py QhypImage.dll hyp.elf [Sdm1000|Sdm855]
 ```
+
+The target must match the `QHYP_TARGET` the DLL was built with (default
+`Sdm1000`); it selects the stack limit and memsz (0x85961000 on SDM855).
 
 This applies the PE base relocations for 0x85711000, puts the
 `b hyp_main` trampoline at 0x85710000, and writes an ELF64 with one RWX
@@ -186,6 +210,29 @@ data:
 
 Everything else is unchanged; addresses after the changed functions moved.
 The vector-table padding words also differ, but they are never executed.
+
+## SDM855 build
+
+`QHYP_TARGET = Sdm855` follows the SM8150 `hyp.elf` (TZ.XF.5.2.2-00117,
+unstripped). Every function and global was matched between the two stock
+images; the differences are behind `#if QHYP_SDM855` / `#if !QHYP_SDM855`
+in the core, or in `Target/Sdm855/`. The SDM1000 build is unchanged by them
+(same binary). The main differences:
+
+| Area | SDM855 |
+| --- | --- |
+| Layout | Stacks, log and allocator 0x4000 lower (see "Memory layout") |
+| Entry assembly | `QhypEntrySdm855.S`: cold boot calls `hyp_config_download_mode_backup` first and skips the rest of cold init when it returns non-zero; SMCCC_ARCH_WORKAROUND_2 sets a per-gold-core `spv4_flag` and the SSBD bit in `s3_0_c15_c1_1` instead of forwarding the SMC; no `hyp_smc_set_ctx_sp` |
+| Syscalls | 37 entries: adds the camera PHY protection, RTIC and EL2 report memory (kernel protect) syscalls |
+| New units | Kernel protect (`kp*.c`), NPU PIL, secure camera (`seccam`), minidump `get_qhee_md_regions`, download mode backup |
+| Image manager | No DCC assignment to HLOS; PIL and MPSS EFS regions are SK-mapped; the header major/minor version is checked; `hyp_manager_map_memory_el2_to_hlos` runs after the map loop, its result ignored (as in stock) |
+| hyp_mm / devcfg | Reads `hyp_mpss_efs_*`, no DCC, debug, protected, SK-map or socdata-exclude ranges; `AC_VM_HYP` translation is enabled right after the SHM bridge map; `clean_evict_rw_workaround` records the PIL region |
+| ACPI dynamic AC data | No excluded-window filter |
+| Logging | Many error logs are followed by a separate newline record (`HYP_LOGN`) |
+| libc | The 8150 routines (`QhypLibc.S`) |
+
+Verified the same way as SDM1000: every function compared against the SM8150
+image (calls, data, strings), and the entry/libc assembly word for word.
 
 ## Source style
 
@@ -363,6 +410,7 @@ All of these were checked against the stock disassembly:
 
 ## Not done yet
 
+- On-device validation of the SDM855 build.
 - PrePi integration: load the FFS at `QHYP_IMAGE_BASE`, write the trampoline,
   and call `hyp_main(PrePi entry, 2, 0)` from EL2. Then skip `JumpToEL2` when
   PrePi comes back at EL1.

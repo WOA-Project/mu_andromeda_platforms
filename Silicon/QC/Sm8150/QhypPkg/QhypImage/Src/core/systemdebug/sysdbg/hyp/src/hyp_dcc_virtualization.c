@@ -15,7 +15,11 @@
 // Local definitions
 //
 
+#if QHYP_SDM855
+#define DCC_NUM_LISTS  6
+#else
 #define DCC_NUM_LISTS  8
+#endif
 
 /* Linked-list descriptor encoding (bits [31:30] give the type) */
 #define DCC_DESC_TYPE_SHIFT  30
@@ -42,6 +46,29 @@
 //
 // Data
 //
+#if QHYP_SDM855
+//
+// SDM855 keeps the DCC list registers here (SDM1000: dcc_lists_cfg.c of the
+// target library).
+//
+/* 0x85771500 HYP_RW */
+uint32  DCC_LL_CONFIGn[6] = { 0x10a2020, 0x10a20a0, 0x10a2120, 0x10a21a0, 0x10a2220, 0x10a22a0 };
+
+/* 0x85771518 HYP_RW */
+uint32  DCC_LL_LOCKn[6] = { 0x10a201c, 0x10a209c, 0x10a211c, 0x10a219c, 0x10a221c, 0x10a229c };
+
+/* 0x85771580 HYP_RW */
+static hyp_mutex_t  dcc_lock;
+
+/* 0x858bb380 HYP_ZI */
+static int  dcc_ll_base;
+
+/* 0x858bb384 HYP_ZI */
+static int  counter;
+
+/* 0x858bb388 HYP_ZI (accessed as a byte in stock) */
+static int  enable_blacklist_check;
+#else
 /* 0x85771800 HYP_RW */
 static hyp_mutex_t  dcc_lock;
 
@@ -53,6 +80,7 @@ static int  counter;
 
 /* 0x858becc8 HYP_ZI (accessed as a byte in stock) */
 static int  enable_blacklist_check;
+#endif
 
 //
 // Code
@@ -165,7 +193,7 @@ DCC_HYP_Parser (
     } while ((uint32)keyword == DCC_DESC_NOP);
 
     if ((uint32)keyword == DCC_DESC_END) {
-      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: Parsing completed\n");
+      HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser: Parsing completed\n");
       if (bl_flag) {
         for (i = location_backup; i < location; i++) {
           ((uint32 *)(uintptr_t)ll_start_addr)[i] = DCC_DESC_NOP;
@@ -178,7 +206,7 @@ DCC_HYP_Parser (
     desc_type      = (uint32)keyword >> DCC_DESC_TYPE_SHIFT;
     desc_type_mask = 1u << desc_type;
     if (!(desc_type_mask & exp_next_desc)) {
-      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", exp_next_desc, desc_type_mask);
+      HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser: DCC parsing failed. Expected desc:%x Actual:%d\n", exp_next_desc, desc_type_mask);
       return E_NOT_ALLOWED;
     }
 
@@ -280,7 +308,7 @@ DCC_HYP_CheckForEnable (
 
   for (i = 0; i < DCC_NUM_LISTS; i++) {
     if (DCC_LL_LOCKn[i] == regAddr) {
-      hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", (uint32)buf & 1, 0);
+      HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser Lock Write: lock:%x, trigger:%x\n", (uint32)buf & 1, 0);
       dcc_configured = 0;
       rc             = E_SUCCESS;
       dcc_list_index = i;
@@ -304,7 +332,7 @@ DCC_HYP_CheckForEnable (
   locked                           = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[i] & 1;
   trigger                          = (int)buf;
   *(uint32 *)(uintptr_t)regAddr    = (uint32)buf;
-  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
+  HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
 
   if (!trigger || !locked) {
     dcc_configured = 0;
@@ -326,7 +354,7 @@ DCC_HYP_CheckForEnable (
 
   hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: Start");
   rc = DCC_HYP_Parser (ll_start_addr);
-  hyp_log (HYP_LOG_ERROR, "DCC_HYP_Parser: End");
+  HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser: End");
   dcc_configured = 1;
 
 exit:
@@ -372,7 +400,7 @@ DCC_HYP_VirtualizeWrite (
     } while (smc_result == TZ_SMC_BUSY);
 
     if (smc_result) {
-      hyp_log (HYP_LOG_FATAL, "Error returned when enabling secure dcc.");
+      HYP_LOGN (HYP_LOG_FATAL, "Error returned when enabling secure dcc.");
     }
 
     if (!assign_to_secure) {

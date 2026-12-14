@@ -90,7 +90,7 @@ Acpi_LogACNode (
   }
 
   if (pAddACEntry->lpae_attrib.lower_block_attr.S2.SH != 0) {
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_ERROR,
       "Acpi_LogACNode():share type SH 0x%x MemAttr 0x%x",
       (uint16_t)pAddACEntry->lpae_attrib.lower_block_attr.S2.SH,
@@ -98,7 +98,7 @@ Acpi_LogACNode (
       );
   }
 
-  hyp_log (
+  HYP_LOGN (
     HYP_LOG_ERROR,
     "IPA [0x%x]  PA [0x%x] Size[0x%x] Permission [%s] Type[%s]",
     pAddACEntry->lpae_attrib.input_addr,
@@ -110,6 +110,8 @@ Acpi_LogACNode (
 
   return ret;
 }
+
+#if !QHYP_SDM855
 
 /**
   TRUE when a range overlaps the PCIe eDMA window that is kept out of the
@@ -144,10 +146,12 @@ IsMarkedForExclude (
   return 0;
 }
 
+#endif
+
 /**
   Append one stage 2 mapping to the current access control node.
 
-  Ranges in the excluded window are skipped. When the node is full the
+  On SDM1000 ranges in the excluded window are skipped. When the node is full the
   entry is counted in u32ErrorEntry and dropped.
 
   @param[in] pAcpiContext  ACEntryContext of the node being filled.
@@ -173,10 +177,12 @@ Acpi_AddACNode (
     return ret;
   }
 
+ #if !QHYP_SDM855
   if (IsMarkedForExclude (pAddACEntry->lpae_attrib.output_addr, pAddACEntry->lpae_attrib.size)) {
     return E_SUCCESS;
   }
 
+ #endif
   if (pAcEntryCtxt->u32Current < pAcEntryCtxt->u32Max) {
     pAcEntryCtxt->pACEntry->PhysicalAddress = pAddACEntry->lpae_attrib.output_addr;
     pAcEntryCtxt->pACEntry->Size            = pAddACEntry->lpae_attrib.size;
@@ -212,7 +218,7 @@ Acpi_AddACNode (
     ret = E_SUCCESS;
   } else {
     pAcEntryCtxt->u32ErrorEntry++;
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_FATAL,
       "Acpi_AddACNode():Cannot accomodate entry. Current(0x%x) >= Max(0x%x) ",
       pAcEntryCtxt->u32Current,
@@ -311,7 +317,7 @@ AddToAcpi_ACConfigNodes_RD (
   ret                                = E_FAILURE;
 
   if (pSocTable == NULL) {
-    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_RD pSocTable = NULL");
+    HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_RD pSocTable = NULL");
     return E_INVALID_ARG;
   }
 
@@ -340,7 +346,7 @@ AddToAcpi_ACConfigNodes_RD (
     }
 
     if (AcEntryCtxt.u32ErrorEntry != 0) {
-      hyp_log (HYP_LOG_FATAL, "AddToAcpi_ACConfigNodes_RD():Cannot accomodate entry due to mem constraints in ACPI");
+      HYP_LOGN (HYP_LOG_FATAL, "AddToAcpi_ACConfigNodes_RD():Cannot accomodate entry due to mem constraints in ACPI");
     }
 
     if (AcEntryCtxt.u32Current != 0) {
@@ -349,7 +355,7 @@ AddToAcpi_ACConfigNodes_RD (
       // written below.
       //
       if (u32ACConfigNodesBufferLengthFilled + sizeof (ACPI_ACCESSCONTROLNODE) > u32ACConfigNodesBufferLengthTotal) {
-        hyp_log (
+        HYP_LOGN (
           HYP_LOG_FATAL,
           "Memory constraints crash. Filled(0x%x)+size(0x%x) Total(0x%x) ",
           u32ACConfigNodesBufferLengthFilled,
@@ -392,7 +398,7 @@ AddToAcpi_ACConfigNodes_SOCD (
 {
   IxErrnoType  ret;
 
-  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Entry  pSocD=0x%x ", pSocD);
+  HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Entry  pSocD=0x%x ", pSocD);
 
   if (pSocD == NULL) {
     ret = E_INVALID_ARG;
@@ -402,7 +408,7 @@ AddToAcpi_ACConfigNodes_SOCD (
     ret = E_NOT_ALLOWED;
   }
 
-  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Exit ret = 0x%x", ret);
+  HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Exit ret = 0x%x", ret);
   return ret;
 }
 
@@ -421,18 +427,18 @@ AddToAcpi_ACConfigNodes_CSRT (
 {
   IxErrnoType  ret;
 
-  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Entry  pCSRTTable=0x%x ", pCSRTTable);
+  HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Entry  pCSRTTable=0x%x ", pCSRTTable);
 
   if (pCSRTTable == NULL) {
     ret = E_INVALID_ARG;
   } else if (pCSRTTable->CsrtHeader.Signature == ACPI_CSRT_SIGNATURE) {
-    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function SocData offset = 0x%x", __builtin_offsetof (ACPI_SOCD_CSRT_TABLE, SocData));
+    HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function SocData offset = 0x%x", __builtin_offsetof (ACPI_SOCD_CSRT_TABLE, SocData));
     ret = AddToAcpi_ACConfigNodes_SOCD (&pCSRTTable->SocData);
   } else {
-    hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT Signature Failure 0x%x", pCSRTTable->CsrtHeader.Signature);
+    HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT Signature Failure 0x%x", pCSRTTable->CsrtHeader.Signature);
     ret = E_NOT_ALLOWED;
   }
 
-  hyp_log (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Exit ret = 0x%x", ret);
+  HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Exit ret = 0x%x", ret);
   return ret;
 }

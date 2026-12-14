@@ -12,7 +12,8 @@
 
 /**
   Allocate size bytes of page-aligned memory from the hypervisor buffer
-  region. perm, share and cache are unused.
+  region (on SDM855, from the SHM bridge once it is enabled). perm, share
+  and cache are unused.
 
   @return The buffer, or NULL on failure.
 
@@ -28,15 +29,33 @@ hyp_alloc_buffer_aligned (
 {
   uint64  *result;
 
+ #if QHYP_SDM855
+  teec_shm_t  shm;
+ #endif
+
   if (size) {
+ #if QHYP_SDM855
+    if (bSHMBridgeHypEnabled) {
+      shm.buffer = 0;
+      shm.size   = size;
+      shm.flags  = 0;
+      shm.imp    = 0;
+      teec_alloc_shared_memory_lane (0, &shm);
+      result = (uint64 *)shm.buffer;
+    } else {
+      result = (uint64 *)hyp_allocate_pages_aligned (size);
+    }
+
+ #else
     result = (uint64 *)hyp_allocate_pages_aligned (size);
+ #endif
     if (result) {
       return result;
     }
 
-    hyp_log (HYP_LOG_ERROR, "Unabled to find space for the memory requested");
+    HYP_LOGN (HYP_LOG_ERROR, "Unabled to find space for the memory requested");
   } else {
-    hyp_log (HYP_LOG_ERROR, "Size parameter cannot be NULL");
+    HYP_LOGN (HYP_LOG_ERROR, "Size parameter cannot be NULL");
   }
 
   return 0;
@@ -71,15 +90,32 @@ hyp_free_buffer_aligned (
 {
   uint32  len;
 
+ #if QHYP_SDM855
+  teec_shm_t  shm_handle;
+ #endif
+
   len = size;
   if (!buffer || !size) {
-    hyp_log (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
+    HYP_LOGN (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
   }
 
+ #if QHYP_SDM855
+  if (bSHMBridgeHypEnabled) {
+    shm_handle.buffer = buffer;
+    shm_handle.size   = size;
+    shm_handle.flags  = 0;
+    shm_handle.imp    = 0;
+    teec_free_shared_memory_lane (&shm_handle);
+    return;
+  }
+
+ #endif
   if (hyp_free_pages_aligned ((uint64)buffer, len)) {
-    hyp_log (HYP_LOG_FATAL, "Unable to clear bits in memory mask");
+    HYP_LOGN (HYP_LOG_FATAL, "Unable to clear bits in memory mask");
   }
 }
+
+#if !QHYP_SDM855
 
 /**
   Allocate a buffer shared with TZ: from the SHM bridge once it is set up,
@@ -130,7 +166,7 @@ hyp_free_buffer_shm_bridge (
   teec_shm_t  shm_handle;
 
   if (!buffer || !size) {
-    hyp_log (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
+    HYP_LOGN (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
   }
 
   if (hypShmInitDone) {
@@ -143,3 +179,5 @@ hyp_free_buffer_shm_bridge (
     hyp_free_buffer_aligned (buffer, size);
   }
 }
+
+#endif

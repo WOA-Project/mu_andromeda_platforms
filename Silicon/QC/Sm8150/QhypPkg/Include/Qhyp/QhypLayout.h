@@ -5,7 +5,10 @@
   outside the __ASSEMBLER__ guard.
 
   Stock SC8180X hyp.elf (TZ.XF.5.7) layout, all within the 6 MiB carve-out
-  0x85700000..0x85D00000 that the image unmaps from HLOS stage 2:
+  0x85700000..0x85D00000 that the image unmaps from HLOS stage 2. The SM8150
+  build (TZ.XF.5.2.2) has HYP_RW at 0x85760000 and every region from the
+  stacks on 0x4000 lower (stacks 0x858bd000, log 0x858df000, allocator
+  0x858e1000..0x85961000):
 
     0x85710000  Image$$HYP_CODE_1$$Base, entry point (hyp_main)
     0x8575a000  Image$$HYP_RW$$Base (hyp_cpu_boot_state)
@@ -36,6 +39,8 @@
 #ifndef QHYP_LAYOUT_H_
 #define QHYP_LAYOUT_H_
 
+#include <Qhyp/QhypSoc.h>
+
 #define QHYP_CARVEOUT_BASE         0x85700000
 #define QHYP_CARVEOUT_SIZE         0x00600000
 
@@ -45,12 +50,25 @@
 
 #define QHYP_MAX_CPUS              8
 #define QHYP_STACK_SIZE            0x2000
+#if QHYP_SDM855
+#define QHYP_STACK_TOP     0x858BD000
+#define QHYP_STACK_BOTTOM  0x858CD000
+#else
 #define QHYP_STACK_TOP             0x858C1000
 #define QHYP_STACK_BOTTOM          0x858D1000
+#endif
 #define QHYP_DYN_STACK_COUNT       9
+#if QHYP_SDM855
+#define QHYP_LOG_AREA  0x858DF000
+#else
 #define QHYP_LOG_AREA              0x858E3000
+#endif
 #define QHYP_LOG_AREA_SIZE         0x2000
+#if QHYP_SDM855
+#define QHYP_BUFF_ALLOC_BASE  0x858E1000
+#else
 #define QHYP_BUFF_ALLOC_BASE       0x858E5000
+#endif
 #define QHYP_BUFF_ALLOC_SIZE       0x80000
 
 //

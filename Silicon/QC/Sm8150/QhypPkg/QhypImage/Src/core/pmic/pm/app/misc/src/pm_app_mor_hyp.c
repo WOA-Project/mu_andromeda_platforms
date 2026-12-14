@@ -6,6 +6,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Not part of the SDM855 build. */
+#if !QHYP_SDM855
+
 //
 // Code
 //
@@ -36,3 +39,5 @@ pm_app_mor_set_sdam_flag (
     return PM_ERR_FLAG_SUCCESS;
   }
 }
+
+#endif

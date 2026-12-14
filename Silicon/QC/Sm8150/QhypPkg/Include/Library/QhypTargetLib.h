@@ -9,6 +9,13 @@
     DEFINE QHYP_TARGET = Sdm1000
     QhypTargetLib|QhypPkg/QhypImage/Target/$(QHYP_TARGET)/QhypTargetLib.inf
 
+  Two targets exist, one per stock hyp.elf:
+    Sdm1000  SC8180X (sdm1000), TZ.XF.5.7    -DQHYP_SDM1000=1
+    Sdm855   SM8150 (sdm855),   TZ.XF.5.2.2  -DQHYP_SDM855=1
+  QHYP_TARGET also sets the define, so the core follows the matching stock
+  build (#if QHYP_SDM855 where the two images differ, including the entry
+  assembly and the memory layout in Qhyp/QhypLayout.h).
+
   A target library must define the symbols below (their types are declared in
   Qhyp/QhypGlobals.h and Qhyp/QhypProtos.h). Anything else in the target
   folder is private to it.
@@ -20,7 +27,9 @@
   Access control
     ACDeviceMemoryMap, ACDeviceMemoryMapSize, ACSharedVMList,
     uACSharedVMListMapSize, ACTZSecChannels, ACTZSecChannelLength,
-    unmapRegions, vmidCfgArr, ACRuleHashTable, ACSHMRuleHashTable,
+    unmapRegions, uUnmapRegionsCount, vmidCfgArr, uVmidCfgArrCount,
+    sidWhitelist, uSidWhitelistCount, debugWhiteList,
+    uDebugWhiteListCount, aperture_groups, ACRuleHashTable, ACSHMRuleHashTable,
     ACRemapCPZVmList, ACSmmuTargetSpecificApertureConfiguration,
     AcSmmuTargetApertureUpdate, AcSmmuAutoTargetApertureUpdate
     aop_dest_list, aop_ipa_info_list, uNumDestinations_aop,
@@ -35,13 +44,17 @@
     hyp_syscall_entry_SMMU_SetGPUPowerDownFlag   (both in the syscall table)
 
   Peripheral image loading (PIL) and clocks
-    subsys_info, pil_video_*, ClockTZBSPConfig, Clock_PostInitImage,
-    Clock_EnableProcessor, Clock_ResetProcessor, Clock_SetupProcessor
+    subsys_info, subsys_info_size, hyp_image_soc_config, pil_video_*,
+    video_program_sec_sid_registers, gpu_ucode_bring_up,
+    lpass_program_boot_addr, ClockTZBSPConfig, aClocks, aSources,
+    Clock_InitImage, Clock_PostInitImage, Clock_EnableProcessor,
+    Clock_ResetProcessor, Clock_SetupProcessor
 
   PMIC / SPMI, SMEM, debug
-    pm_get_ship_mode_data, pSpmiBlockInfo,
-    smem_targ_hwio_mutex_reg_offsets, smem_ac_host_to_vm_get,
-    DCC_LL_CONFIGn, DCC_LL_LOCKn
+    pSpmiBlockInfo, channelMap, ownerMaskMap, periphMap,
+    smem_targ_hwio_mutex_reg_offsets, smem_targ_hwio_wonce_reg_offsets,
+    smem_targ_hwio_tcsr_base, smem_ac_host_to_vm_get
+    Sdm1000 only: pm_get_ship_mode_data, DCC_LL_CONFIGn, DCC_LL_LOCKn
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/

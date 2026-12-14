@@ -1,0 +1,15 @@
+/** @file
+  QHYP port of core/kernel/devcfg/build/hyp/A53_64/YAQAANAA/DevCfg_855_data_hyp.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
+
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+**/
+
+#include <Qhyp/QhypInternal.h>
+
+/* 0x85747a58 HYP_CODE1 */
+const DALProps  DALPROP_PropsInfo_855_hyp = {
+  .pDALPROP_PropBin    = &DALPROP_PropBin_855_hyp,
+  .pDALPROP_StructPtrs = &DALPROP_StructPtrs_855_hyp,
+  .dwDeviceSize        = 0xdd,
+  .pDevices            = &driver_list_855_hyp
+};

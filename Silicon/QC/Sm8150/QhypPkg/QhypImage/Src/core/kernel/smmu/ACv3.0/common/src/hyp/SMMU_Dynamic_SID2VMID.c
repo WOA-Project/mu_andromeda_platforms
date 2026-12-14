@@ -228,7 +228,7 @@ program_ns_entries (
   }
 
   if (sid_counter != num_entries) {
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_ERROR,
       "SMMU Dynamic SID Error: Failed to program NS SID, insufficient space, log index %d",
       hyp_dynamic_log_index

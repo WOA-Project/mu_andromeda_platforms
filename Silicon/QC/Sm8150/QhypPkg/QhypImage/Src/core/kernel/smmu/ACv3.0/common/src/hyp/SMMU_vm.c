@@ -58,7 +58,7 @@ SMMUDriverInit (
   }
 
   if (SMMU_Initialize () != SMMU_ERR_OK) {
-    hyp_log (HYP_LOG_ERROR, "SMMU: Driver Init failed");
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU: Driver Init failed");
     return E_FAILURE;
   }
 
@@ -71,7 +71,7 @@ SMMUDriverInit (
 
     rc = SMMU_InitDevice ((SMMUDeviceId_t)devId, 0);
     if (rc != SMMU_ERR_OK) {
-      hyp_log (HYP_LOG_ERROR, "SMMU: Init dev %s failed, err=%d", pSMMUDeviceConfigEntry->szDevName, rc);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU: Init dev %s failed, err=%d", pSMMUDeviceConfigEntry->szDevName, rc);
       return E_FAILURE;
     }
 
@@ -169,7 +169,7 @@ SMMUAttach (
     return ret;
   }
 
-  if ((uint32)vmid > AC_VM_AUDIO_MDF) {
+  if ((uint32)vmid > AC_VM_HIGHEST) {
     return E_INVALID_ARG;
   }
 
@@ -189,7 +189,7 @@ SMMUAttach (
       return E_SUCCESS;
     }
 
-    hyp_log (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 
@@ -210,7 +210,7 @@ SMMUAttach (
 
     if (!pt_attr.pt_base) {
       SMMU_disable_clock ((SMMUDeviceId_t)devId);
-      hyp_log (HYP_LOG_ERROR, "SMMU: Pagetable for VMID %d not set up", vmid);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU: Pagetable for VMID %d not set up", vmid);
       return E_FAILURE;
     }
 
@@ -261,7 +261,7 @@ SMMUSetTranslationStatus (
     return ret;
   }
 
-  if ((uint32)vmid > AC_VM_AUDIO_MDF) {
+  if ((uint32)vmid > AC_VM_HIGHEST) {
     return E_INVALID_ARG;
   }
 
@@ -281,7 +281,7 @@ SMMUSetTranslationStatus (
       return E_SUCCESS;
     }
 
-    hyp_log (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
     return E_NOT_SUPPORTED;
   }
 

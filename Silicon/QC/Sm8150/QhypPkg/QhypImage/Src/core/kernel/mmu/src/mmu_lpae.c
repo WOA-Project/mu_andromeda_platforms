@@ -1144,6 +1144,8 @@ get_map_status (
   return E_SUCCESS;
 }
 
+#if !QHYP_SDM855
+
 /**
   Like LPAE_IsMapped, and also report the union of the permissions and the
   common cacheability and shareability of the mapped part.
@@ -1199,6 +1201,8 @@ LPAE_IsMappedExt (
 
   return ret;
 }
+
+#endif
 
 /**
   Decode the permissions, cacheability and shareability of a hypervisor
@@ -1304,6 +1308,8 @@ decodeStage2PTAttr (
   return E_SUCCESS;
 }
 
+#if !QHYP_SDM855
+
 /**
   Accumulate the map status, permissions, cacheability and shareability of
   [start_addr, end_addr) over one table level, recursing into next level
@@ -1396,6 +1402,8 @@ get_map_status_ext (
 
   return E_SUCCESS;
 }
+
+#endif
 
 /**
   Fold one ipa_table entry into the overall status of VM_Get_Output_Addr:
@@ -1612,7 +1620,7 @@ VM_Get_Output_Addr (
   }
 
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failure encountered when looking up output address in VM_Get_Output_Addr");
+    HYP_LOGN (HYP_LOG_FATAL, "Failure encountered when looking up output address in VM_Get_Output_Addr");
   }
 
   return map_status;
@@ -1714,12 +1722,12 @@ IterateThroughPageTableEntries (
   unsigned int          entry_type;
 
   if (pt_base == NULL) {
-    hyp_log (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_base = NULL");
+    HYP_LOGN (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_base = NULL");
     return E_INVALID_ARG;
   }
 
   if (pt_level >= PT_LEVEL_NUM) {
-    hyp_log (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_level(%u) >= PT_LEVEL_NUM(%u)", pt_level, PT_LEVEL_NUM);
+    HYP_LOGN (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_level(%u) >= PT_LEVEL_NUM(%u)", pt_level, PT_LEVEL_NUM);
     return E_INVALID_ARG;
   }
 
@@ -1754,7 +1762,7 @@ IterateThroughPageTableEntries (
         __builtin_memset (&CurrentACEntry, 0, sizeof (CurrentACEntry));
         ret = LPAE_ReadAttributesfromStage2PTE (&CurrentACEntry, pt_base[PageTable_Idx], u64BlockSize, u64InputAddress);
         if (ret != E_SUCCESS) {
-          hyp_log (HYP_LOG_FATAL, "LPAE_ReadAttributesfromStage2PTE returning (%d) failure", ret);
+          HYP_LOGN (HYP_LOG_FATAL, "LPAE_ReadAttributesfromStage2PTE returning (%d) failure", ret);
         }
 
         if (bStaticCoalesced == TRUE) {
@@ -1771,7 +1779,7 @@ IterateThroughPageTableEntries (
 
               memcpy (&StaticCoalescedACEntry, &CurrentACEntry, sizeof (StaticCoalescedACEntry));
             } else {
-              hyp_log (HYP_LOG_FATAL, "LPAE_CoalesceACEntries returning (%d) failure other than E_NOT_ALLOWED ", ret);
+              HYP_LOGN (HYP_LOG_FATAL, "LPAE_CoalesceACEntries returning (%d) failure other than E_NOT_ALLOWED ", ret);
             }
           }
         } else {
@@ -1826,11 +1834,11 @@ PopulatePageTableEntriesIntoAcpiForVM (
   p_context = &pt_context[VMId];
 
   if (p_context->attr.pt_base == NULL) {
-    hyp_log (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() No pagetables for VMId=0x%x", VMId);
+    HYP_LOGN (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() No pagetables for VMId=0x%x", VMId);
     return E_SUCCESS;
   }
 
-  hyp_log (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x", VMId);
+  HYP_LOGN (HYP_LOG_ERROR, "PopulatePageTableEntriesIntoAcpiForVM() VMId=0x%x", VMId);
 
   if (p_context->mutex != NULL) {
     hyp_mutex_lock (p_context->mutex);

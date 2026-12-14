@@ -90,7 +90,10 @@
 //
 // Data
 //
-/* No address: declared in the stock debug info, not placed in the image. */
+/*
+  SDM1000: no address (declared in the stock debug info, not placed in the
+  image). SDM855: 0x85775ac8 HYP_RW, used by hyp_config_download_mode_backup.
+*/
 qhee_dload_dump_region_info_type_t  hyp_dump_info;
 
 /* 0x8575a9b8 HYP_RW */
@@ -123,6 +126,8 @@ hypx_fpt_t  g_oem_fpt;
 /* 0x85774ad0 HYP_RW */
 boolean  bHlosRegionMappedinEl2;
 
+#if !QHYP_SDM855
+
 /* 0x85774ad4 HYP_RW */
 uint32  hyp_dcc_config_base;
 
@@ -134,6 +139,8 @@ uint32  hyp_dcc_sram_base;
 
 /* 0x85774ae0 HYP_RW */
 uint32  hyp_dcc_sram_size;
+
+#endif
 
 /* 0x85774ae8 HYP_RW */
 uint64  g_hyp_pt_addr;
@@ -171,6 +178,16 @@ uint32  hyp_mdp_db_start;
 /* 0x858a2838 HYP_ZI */
 uint32  hyp_mdp_db_len;
 
+#if QHYP_SDM855
+
+/* 0x858a283c HYP_ZI (SDM855) */
+uint32  hyp_mpss_efs_start;
+
+/* 0x858a2840 HYP_ZI (SDM855) */
+uint32  hyp_mpss_efs_len;
+
+#endif
+
 /* 0x858a2840 HYP_ZI */
 uint64  hyp_secure_dcc_enabled;
 
@@ -180,17 +197,31 @@ uint32  g_hyp_tph_debug_loading;
 /* 0x858a284c HYP_ZI */
 uint32  hyp_clean_evict_SWA_flag;
 
+#if !QHYP_SDM855
+
 /* 0x858a2850 HYP_ZI */
 uint32  hyp_num_protected_ranges;
 
 /* 0x858a2854 HYP_ZI */
 uint32  hyp_protected_ranges[16][2];
 
+#endif
+
 /* 0x858a28d4 HYP_ZI */
 uint32  hyp_num_uncached_ranges;
 
 /* 0x858a28d8 HYP_ZI */
 uint32  hyp_uncached_ranges[16][2];
+
+#if QHYP_SDM855
+
+/* 0x858a28dc HYP_ZI (SDM855) */
+uint32  hyp_PILregion_base_address_phys;
+
+/* 0x858a28e0 HYP_ZI (SDM855) */
+uint32  hyp_PILregion_address_space_size;
+
+#else
 
 /* 0x858a2958 HYP_ZI */
 uint32  hyp_map_debug_ranges_flag;
@@ -201,11 +232,15 @@ uint32  hyp_num_debug_ranges;
 /* 0x858a2960 HYP_ZI */
 uint32  hyp_debug_ranges[16][2];
 
+#endif
+
 /* 0x858a29e0 HYP_ZI */
 uint32  hyp_fusion_plat_types_count;
 
 /* 0x858a29e4 HYP_ZI */
 uint32  hyp_fusion_remap_regions_table[4][2];
+
+#if !QHYP_SDM855
 
 /* 0x858a2a04 HYP_ZI */
 uint32  hyp_num_sk_map_reserved_ranges;
@@ -218,6 +253,8 @@ uint32  hyp_num_socdata_exclude_range;
 
 /* 0x858a2a4c HYP_ZI */
 uint32  hyp_socdata_exclude_range[3][2];
+
+#endif
 
 /* 0x858a2a64 HYP_ZI */
 uint32  hyp_safe_eco_swa;
@@ -289,7 +326,7 @@ unmap_Hyp_from_HLOS_S2 (
 
   status = VMUnmap (AC_VM_HLOS, HYP_MEM_BASE, HYP_MEM_SIZE);
   if (status) {
-    hyp_log (HYP_LOG_FATAL, "Failed to unmap Hypervisor from HLOS Stage 2");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to unmap Hypervisor from HLOS Stage 2");
   }
 
   return status;
@@ -345,7 +382,7 @@ map_DIAG_Regions_to_HLOS_S2 (
   map_attr.uOutputAddr = (uint64)hyp_log_base;
   map_attr.uSize       = 0x2000;
   if (ACMapMemoryRangeExt (dest_list, 2u, &src_list, 1u, &map_attr, 1u)) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map Hypervisor DIAG to HLOS PT");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map Hypervisor DIAG to HLOS PT");
   }
 
   tz_diag_addr = (*(volatile uint32 *)0x146BF720ULL);
@@ -357,7 +394,7 @@ map_DIAG_Regions_to_HLOS_S2 (
   ac_map_attr.eShareability  = AC_MEMORY_SHAREABLE_NONE;
   ac_map_attr.eMemAttributes = AC_CACHE_OUTER_NC_INNER_NC;
   if (ACSmmuMapIoRange (AC_VM_HLOS, &ac_map_attr, 1u)) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map TZ DIAG region to HLOS PT");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map TZ DIAG region to HLOS PT");
   }
 
   return 0;
@@ -386,7 +423,7 @@ initHypPT (
 
   ret = VMCreate (AC_VM_HYP, 0, &pageTableAttr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to create AC_VM_HYP VM");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to create AC_VM_HYP VM");
   }
 
   //
@@ -398,7 +435,7 @@ initHypPT (
   map_attr.perm = VM_PERM_RX;
   ret           = HMM_Map (&map_attr, FALSE);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map hyp code");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map hyp code");
   }
 
   map_attr.va   = image_data_start_addr;
@@ -407,7 +444,7 @@ initHypPT (
   map_attr.perm = VM_PERM_RW;
   ret           = HMM_Map (&map_attr, FALSE);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map hyp data");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map hyp data");
   }
 
   vm_map_attr.inputAddr  = hypPTPhysAddrStartGet ();
@@ -418,7 +455,7 @@ initHypPT (
   vm_map_attr.cacheAttr  = VM_CACHE_OUTER_WB_INNER_WB;
   ret                    = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map page table memory");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map page table memory");
   }
 
   vm_map_attr.inputAddr  = (uint64_t)hyp_log_base;
@@ -429,7 +466,7 @@ initHypPT (
   vm_map_attr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
   ret                    = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map DIAG memory range");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map DIAG memory range");
   }
 
   vm_map_attr.inputAddr  = (uint64_t)hyp_buff_region_base;
@@ -440,7 +477,7 @@ initHypPT (
   vm_map_attr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
   ret                    = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map hyp allocate region during cold boot");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map hyp allocate region during cold boot");
   }
 
   vm_map_attr.inputAddr  = (uint64_t)hyp_shm_heap_base;
@@ -451,16 +488,26 @@ initHypPT (
   vm_map_attr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
   ret                    = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map hyp shared memory bridge region");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map hyp shared memory bridge region");
   }
 
+ #if QHYP_SDM855
+  //
+  // SDM855 enables the table before mapping devcfg and the device range.
+  //
+  ret = VMSetTranslationStatus (AC_VM_HYP, TRUE);
+  if (ret != E_SUCCESS) {
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to enable AC_VM_HYP");
+  }
+
+ #endif
   map_attr.va   = HYP_DEVCFG_BASE;
   map_attr.pa   = HYP_DEVCFG_BASE;
   map_attr.size = HYP_DEVCFG_SIZE;
   map_attr.perm = VM_PERM_R;
   ret           = HMM_Map (&map_attr, FALSE);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map Dev Cfg region");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map Dev Cfg region");
   }
 
   vm_map_attr.inputAddr  = HYP_DEVICE_MEM_BASE;
@@ -471,13 +518,16 @@ initHypPT (
   vm_map_attr.cacheAttr  = VM_CACHE_DEVICE_nGnRE;
   ret                    = VMMap (AC_VM_HYP, &vm_map_attr);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to map device memory range");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to map device memory range");
   }
 
+ #if !QHYP_SDM855
   ret = VMSetTranslationStatus (AC_VM_HYP, TRUE);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to enable AC_VM_HYP");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to enable AC_VM_HYP");
   }
+
+ #endif
 }
 
 /**
@@ -515,6 +565,8 @@ hypPTPhysAddrStartGet (
 {
   return g_hyp_pt_offset + g_hyp_pt_addr;
 }
+
+#if !QHYP_SDM855
 
 /**
   HypX 1.0 callback: the secure device state (hyp_secure_device_state).
@@ -556,6 +608,8 @@ hypx_map_memory_el2 (
     return VMUnmap (AC_VM_HYP, ipa, size);
   }
 }
+
+#endif
 
 /**
   Load the OEM HypX extension described by the "HypX" devcfg properties:
@@ -656,7 +710,7 @@ DalConfigChkHypX (
     }
 
     if (map_HLOS_for_Hypx () != E_SUCCESS) {
-      hyp_log (HYP_LOG_FATAL, "Failed to map HLOS for HypX");
+      HYP_LOGN (HYP_LOG_FATAL, "Failed to map HLOS for HypX");
     }
   } else {
     if (hypx_version < HYPX_VERSION_1_0) {
@@ -664,12 +718,18 @@ DalConfigChkHypX (
       return 1;
     }
 
+ #if QHYP_SDM855
+    /* SDM855 leaves the lock/unlock region callbacks NULL. */
+    g_qhee_fpt.fpt_v1_0.hypx_log_func         = Hypx_log_func_wrapper;
+    g_qhee_fpt.fpt_v1_0.hypx_error_fatal_func = Hypx_log_fatal_wrapper;
+ #else
     g_qhee_fpt.fpt_v1_0.hypx_el2_map_func       = hypx_map_memory_el2;
     g_qhee_fpt.fpt_v1_0.hypx_lock_region_func   = ACLockRegion;
     g_qhee_fpt.fpt_v1_0.hypx_unlock_region_func = ACUnlockRegion;
     g_qhee_fpt.fpt_v1_0.hypx_log_func           = Hypx_log_func_wrapper;
     g_qhee_fpt.fpt_v1_0.hypx_error_fatal_func   = Hypx_log_fatal_wrapper;
     g_qhee_fpt.fpt_v1_0.hypx_get_secstate_func  = hypx_get_secure_state;
+ #endif
 
     if (((hypxEntryHandleFPT)hypxentry)(hypx_version, &hypxSMC, &g_qhee_fpt, &g_oem_fpt) != 0) {
       hypxSMC         = 0;
@@ -681,7 +741,9 @@ DalConfigChkHypX (
     hypxcallback = g_oem_fpt.fpt_v1_0.hypx_smc_callback;
   }
 
+ #if !QHYP_SDM855
   hyp_log (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION SUCCESS~~~~~");
+ #endif
   return 0;
 }
 
@@ -695,6 +757,135 @@ map_HLOS_for_Hypx (
   void
   )
 {
+ #if QHYP_SDM855
+  ram_part_export_table_entry  ddrMapTable[RAM_NUM_PART_ENTRIES + 1];
+  uint32                       ramPartCount;
+  IxErrnoType                  result;
+  uint32                       part;
+  int32                        region;
+  uint32                       idx;
+  uint32                       vm;
+  ACTZSubsysSecChannel         *channel;
+  boolean                      hlos_only;
+  uint32                       aop_regions_count;
+  hyp_memprot_ipa_info_t       *aop_regions;
+  hyp_memprot_ipa_info_t       aop_region;
+  VMMapAttr_t                  attr;
+
+  //
+  // SDM855 has no get_HLOS_ddrMap: each partition is trimmed of the regions
+  // HLOS may not reach and then mapped in the same pass. Partitions split by
+  // an exclusion are appended and reached later in the loop.
+  //
+  memset (ddrMapTable, 0, sizeof (ddrMapTable));
+  aop_regions       = NULL;
+  aop_regions_count = 0;
+  ramPartCount      = 0;
+  aop_accesscontrol_get_regions (&aop_regions, &aop_regions_count);
+
+  result = hypGetRamPartitionTable (ddrMapTable, ARRAY_SIZE (ddrMapTable), &ramPartCount);
+  if (result != E_SUCCESS) {
+    HYP_LOGN (HYP_LOG_ERROR, "Failed to get ram partition for hypx");
+    return result;
+  }
+
+  for (part = 0; part < ramPartCount; part++) {
+    result = hypExcludeRegionFromRamPartition (HYP_MEM_BASE, HYP_MEM_SIZE, part, ddrMapTable, ARRAY_SIZE (ddrMapTable), &ramPartCount);
+    if (result != E_SUCCESS) {
+      return result;
+    }
+
+    for (region = (int32)uUnmapRegionsCount - 1; region >= 0; region--) {
+      result = hypExcludeRegionFromRamPartition (
+                 unmapRegions[region].uMemoryStart,
+                 (uint32)unmapRegions[region].uMemorySize,
+                 part,
+                 ddrMapTable,
+                 ARRAY_SIZE (ddrMapTable),
+                 &ramPartCount
+                 );
+      if (result != E_SUCCESS) {
+        return result;
+      }
+    }
+
+    result = hypExcludeRegionFromRamPartition (
+               g_hyp_pt_offset + g_hyp_pt_addr,
+               g_hyp_pt_space_size,
+               part,
+               ddrMapTable,
+               ARRAY_SIZE (ddrMapTable),
+               &ramPartCount
+               );
+    if (result != E_SUCCESS) {
+      return result;
+    }
+
+    for (idx = 0; idx < aop_regions_count; idx++) {
+      //
+      // The AOP list is not guaranteed to be aligned.
+      //
+      __builtin_memcpy (&aop_region, &aop_regions[idx], sizeof (aop_region));
+      result = hypExcludeRegionFromRamPartition (
+                 aop_region.IPAaddr,
+                 (uint32)aop_region.IPAsize,
+                 part,
+                 ddrMapTable,
+                 ARRAY_SIZE (ddrMapTable),
+                 &ramPartCount
+                 );
+      if (result != E_SUCCESS) {
+        return result;
+      }
+    }
+
+    for (idx = 0; idx < ACTZSecChannelLength; idx++) {
+      channel = &ACTZSecChannels[idx];
+
+      //
+      // A channel some SMMU VM can write to stays visible to HLOS.
+      //
+      hlos_only = TRUE;
+      for (vm = 0; vm < channel->dstVMCnt; vm++) {
+        if (IsACVMTypeSmmu ((ACVirtualMachineId)channel->dstVM[vm]) && (channel->dstVMperm[vm] == VM_PERM_RW)) {
+          hlos_only = FALSE;
+        }
+      }
+
+      if (hlos_only) {
+        result = hypExcludeRegionFromRamPartition (
+                   channel->IPAaddr,
+                   (uint32)channel->IPAsize,
+                   part,
+                   ddrMapTable,
+                   ARRAY_SIZE (ddrMapTable),
+                   &ramPartCount
+                   );
+        if (result != E_SUCCESS) {
+          return result;
+        }
+      }
+    }
+
+    if (ddrMapTable[part].length != 0) {
+      attr.inputAddr  = ddrMapTable[part].address;
+      attr.outputAddr = ddrMapTable[part].address;
+      attr.perm       = VM_PERM_RW;
+      attr.shareAttr  = VM_SHARE_INNER;
+      attr.size       = ddrMapTable[part].length;
+      attr.cacheAttr  = VM_CACHE_OUTER_WB_INNER_WB;
+
+      result = VMMap (AC_VM_HYP, &attr);
+      if (result != E_SUCCESS) {
+        HYP_LOGN (HYP_LOG_ERROR, "failed to map HLOS partition for HypX");
+        return result;
+      }
+    }
+  }
+
+  bHlosRegionMappedinEl2 = TRUE;
+  return E_SUCCESS;
+ #else
   ram_part_export_table_entry  ddrMapTable[RAM_NUM_PART_ENTRIES + 1];
   uint32                       ramPartCount;
   IxErrnoType                  result;
@@ -729,6 +920,7 @@ map_HLOS_for_Hypx (
 
   bHlosRegionMappedinEl2 = TRUE;
   return E_SUCCESS;
+ #endif
 }
 
 /**
@@ -804,7 +996,7 @@ hypExcludeRegionFromRamPartition (
     ddrMapTable[index].length = exclude_region_base - ddrMapTable[index].address;
 
     if (*emptyPtIndex >= ddrMapTableMaxCount) {
-      hyp_log (HYP_LOG_ERROR, "No empty RAM partition entry avaliable!");
+      HYP_LOGN (HYP_LOG_ERROR, "No empty RAM partition entry avaliable!");
       return E_OUT_OF_RANGE;
     }
 
@@ -823,6 +1015,8 @@ hypExcludeRegionFromRamPartition (
 
   return E_SUCCESS;
 }
+
+#if !QHYP_SDM855
 
 /**
   Build the HLOS view of DDR: the RAM partition table minus every region the
@@ -946,6 +1140,8 @@ get_HLOS_ddrMap (
   return E_SUCCESS;
 }
 
+#endif
+
 /**
   Copy the SDRAM partition list built by hypPTAddrStartInit.
 
@@ -965,7 +1161,7 @@ hypGetRamPartitionTable (
   int  i;
 
   if ((out_rampttable == NULL) || (out_rampttable_count == NULL)) {
-    hyp_log (HYP_LOG_ERROR, "input pointer is NULL!");
+    HYP_LOGN (HYP_LOG_ERROR, "input pointer is NULL!");
     return E_FAILURE;
   }
 
@@ -1012,7 +1208,7 @@ isHypMemory (
 
   input_mem_end = inputAddr + size;
   if (input_mem_end < inputAddr) {
-    hyp_log (HYP_LOG_ERROR, "Integer Overflow in isHypMemory - addr: %lu size: %lu", inputAddr, size);
+    HYP_LOGN (HYP_LOG_ERROR, "Integer Overflow in isHypMemory - addr: %lu size: %lu", inputAddr, size);
     return E_OUT_OF_RANGE;
   }
 
@@ -1059,12 +1255,16 @@ remap_region (
   IxErrnoType  status;
 
   if (VMUnmap_NoCommit_Forced (vmid, pMapAttr->inputAddr, pMapAttr->size)) {
-    hyp_log (HYP_LOG_FATAL, "remap_region: Failed to unmap region from EL2 0x%x:0x%x", pMapAttr->inputAddr, pMapAttr->size);
+    HYP_LOGN (HYP_LOG_FATAL, "remap_region: Failed to unmap region from EL2 0x%x:0x%x", pMapAttr->inputAddr, pMapAttr->size);
   }
 
+ #if QHYP_SDM855
+  status = VMMap_NoCommit_Forced (vmid, pMapAttr);
+ #else
   VMCommitMappings (vmid);
   status = VMMap_NoCommit_Forced (vmid, pMapAttr);
   VMCommitMappings (vmid);
+ #endif
   return status;
 }
 
@@ -1092,9 +1292,9 @@ clean_evict_rw_workaround (
 
   result = remap_region (AC_VM_HYP, &mapAttr);
   if (result != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "Failed to remap SMEM from EL2");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to remap SMEM from EL2");
   } else {
-    hyp_log (HYP_LOG_ERROR, "Mapped SMEM as non-cached to EL2");
+    HYP_LOGN (HYP_LOG_ERROR, "Mapped SMEM as non-cached to EL2");
   }
 
   for (range_count = 0; range_count < hyp_num_uncached_ranges; range_count++) {
@@ -1104,11 +1304,21 @@ clean_evict_rw_workaround (
     mapAttr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
     mapAttr.perm       = VM_PERM_RW;
 
+ #if QHYP_SDM855
+    //
+    // The first uncached range is the PIL region.
+    //
+    if (range_count == 0) {
+      hyp_PILregion_base_address_phys  = hyp_uncached_ranges[0][0];
+      hyp_PILregion_address_space_size = hyp_uncached_ranges[0][1];
+    }
+
+ #endif
     result = remap_region (AC_VM_HYP, &mapAttr);
     if (result != E_SUCCESS) {
-      hyp_log (HYP_LOG_FATAL, "Failed to remap region from EL2 0x%x:0x%x", mapAttr.inputAddr, mapAttr.size);
+      HYP_LOGN (HYP_LOG_FATAL, "Failed to remap region from EL2 0x%x:0x%x", mapAttr.inputAddr, mapAttr.size);
     } else {
-      hyp_log (HYP_LOG_ERROR, "Mapped region <%d> as non-cached to EL2", range_count);
+      HYP_LOGN (HYP_LOG_ERROR, "Mapped region <%d> as non-cached to EL2", range_count);
     }
   }
 
@@ -1124,17 +1334,19 @@ clean_evict_rw_workaround (
 
         result = remap_region (AC_VM_HYP, &mapAttr);
         if (result != E_SUCCESS) {
-          hyp_log (HYP_LOG_FATAL, "Failed to remap region from EL2 0x%x:0x%x", mapAttr.inputAddr, mapAttr.size);
+          HYP_LOGN (HYP_LOG_FATAL, "Failed to remap region from EL2 0x%x:0x%x", mapAttr.inputAddr, mapAttr.size);
         } else {
           //
           // As in stock, the message prints range_count, not platform_type.
           //
-          hyp_log (HYP_LOG_ERROR, "Mapped region <%d> as non-cached to EL2", range_count);
+          HYP_LOGN (HYP_LOG_ERROR, "Mapped region <%d> as non-cached to EL2", range_count);
         }
       }
     }
   }
 }
+
+#if !QHYP_SDM855
 
 /**
   Unmap the devcfg OEM protected ranges from HLOS.
@@ -1163,6 +1375,8 @@ protect_oem_ranges (
     }
   }
 }
+
+#endif
 
 //
 // Window treated as device memory by map_oem_debug_ranges (peripheral space
@@ -1195,6 +1409,8 @@ isDeviceMemory (
 
   return FALSE;
 }
+
+#if !QHYP_SDM855
 
 /**
   Map every OEM debug range from devcfg (hyp_debug_ranges) into the HLOS
@@ -1231,11 +1447,15 @@ map_oem_debug_ranges (
   }
 }
 
+#endif
+
 //
 // Shared IMEM cookie that receives the address of g_hyp_el1_spInfo, with the
 // save-area format in its low bits.
 //
 #define HYP_EL1_SP_TABLE_IMEM_ADDR  0x146BFB20ULL
+
+#if !QHYP_SDM855
 
 /**
   Publish the EL1 register save area (g_hyp_el1_spInfo) and its format in
@@ -1252,6 +1472,8 @@ hyp_config_el1_sp_table_addr (
 
   *addr_p = (uint32)format | (uint64)&g_hyp_el1_spInfo;
 }
+
+#endif
 
 /**
   Read the fuse-derived secure state and the PSCI version from TZ, and
@@ -1291,16 +1513,16 @@ hyp_global_consts_init (
   //
   ret = hyp_make_smc (PSCI_VERSION_ID, PSCI_VERSION_PARAM_ID, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH32, HYP_SMC_FAST_CALL, (hyp_smc_rsp_t *)NULL);
   if (ret == (uint64)-1) {
-    hyp_log (HYP_LOG_ERROR, "hyp_global_init: PSCI call failed", ret);
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_global_init: PSCI call failed", ret);
   } else {
     hyp_psci_version = (uint32)ret;
-    hyp_log (HYP_LOG_ERROR, "hyp_global_consts_init: psci version:%08x", (uint32)ret);
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_global_consts_init: psci version:%08x", (uint32)ret);
   }
 
   if (PlatformInfo_Init () == DAL_SUCCESS) {
     DALret = PlatformInfo_GetPlatformInfo (&plat);
     if (DALret != DAL_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "hyp_global_init: PlatformInfo_GetPlatformInfo failed: %x", DALret);
+      HYP_LOGN (HYP_LOG_ERROR, "hyp_global_init: PlatformInfo_GetPlatformInfo failed: %x", DALret);
     } else if (plat.fusion == 1) {
       hyp_is_fusion_device_flag = 1;
     }
@@ -1320,7 +1542,7 @@ hyp_global_consts_init (
   do {                                                                                \
     range_count = 0;                                                                  \
     if (DALSYS_GetPropertyValue ((Handle), Name, 0, &PropVar) != DAL_SUCCESS) {       \
-      hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: " Name);                \
+      HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: " Name);               \
     } else {                                                                          \
       for (range_count = 0;                                                           \
            (range_count < (Count))                                                    \
@@ -1353,34 +1575,35 @@ hyp_devcfg_init (
   DALSYSPropertyVar  PropVar;
 
   if (DALSYS_GetDALPropertyHandleStr ("/dev/hyp", (DALSYSPropertyHandle)hProps) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find properties collection");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find properties collection");
     return;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_enable_dvm", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
   } else {
     hyp_enable_dvm = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_tph_debug_loading", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem property");
   } else {
     g_hyp_tph_debug_loading = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_ipa_based_safe_eco_swa", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_ipa_based_safe_eco_swa property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_ipa_based_safe_eco_swa property");
   } else {
     hyp_ipa_based_safe_eco_swa = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_safe_eco_swa", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_safe_eco_swa property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_safe_eco_swa property");
   } else {
     hyp_safe_eco_swa = PropVar.Val.dwVal;
   }
 
+ #if !QHYP_SDM855
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_dcc_sram_base", 0, &PropVar) != DAL_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_dcc_sram_base property");
   } else {
@@ -1405,60 +1628,78 @@ hyp_devcfg_init (
     hyp_dcc_config_size = PropVar.Val.dwVal;
   }
 
+ #endif
+
   if (DALSYS_GetDALPropertyHandleStrEx ("/dev/hyp_config_oem", (DALSYSPropertyHandle)hProps_oem, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem properties collection");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem properties collection");
     return;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_secure_mor_enabled", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_secure_mor_enabled property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find hyp_secure_mor_enabled property");
   } else {
     hyp_secure_mor_enabled = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_secure_launch_enabled", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find oem property");
   } else {
     hyp_secure_launch_enabled = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mdp_db_start", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
   } else {
     hyp_mdp_db_start = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mdp_db_len", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
   } else {
     hyp_mdp_db_len = PropVar.Val.dwVal;
   }
 
+ #if QHYP_SDM855
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mpss_efs_start", 0, &PropVar) != DAL_SUCCESS) {
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_mpss_efs_start = PropVar.Val.dwVal;
+  }
+
+  if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_mpss_efs_len", 0, &PropVar) != DAL_SUCCESS) {
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+  } else {
+    hyp_mpss_efs_len = PropVar.Val.dwVal;
+  }
+
+ #endif
+
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_tz_reserved_start", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
   } else {
     hyp_tz_reserved_start = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_tz_reserved_len", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property");
   } else {
     hyp_tz_reserved_len = PropVar.Val.dwVal;
   }
 
   // Stock reads this one from the base collection, not the OEM one.
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_secure_dcc_enable", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find the property hyp_secure_dcc_enable");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find the property hyp_secure_dcc_enable");
   } else {
     hyp_secure_dcc_enabled = PropVar.Val.dwVal;
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_clean_evict_SWA_flag", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find the hyp_clean_evict_SWA_flag");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find the hyp_clean_evict_SWA_flag");
   } else {
     hyp_clean_evict_SWA_flag = PropVar.Val.dwVal;
   }
 
+ #if !QHYP_SDM855
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_map_debug_ranges_flag", 0, &PropVar) != DAL_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find the hyp_map_debug_ranges_flag");
   } else {
@@ -1474,13 +1715,17 @@ hyp_devcfg_init (
 
   HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_protected_ranges", hyp_num_protected_ranges, hyp_protected_ranges);
 
+ #endif
+
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_uncached_ranges", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_uncached_ranges");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_uncached_ranges");
   } else {
     hyp_num_uncached_ranges = PropVar.Val.dwVal;
   }
 
   HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_uncached_ranges", hyp_num_uncached_ranges, hyp_uncached_ranges);
+
+ #if !QHYP_SDM855
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_num_debug_ranges", 0, &PropVar) != DAL_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_num_debug_ranges");
@@ -1506,15 +1751,17 @@ hyp_devcfg_init (
 
   HYP_DEVCFG_GET_RANGES ((DALSYSPropertyHandle)hProps_oem, "hyp_socdata_exclude_range", hyp_num_socdata_exclude_range, hyp_socdata_exclude_range);
 
+ #endif
+
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_plat_types_count", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_plat_types_count");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_plat_types_count");
   } else {
     hyp_fusion_plat_types_count = PropVar.Val.dwVal;
   }
 
   // Unlike the other tables, stock does not write the copied count back here.
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_remap_regions_table", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
   } else {
     for (range_count = 0;
          (range_count < hyp_fusion_plat_types_count)
@@ -1528,7 +1775,7 @@ hyp_devcfg_init (
   }
 
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps_oem, "hyp_enable_smc_log", 0, &PropVar) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
+    HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_enable_smc_log");
   } else {
     hyp_enable_smc_log = PropVar.Val.dwVal;
   }
@@ -1543,6 +1790,115 @@ hyp_devcfg_init (
 #define TZ_SECURE_MOR_REGIONS_PARAM  0x80000013u
 #define PSCI_SYSTEM_RESET_ID         0x04000009u
 #define SECURE_MOR_MAX_REGIONS       0x22u        // entries in the ddrMapTable buffer
+
+#if QHYP_SDM855
+
+/**
+  Zero one DDR region through a hypervisor stage 1 mapping. The hypervisor
+  image, its page tables and the TZ reserved range are skipped: a region
+  that overlaps one of them is split around it and each side is handled by
+  a recursive call.
+
+  Original: 0x8571431c
+
+  @param[in] region_start  Region physical address.
+  @param[in] region_size   Region length in bytes.
+**/
+static void
+secure_mor_zero (
+  uint64  region_start,
+  uint64  region_size
+  )
+{
+  ACMapAddrType  excluded[3];
+  uint64         region_end;
+  uint64         excl_start;
+  uint64         excl_end;
+  uint32         i;
+  VMMapAttr_t    vm_map_attr;
+  IxErrnoType    result;
+
+  excluded[0].uSize       = HYP_MEM_SIZE;
+  excluded[0].uInputAddr  = HYP_MEM_BASE;
+  excluded[0].uOutputAddr = HYP_MEM_BASE;
+  excluded[1].uSize       = g_hyp_pt_space_size;
+  excluded[1].uInputAddr  = g_hyp_pt_addr;
+  excluded[1].uOutputAddr = g_hyp_pt_addr;
+  excluded[2].uSize       = hyp_tz_reserved_len;
+  excluded[2].uInputAddr  = hyp_tz_reserved_start;
+  excluded[2].uOutputAddr = hyp_tz_reserved_start;
+
+  region_end = region_start + region_size;
+
+  for (i = 0; i < ARRAY_SIZE (excluded); i++) {
+    excl_start = excluded[i].uInputAddr;
+    excl_end   = excluded[i].uInputAddr + excluded[i].uSize;
+    if ((region_start < excl_end) && (excl_start < region_end)) {
+      if (excl_start > region_start) {
+        secure_mor_zero (region_start, excl_start - region_start);
+      }
+
+      if (region_end > excl_end) {
+        secure_mor_zero (excl_end, region_end - excl_end);
+      }
+
+      return;
+    }
+  }
+
+  vm_map_attr = (VMMapAttr_t) {
+    .size       = region_size,
+    .inputAddr  = region_start,
+    .outputAddr = region_start,
+    .perm       = VM_PERM_RW,
+    .shareAttr  = VM_SHARE_DEFAULT,
+    .cacheAttr  = VM_CACHE_DEFAULT,
+  };
+
+  result = VMMap (AC_VM_HYP, &vm_map_attr);
+  if (result != E_SUCCESS) {
+    HYP_LOGN (HYP_LOG_ERROR, "ERROR: memory region not mapped for sec mor: %d\n", result);
+  } else {
+    hyp_memclear_cached_aligned128bytes ((void *)region_start, region_size);
+  }
+}
+
+/**
+  Secure MOR: when TZ reports that a memory overwrite was requested (or the
+  query fails), zero every DDR partition of the RAM partition table and
+  reset the device.
+
+  Inlined into hyp_mm_cold_init in stock (no symbol).
+**/
+static inline __attribute__ ((always_inline)) void
+secure_mor (
+  void
+  )
+{
+  hyp_smc_rsp_t  rsp = { 0 };
+  uint32         count;
+  uint32         i;
+
+  if (hyp_make_smc (TZ_SEC_HALT_STATUS_ID, TZ_SEC_HALT_STATUS_PARAM_ID, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH64, HYP_SMC_FAST_CALL, &rsp) != E_SUCCESS) {
+    HYP_LOGN (HYP_LOG_ERROR, "ERROR : Failed to get sec halt status.");
+  } else if ((int)rsp.data[0] != 1) {
+    return;
+  }
+
+  count = ddrpartcount;
+  if ((ramptable[0].address == 0) && (ramptable[0].length == 0)) {
+    HYP_LOGN (HYP_LOG_FATAL, "ERROR : device configuration not compatible with sec mor");
+  }
+
+  for (i = 0; i < count; i++) {
+    secure_mor_zero (ramptable[i].address, ramptable[i].length);
+  }
+
+  hyp_make_smc (PSCI_SYSTEM_RESET_ID, 0, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH64, HYP_SMC_FAST_CALL, NULL);
+  HYP_LOGN (HYP_LOG_FATAL, "ERROR : PSCI Reset Failed");
+}
+
+#else
 
 /**
   Map one DDR region into the hypervisor stage 1 and zero it.
@@ -1570,7 +1926,7 @@ secure_mor_zero (
 
   result = VMMap (AC_VM_HYP, &vm_map_attr);
   if (result != E_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "ERROR: memory region not mapped for sec mor: %d\n", result);
+    HYP_LOGN (HYP_LOG_ERROR, "ERROR: memory region not mapped for sec mor: %d\n", result);
   } else {
     hyp_memclear_cached_aligned128bytes ((void *)region_start, region_size);
   }
@@ -1604,7 +1960,7 @@ secure_mor (
 
   result = hyp_make_smc (TZ_SEC_HALT_STATUS_ID, TZ_SEC_HALT_STATUS_PARAM_ID, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH64, HYP_SMC_FAST_CALL, &rsp);
   if (result != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "ERROR : Failed to get sec halt status.");
+    HYP_LOGN (HYP_LOG_FATAL, "ERROR : Failed to get sec halt status.");
     mor_status = 1;
   } else {
     mor_status = (int)rsp.data[0];
@@ -1639,7 +1995,7 @@ secure_mor (
   if (mor_status == 1) {
     pm_app_mor_set_sdam_flag (1u);
     hyp_make_smc (PSCI_SYSTEM_RESET_ID, 0, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH64, HYP_SMC_FAST_CALL, NULL);
-    hyp_log (HYP_LOG_FATAL, "ERROR : PSCI Reset Failed");
+    HYP_LOGN (HYP_LOG_FATAL, "ERROR : PSCI Reset Failed");
   }
 
   cache_d_clean_and_inval_region ((v_addr_t)ddrMapTable, ramPartCount * sizeof (memory_region));
@@ -1665,6 +2021,8 @@ secure_mor (
   }
 }
 
+#endif
+
 /**
   Cold-boot memory management init: read devcfg, build the hypervisor page
   tables, set up stage 2 access control and the drivers that depend on it,
@@ -1678,7 +2036,9 @@ hyp_mm_cold_init (
   uint64_t  image_data_end_addr
   )
 {
+ #if !QHYP_SDM855
   el1_register_saving_foramt_version  format;
+ #endif
   IxErrnoType                         ret;
 
   hyp_devcfg_init ();
@@ -1687,44 +2047,62 @@ hyp_mm_cold_init (
 
   ret = VMManagerInit (TRUE);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "VMManagerInit failed");
+    HYP_LOGN (HYP_LOG_FATAL, "VMManagerInit failed");
   }
 
   initHypPT (image_data_start_addr, image_data_end_addr);
 
+ #if QHYP_SDM855
+  if (hyp_secure_mor_enabled) {
+    secure_mor ();
+  }
+
+ #endif
   if (ACStaticConfigInit () != 0) {
-    hyp_log (HYP_LOG_FATAL, "Failed to setup stage2 PTs");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to setup stage2 PTs");
   }
 
   if (unmap_Hyp_from_HLOS_S2 () != 0) {
-    hyp_log (HYP_LOG_FATAL, "Failed to unmap PT area from HLOS VM");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to unmap PT area from HLOS VM");
   }
 
   ChipInfo_Init ();
   PlatformInfo_Init ();
   map_DIAG_Regions_to_HLOS_S2 ();
   if (DalConfigChkHypX () != 0) {
+ #if !QHYP_SDM855
     hyp_log (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION FAILED~~~~~ Reason: 0x%x", bHypXPropHandle);
+ #endif
     if (kp_register (&hypxTrapHandler, &hypx_perm_fault_handler) == 0) {
       if (map_HLOS_for_Hypx () != E_SUCCESS) {
-        hyp_log (HYP_LOG_FATAL, "Failed to map HLOS for HypX");
+        HYP_LOGN (HYP_LOG_FATAL, "Failed to map HLOS for HypX");
       }
     }
   }
 
   if (pm_init () != 0) {
-    hyp_log (HYP_LOG_FATAL, "Failed to configure PMIC access control");
+    HYP_LOGN (HYP_LOG_FATAL, "Failed to configure PMIC access control");
   }
 
+ #if !QHYP_SDM855
   if (hyp_secure_mor_enabled) {
     secure_mor ();
   }
 
+ #endif
   pil_init ();
   if (hyp_clean_evict_SWA_flag) {
     clean_evict_rw_workaround ();
   }
 
+ #if QHYP_SDM855
+  DCC_HYP_Parser_CheckAndEnable_BlackListing ();
+  SMMU_hackVirtualizationImpl ();
+
+  if (hyp_mini_dump_init () != 0) {
+    HYP_LOGN (HYP_LOG_ERROR, "Failed to register hyp diag for Mini dump");
+  }
+ #else
   if (hyp_map_debug_ranges_flag && !hyp_debug_disble_fuse_flag) {
     map_oem_debug_ranges ();
   }
@@ -1735,8 +2113,175 @@ hyp_mm_cold_init (
 
   format = QHEE;
   hyp_config_el1_sp_table_addr (format);
+ #endif
   bHypColdBootComplete = 1;
 }
+
+#if QHYP_SDM855
+
+/* The page table pool is placed just below this address. */
+#define HYP_PT_TOP  0xC0000000ULL
+
+/**
+  Size the dynamic stage-2 page table pool from the usable DDR (8 MB per GB,
+  rounded up to a whole GB, plus 1 MB) and place it just below 3 GB. The
+  SDRAM partition that crosses 3 GB is split there, its upper part added as
+  a new partition; otherwise the pool is taken from the top of the last
+  partition that starts below 3 GB. Also builds ramptable, the SDRAM
+  partition list used by hypGetRamPartitionTable.
+
+  Without a valid SMEM partition table the stock default pool is used.
+
+  Original: 0x85713c60
+**/
+void
+hypPTAddrStartInit (
+  void
+  )
+{
+  uint32                      size;
+  uint32                      ramptableSize;
+  uint64                      required_PT_space;
+  uint64                      available_DDR_length;
+  int                         s2_index;
+  int                         idx;
+  uint64                      addr;
+  uint64                      start;
+  uint64                      length;
+  int                         loop;
+  int                         i;
+  usable_ram_partition_table  *ptable;
+  struct ram_partition_entry  *entry;
+
+  ptable = (usable_ram_partition_table *)smem_get_addr (SMEM_USABLE_RAM_PARTITION_TABLE, &size);
+  if (ptable == NULL) {
+    HYP_LOGN (HYP_LOG_FATAL, "ptable structure for HYP Dynamic PT base is NULL!");
+    return;
+  }
+
+  if ((ptable->magic1 != RAM_PART_MAGIC1) || (ptable->magic2 != RAM_PART_MAGIC2)) {
+    HYP_LOGN (HYP_LOG_ERROR, "Ram Partition Table Magic error. Use default value(%X).", HYP_PT_DEFAULT_ADDR);
+    g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
+    g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+    return;
+  }
+
+  if (ptable->version <= RAM_PART_VERSION_NO_AVAILABLE_LENGTH) {
+    g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
+    g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+    return;
+  }
+
+  if (ptable->num_partitions > RAM_NUM_PART_ENTRIES) {
+    HYP_LOGN (HYP_LOG_FATAL, "ptable structure num_partitions > RAM_NUM_PART_ENTRIES");
+    loop = RAM_NUM_PART_ENTRIES;
+  } else {
+    loop = (int)ptable->num_partitions;
+  }
+
+  //
+  // Total usable SDRAM, rounded up to a whole GB.
+  //
+  available_DDR_length = 0;
+  for (i = 0; i < loop; i++) {
+    if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
+       && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))
+    {
+      available_DDR_length += ptable->ram_part_entry[i].available_length;
+    }
+  }
+
+  if ((available_DDR_length % SIZE_1GB) != 0) {
+    available_DDR_length += SIZE_1GB;
+  }
+
+  required_PT_space   = (available_DDR_length / SIZE_1GB) * HYP_PT_SPACE_PER_GB + HYP_PT_SPACE_EXTRA;
+  g_hyp_pt_space_size = required_PT_space;
+
+  //
+  // Find the partition that crosses HYP_PT_TOP and the last one below it.
+  //
+  s2_index      = -1;
+  idx           = -1;
+  ramptableSize = 0;
+  ddrpartcount  = 0;
+  for (i = 0; i < loop; i++) {
+    if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
+       && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))
+    {
+      start  = ptable->ram_part_entry[i].start_address;
+      length = ptable->ram_part_entry[i].available_length;
+      if (start < HYP_PT_TOP) {
+        idx = i;
+        if (start + length > HYP_PT_TOP) {
+          s2_index = i;
+        }
+      }
+
+      ramptable[ramptableSize].address = start;
+      ramptable[ramptableSize].length  = length;
+      ramptableSize++;
+      ddrpartcount = ramptableSize;
+    }
+  }
+
+  if (s2_index >= 0) {
+    entry = &ptable->ram_part_entry[s2_index];
+    start = entry->start_address;
+    if (start + required_PT_space > HYP_PT_TOP) {
+      HYP_LOGN (HYP_LOG_FATAL, "Ram Partition Table error.  Fail to initalize Hyp PT table.  Not enough space! s2_idx = %d", s2_index);
+      addr = 0;
+    } else {
+      //
+      // Split the partition at HYP_PT_TOP; the pool ends its lower part.
+      //
+      length                     = entry->available_length;
+      entry->length              = HYP_PT_TOP - start;
+      addr                       = HYP_PT_TOP - required_PT_space;
+      entry->available_length    = addr - start;
+      ramptable[s2_index].length = addr - start;
+      /* As in stock, ramptable is indexed with the partition table index here. */
+      if ((i > RAM_NUM_PART_ENTRIES) || (ramptableSize > RAM_NUM_PART_ENTRIES)) {
+        HYP_LOGN (HYP_LOG_FATAL, "ramptable structure num_partitions > RAM_NUM_PART_ENTRIES");
+      } else {
+        memscpy (&ptable->ram_part_entry[i], sizeof (struct ram_partition_entry), entry, sizeof (struct ram_partition_entry));
+        ptable->ram_part_entry[i].start_address    = HYP_PT_TOP;
+        ptable->ram_part_entry[i].length           = start + length - HYP_PT_TOP;
+        ptable->ram_part_entry[i].available_length = start + length - HYP_PT_TOP;
+        ptable->num_partitions++;
+        ramptable[ddrpartcount].address = HYP_PT_TOP;
+        ramptable[ddrpartcount].length  = start + length - HYP_PT_TOP;
+        ddrpartcount++;
+      }
+    }
+  } else if (idx < 0) {
+    HYP_LOGN (HYP_LOG_FATAL, "Ram Partition Table error.  Fail to initalize Hyp PT table.  No suitible partition found");
+    addr = 0;
+  } else {
+    entry = &ptable->ram_part_entry[idx];
+    start = entry->start_address;
+    if (start + required_PT_space > HYP_PT_TOP) {
+      HYP_LOGN (HYP_LOG_FATAL, "Ram Partition Table error.  Fail to initalize Hyp PT table.  Not enough space! idx = %d", idx);
+      addr = 0;
+    } else {
+      /* As in stock, ramptable is indexed with the partition table index here. */
+      entry->available_length -= required_PT_space;
+      ramptable[idx].length   -= required_PT_space;
+      addr                     = entry->available_length + start;
+    }
+  }
+
+  if (ddrpartcount > RAM_NUM_PART_ENTRIES) {
+    HYP_LOGN (HYP_LOG_FATAL, "Ram Partition Table Warning. Table filled completely.  Fail to Mark End of Partition list.");
+  } else {
+    ramptable[ddrpartcount].address = (uint64)-1;
+    ramptable[ddrpartcount].length  = 0;
+  }
+
+  g_hyp_pt_addr = addr;
+}
+
+#else
 
 /**
   Size the dynamic stage-2 page table pool from the usable DDR (8 MB per GB,
@@ -1767,12 +2312,12 @@ hypPTAddrStartInit (
 
   ptable = (usable_ram_partition_table *)smem_get_addr (SMEM_USABLE_RAM_PARTITION_TABLE, &size);
   if (ptable == NULL) {
-    hyp_log (HYP_LOG_FATAL, "ptable structure for HYP Dynamic PT base is NULL!");
+    HYP_LOGN (HYP_LOG_FATAL, "ptable structure for HYP Dynamic PT base is NULL!");
     return;
   }
 
   if ((ptable->magic1 != RAM_PART_MAGIC1) || (ptable->magic2 != RAM_PART_MAGIC2)) {
-    hyp_log (HYP_LOG_ERROR, "Ram Partition Table Magic error. Use default value(%X).", HYP_PT_DEFAULT_ADDR);
+    HYP_LOGN (HYP_LOG_ERROR, "Ram Partition Table Magic error. Use default value(%X).", HYP_PT_DEFAULT_ADDR);
     g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
     g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
     return;
@@ -1785,7 +2330,7 @@ hypPTAddrStartInit (
   }
 
   if (ptable->num_partitions > RAM_NUM_PART_ENTRIES) {
-    hyp_log (HYP_LOG_FATAL, "ptable structure num_partitions > RAM_NUM_PART_ENTRIES");
+    HYP_LOGN (HYP_LOG_FATAL, "ptable structure num_partitions > RAM_NUM_PART_ENTRIES");
     loop = RAM_NUM_PART_ENTRIES;
   } else {
     loop = (int)ptable->num_partitions;
@@ -1851,6 +2396,8 @@ hypPTAddrStartInit (
   }
 }
 
+#endif
+
 /**
   Test hook around hyp_mm_cold_init.
 
@@ -1877,9 +2424,75 @@ hyp_mm_warm_init (
   )
 {
   if (VMManagerInit (0)) {
-    hyp_log (HYP_LOG_FATAL, "VMManagerInit failed");
+    HYP_LOGN (HYP_LOG_FATAL, "VMManagerInit failed");
   }
 }
+
+#if QHYP_SDM855
+
+//
+// Download mode backup of the hypervisor carve-out: the descriptor
+// (hyp_dump_info) is published in shared IMEM next to its magic, and TZ is
+// told to back the region up on a download-mode reset.
+//
+#define HYP_DLOAD_DUMP_IMEM_ADDR       0x146BFB20ULL
+#define HYP_DLOAD_DUMP_MAGIC           0x44554D50u // "PMUD"
+#define HYP_DLOAD_DUMP_VERSION         1u
+#define HYP_DLOAD_DUMP_SRC             0x85700000ULL
+#define HYP_DLOAD_DUMP_DST             0x85A00000ULL
+#define HYP_DLOAD_DUMP_MAX_SIZE        0x2FD000ULL
+#define TZ_DLOAD_MODE_BACKUP_ID        0x02000310u
+#define TZ_DLOAD_MODE_BACKUP_PARAM_ID  0x80000000u
+
+/**
+  Describe the hypervisor carve-out (up to src_end) in hyp_dump_info, publish
+  it in IMEM and register it with TZ for backup in download mode.
+  Called by hyp_main on cold boot (QhypEntrySdm855.S) with hyp_main and the
+  end of the buffer-alloc region.
+
+  Original: 0x857140f4
+
+  @return TRUE if TZ accepted the request and returned both response words
+          non-zero.
+**/
+boolean
+hyp_config_download_mode_backup (
+  uint64_t  src_start,
+  uint64_t  src_end
+  )
+{
+  volatile uint32  *magic_p = (volatile uint32 *)HYP_DLOAD_DUMP_IMEM_ADDR;
+  volatile uint64  *info_p  = (volatile uint64 *)(HYP_DLOAD_DUMP_IMEM_ADDR + 8);
+  hyp_smc_rsp_t    rsp;
+  uint64           size;
+
+  *magic_p = HYP_DLOAD_DUMP_MAGIC;
+  *info_p  = (uint64)&hyp_dump_info;
+
+  //
+  // As in stock, src_start is not used: the source is always the carve-out
+  // base and only the size depends on src_end.
+  //
+  size = src_end - HYP_DLOAD_DUMP_SRC;
+  if (size >= HYP_DLOAD_DUMP_MAX_SIZE) {
+    size = HYP_DLOAD_DUMP_MAX_SIZE;
+  }
+
+  hyp_dump_info.magic_num                             = HYP_DLOAD_DUMP_MAGIC;
+  hyp_dump_info.version_num                           = HYP_DLOAD_DUMP_VERSION;
+  hyp_dump_info.num_of_entries                        = 1;
+  hyp_dump_info.boot_dump_entry[0].region_source      = HYP_DLOAD_DUMP_SRC;
+  hyp_dump_info.boot_dump_entry[0].region_destination = HYP_DLOAD_DUMP_DST;
+  hyp_dump_info.boot_dump_entry[0].region_size        = size;
+
+  if (hyp_make_smc (TZ_DLOAD_MODE_BACKUP_ID, TZ_DLOAD_MODE_BACKUP_PARAM_ID, HYP_SMC_AVMID_ANY, HYP_SMC_AARCH64, HYP_SMC_FAST_CALL, &rsp) != 0) {
+    return FALSE;
+  }
+
+  return (rsp.data[0] != 0) && (rsp.data[1] != 0);
+}
+
+#endif
 
 /**
   Unmap a range from the EL2 stage-1 table. check_disabled is unused.
@@ -1910,7 +2523,7 @@ hyp_get_available_regions (
     *region_count = ddrpartcount;
     return ramptable;
   } else {
-    hyp_log (HYP_LOG_FATAL, "ERROR : NULL passed in as region_count");
+    HYP_LOGN (HYP_LOG_FATAL, "ERROR : NULL passed in as region_count");
     return 0;
   }
 }
@@ -1934,7 +2547,7 @@ testGetRamPartTableFunc (
   } else if (out_rampttable_count == ddrpartcount) {
     hyp_log (HYP_LOG_ERROR, "SUCCESS : Ram Partition Table fetched.");
   } else {
-    hyp_log (HYP_LOG_ERROR, "ERROR : Ram partition count mismatch.");
+    HYP_LOGN (HYP_LOG_ERROR, "ERROR : Ram partition count mismatch.");
   }
 }
 

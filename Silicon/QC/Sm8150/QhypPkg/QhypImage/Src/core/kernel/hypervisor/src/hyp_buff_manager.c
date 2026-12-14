@@ -199,7 +199,7 @@ hyp_allocate_pages_aligned (
 
   index = find_space_bestfit (num_blocks, hyp_region_list_arch.size, mask_addr);
   if (index < 0) {
-    hyp_log (HYP_LOG_ERROR, "No Space left in memory bitmask");
+    HYP_LOGN (HYP_LOG_ERROR, "No Space left in memory bitmask");
     return 0;
   }
 
@@ -239,7 +239,7 @@ hyp_free_pages_aligned (
   unsigned int  *mask_addr;
 
   if ((addr == 0) || (len == 0) || (len > ~addr)) {
-    hyp_log (HYP_LOG_ERROR, "address and/or length params cannot be NULL or length causing integer overflow");
+    HYP_LOGN (HYP_LOG_ERROR, "address and/or length params cannot be NULL or length causing integer overflow");
     return E_INVALID_ARG;
   }
 
@@ -247,7 +247,7 @@ hyp_free_pages_aligned (
   region_size = hyp_region_list_arch.size;
 
   if ((addr < region_addr) || (addr + len > region_addr + region_size)) {
-    hyp_log (HYP_LOG_ERROR, "Bad Input params alignment?");
+    HYP_LOGN (HYP_LOG_ERROR, "Bad Input params alignment?");
     return E_BAD_ADDRESS;
   }
 

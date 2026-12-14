@@ -43,7 +43,7 @@
 #define SMEM_ASSERT_AT_LINE(cond, line)                                                   \
   do {                                                                                     \
     if (!(cond)) {                                                                         \
-      hyp_log (HYP_LOG_FATAL, "SMEM ASSERT in %s() function at %d line.", __func__, line); \
+      HYP_LOGN (HYP_LOG_FATAL, "SMEM ASSERT in %s() function at %d line.", __func__, line); \
     }                                                                                      \
   } while (0)
 
@@ -111,7 +111,7 @@ smem_legacy_get_offset (
   }
 
   if (smem_legacy_buf_data_tbl[idx].tag != tag) {
-    hyp_log (HYP_LOG_FATAL, "Invalid memory type %d", tag);
+    HYP_LOGN (HYP_LOG_FATAL, "Invalid memory type %d", tag);
   }
 
   return offset;
@@ -300,7 +300,7 @@ smem_legacy_get_addr (
   }
 
   if (smem_type >= SMEM_INVALID) {
-    hyp_log (HYP_LOG_FATAL, "Invalid SMEM memory type, %d, requested.", smem_type);
+    HYP_LOGN (HYP_LOG_FATAL, "Invalid SMEM memory type, %d, requested.", smem_type);
   }
 
   smem_spin_lock (SMEM_SPINLOCK_SMEM_ALLOC);
@@ -426,12 +426,12 @@ smem_alloc_add_table_entry (
   offset = (uint32)(uintptr_t)buffer - (uint32)(uintptr_t)smem_info.smem_base_addr;
 
   if (smem_legacy_info.smem_allocation_table == SMEM_LEGACY_INFO_UNINITIALIZED) {
-    hyp_log (HYP_LOG_FATAL, "In new SMEM version smem_alloc_add_table_entry() is not supported");
+    HYP_LOGN (HYP_LOG_FATAL, "In new SMEM version smem_alloc_add_table_entry() is not supported");
     return;
   }
 
   if (smem_type >= SMEM_MEM_LAST) {
-    hyp_log (HYP_LOG_FATAL, "Invalid smem_type=%d", smem_type);
+    HYP_LOGN (HYP_LOG_FATAL, "Invalid smem_type=%d", smem_type);
     return;
   }
 
@@ -462,7 +462,7 @@ smem_legacy_init (
   smem_legacy_info.smem_heap_info = (volatile smem_heap_info_type *)(smem_info.smem_base_addr +
                                                                      smem_legacy_get_offset (SMEM_HEAP_INFO));
   if (smem_legacy_info.smem_heap_info->initialized != SMEM_HEAP_INFO_INIT) {
-    hyp_log (HYP_LOG_FATAL, "Can't initialize heap info");
+    HYP_LOGN (HYP_LOG_FATAL, "Can't initialize heap info");
   }
 
   smem_legacy_map_generic_pages ();

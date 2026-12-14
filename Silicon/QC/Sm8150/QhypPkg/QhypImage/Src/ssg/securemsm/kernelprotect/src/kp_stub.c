@@ -6,6 +6,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Not part of the SDM855 build. */
+#if !QHYP_SDM855
+
 //
 // Code
 //
@@ -23,3 +26,5 @@ kp_register (
 {
   return 1;
 }
+
+#endif

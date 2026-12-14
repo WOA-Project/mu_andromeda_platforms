@@ -70,7 +70,7 @@
 //
 
 /* 0x858aad1c HYP_ZI */
-SMMU_MMUContext_t  aSMMU_MMUContext[48];
+SMMU_MMUContext_t  aSMMU_MMUContext[AC_VM_LAST];
 
 /* 0x858b0e9c HYP_ZI */
 uint32  g_SMMU_GPU_Power_Down;
@@ -372,7 +372,7 @@ SMMU_TLBInvalidateByAddrCallback (
     }
 
     if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
-      hyp_log (HYP_LOG_FATAL, "SMMU_TLBInvalidateByAddrCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+      HYP_LOGN (HYP_LOG_FATAL, "SMMU_TLBInvalidateByAddrCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
     }
 
     //
@@ -433,7 +433,7 @@ SMMU_PostUpdateCallback (
     baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
 
     if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
-      hyp_log (HYP_LOG_FATAL, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+      HYP_LOGN (HYP_LOG_FATAL, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
     }
 
     if (!bClkPwrDomainOn) {
@@ -494,7 +494,7 @@ SMMU_PostUpdateCallbackEco (
     baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
 
     if (SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn) != SMMU_ERR_OK) {
-      hyp_log (HYP_LOG_FATAL, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
+      HYP_LOGN (HYP_LOG_FATAL, "SMMU_PostUpdateCallback: SMMU_IsClockPowerDomainOn() failed for devid=%x!!", devId);
     }
 
     if (!bClkPwrDomainOn) {
@@ -623,7 +623,7 @@ smmu_update_stream_ids (
 
   p_s1_entry = SMMU_findUnusedS1CBConfigEntry (smmuDeviceID);
   if (p_s1_entry == NULL) {
-    hyp_log (HYP_LOG_ERROR, "SMMU reconf. failed: No available S1 CB.");
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: No available S1 CB.");
     return FALSE;
   }
 
@@ -660,7 +660,7 @@ smmu_update_stream_ids (
     }
 
     if (!found) {
-      hyp_log (HYP_LOG_ERROR, "SMMU reconf. failed: SID not found: 0x%x", p_sid_info->uMaskedSID);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: SID not found: 0x%x", p_sid_info->uMaskedSID);
       return FALSE;
     }
   }
@@ -752,7 +752,7 @@ SMMU_Reconfigure (
   }
 
   if ((p_cb_info == NULL) || (*ctxBankNumber == SMMU_CB_IDX_INVALID)) {
-    hyp_log (HYP_LOG_ERROR, "SMMU reconf. failed: Oh, noes, CB resource exhaustion!");
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: Oh, noes, CB resource exhaustion!");
     ret = SMMU_RECONF_ERR_FAILED;
     goto exit;
   }
@@ -783,7 +783,7 @@ SMMU_Reconfigure (
   }
 
   if (result != SMMU_ERR_OK) {
-    hyp_log (HYP_LOG_ERROR, "SMMU reconf. failed: Error from SMMU driver: 0x%x", result);
+    HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: Error from SMMU driver: 0x%x", result);
     ret = SMMU_RECONF_ERR_FAILED;
     goto exit;
   }

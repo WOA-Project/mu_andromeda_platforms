@@ -75,10 +75,10 @@ ssc_bring_up (
         return 0;
       }
 
-      hyp_log (HYP_LOG_ERROR, "%s ClockEnable failed", "ssc_bring_up");
+      HYP_LOGN (HYP_LOG_ERROR, "%s ClockEnable failed", "ssc_bring_up");
     }
   } else {
-    hyp_log (HYP_LOG_ERROR, "%s ClockSetup failed", "ssc_bring_up");
+    HYP_LOGN (HYP_LOG_ERROR, "%s ClockSetup failed", "ssc_bring_up");
   }
 
   return 1;
@@ -100,6 +100,6 @@ ssc_tear_down (
     return 0;
   }
 
-  hyp_log (HYP_LOG_ERROR, "%s ClockReset failed", "ssc_tear_down");
+  HYP_LOGN (HYP_LOG_ERROR, "%s ClockReset failed", "ssc_tear_down");
   return 1;
 }

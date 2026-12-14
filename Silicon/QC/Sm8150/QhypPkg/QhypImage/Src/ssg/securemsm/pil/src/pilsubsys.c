@@ -41,7 +41,7 @@
 //
 // Log an error with the name of the reporting function.
 //
-#define PILSUBSYS_LOG_ERR(err)  hyp_log (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (int64)(err))
+#define PILSUBSYS_LOG_ERR(err)  HYP_LOGN (HYP_LOG_ERROR, "%s [%lx]\n", __func__, (int64)(err))
 
 //
 // Local functions
@@ -477,7 +477,7 @@ pil_unlock_area_api_ns (
   }
 
   if (ret != 0) {
-    hyp_log (HYP_LOG_FATAL, "Error shutting down subsystem [%d]", proc);
+    HYP_LOGN (HYP_LOG_FATAL, "Error shutting down subsystem [%d]", proc);
   }
 
   return ret;
@@ -866,7 +866,11 @@ PILSourceNS_getData (
     } else {
       offset_addr = base + offset;
 
+ #if QHYP_SDM855
+      ret = me->mdt_protect.protect (&me->mdt_protect, offset_addr, size);
+ #else
       ret = me->mdt_protect.protect (&me->mdt_protect, offset_addr, size, &offset_addr);
+ #endif
       if (ret == 0) {
         *meOut = (void *)offset_addr;
       }

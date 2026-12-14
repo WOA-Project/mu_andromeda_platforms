@@ -54,7 +54,7 @@ SMMU_HYP_InitVirtBuffer (
     SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
     paSMMU_VS1CBARn[devId] = (SMMU_HAL_CBARn_t *)hyp_malloc (idr1Val.formatted.NUMCB * sizeof (SMMU_HAL_CBARn_t));
     if (paSMMU_VS1CBARn[devId] == NULL) {
-      hyp_log (HYP_LOG_ERROR, "SMMU VirtBuff: malloc dev %s VCBAR failed", pSMMUDeviceConfigEntry->szDevName);
+      HYP_LOGN (HYP_LOG_ERROR, "SMMU VirtBuff: malloc dev %s VCBAR failed", pSMMUDeviceConfigEntry->szDevName);
       rc = SMMU_ERR_MALLOC_FAILED;
     } else {
       secure_memset (paSMMU_VS1CBARn[devId], 0, idr1Val.formatted.NUMCB * sizeof (SMMU_HAL_CBARn_t));

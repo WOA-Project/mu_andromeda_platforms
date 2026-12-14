@@ -125,7 +125,7 @@ smem_targ_spin_unlock (
 
   spinlock_value = smem_targ_spin_lock_get (lock);
   if (spinlock_value != SMEM_SPINLOCK_PID_HYP) {
-    hyp_log (HYP_LOG_FATAL, "Unexpected mutex value %d. Expected %d.", spinlock_value, SMEM_SPINLOCK_PID_HYP);
+    HYP_LOGN (HYP_LOG_FATAL, "Unexpected mutex value %d. Expected %d.", spinlock_value, SMEM_SPINLOCK_PID_HYP);
   }
 
   *smem_targ_mutex_reg_addrs[lock] = SMEM_SPINLOCK_FREE;
@@ -179,12 +179,12 @@ smem_targ_init (
 
   smem_targ_info_ptr = (smem_targ_info_type *)smem_os_map_memory_va ((void *)smem_targ_info_addr, sizeof (smem_targ_info_type));
   if (smem_targ_info_ptr == NULL) {
-    hyp_log (HYP_LOG_FATAL, "SMEM Target info addr=0x%08X memory mapping failed.", smem_targ_info_addr);
+    HYP_LOGN (HYP_LOG_FATAL, "SMEM Target info addr=0x%08X memory mapping failed.", smem_targ_info_addr);
     return;
   }
 
   targ_info_identifier = smem_targ_info_ptr->identifier;
   if (targ_info_identifier != SMEM_TARG_INFO_IDENTIFIER) {
-    hyp_log (HYP_LOG_FATAL, "SMEM Target info is not present.");
+    HYP_LOGN (HYP_LOG_FATAL, "SMEM Target info is not present.");
   }
 }

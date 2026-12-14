@@ -42,7 +42,7 @@ smem_os_init (
   }
 
   if (DALSYS_SyncCreate (DALSYS_SYNC_ATTR_NO_PREEMPTION, &smem_os_intlock_handle, NULL) != DAL_SUCCESS) {
-    hyp_log (HYP_LOG_FATAL, "DALSYS_SyncCreate() failed!");
+    HYP_LOGN (HYP_LOG_FATAL, "DALSYS_SyncCreate() failed!");
   }
 
   smem_os_inited = TRUE;

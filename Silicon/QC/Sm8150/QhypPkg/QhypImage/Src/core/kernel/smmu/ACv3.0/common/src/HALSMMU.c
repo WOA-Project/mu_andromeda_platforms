@@ -2556,6 +2556,8 @@ SMMUHAL_GetMicroMMUCtrl (
   return SMMU_ERR_OK;
 }
 
+#if !QHYP_SDM855
+
 /**
   Reads SMMU_TBUPWRSTATUS.
 
@@ -2585,3 +2587,5 @@ SMMUHAL_GetStatsSyncInvTbuAck (
   *value = SMMU_HAL_IN (baseVirtAddr, 0, 0x25DC);
   return SMMU_ERR_OK;
 }
+
+#endif

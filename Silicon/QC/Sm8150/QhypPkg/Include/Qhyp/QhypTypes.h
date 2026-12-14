@@ -912,23 +912,136 @@ typedef long long unsigned int uint64;
 typedef unsigned char boolean;
 
 enum __anon_AC_ERROR_CODE {
-  AC_SUCCESS = 0,
-  AC_FAILURE = 1,
-  AC_ERR_VM_CREATE_FAIL = 2,
-  AC_ERR_VM_MAP_FAIL1 = 3,
-  AC_ERR_RAM_PARTITION_TABLE = 4,
-  AC_ERR_VM_MAP_FAIL2 = 5,
-  AC_ERR_VM_UNMAP_FAIL1 = 6,
-  AC_ERR_VM_MAP_FAIL3 = 7,
-  AC_ERR_VM_UNMAP_FAIL2 = 8,
-  AC_ERR_TRANSLATION_SET1 = 9,
-  AC_ERR_TRANSLATION_SET2 = 10,
-  AC_ERR_TRANSLATION_SET3 = 11,
-  AC_ERR_VALIDATION_FAIL1 = 12,
-  AC_ERR_INCORRECT_VM = 13,
-  AC_ERR_IO_ADDRESS_MISMATCH = 14,
-  AC_ERR_SHARED_MEMORY_SINGLE_SOURCE = 15,
-  AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH = 16,
+ #if QHYP_SDM855
+  AC_SUCCESS                                     = 0,
+  AC_FAILURE                                     = 1,
+  AC_ERR_VM_CREATE_FAIL                          = 2,
+  AC_ERR_VM_MAP_FAIL1                            = 3,
+  AC_ERR_RAM_PARTITION_TABLE                     = 4,
+  AC_ERR_VM_MAP_FAIL2                            = 5,
+  AC_ERR_VM_UNMAP_FAIL1                          = 6,
+  AC_ERR_VM_MAP_FAIL3                            = 7,
+  AC_ERR_VM_UNMAP_FAIL2                          = 8,
+  AC_ERR_TRANSLATION_SET1                        = 9,
+  AC_ERR_TRANSLATION_SET2                        = 10,
+  AC_ERR_TRANSLATION_SET3                        = 11,
+  AC_ERR_VALIDATION_FAIL1                        = 12,
+  AC_ERR_INCORRECT_VM                            = 13,
+  AC_ERR_IO_ADDRESS_MISMATCH                     = 14,
+  AC_ERR_SHARED_MEMORY_SINGLE_SOURCE             = 15,
+  AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH           = 16,
+  AC_ERR_NOT_SHARED_MEMORY_MULTIPLE_SOURCE_GIVEN = 17,
+  AC_ERR_MAPPING_TYPE_NOT_SUPPORTED              = 18,
+  AC_ERR_MAPPING_NOT_FOUND                       = 19,
+  AC_ERR_REMOVE_MEMORY_FROM_LIST_FAIL            = 20,
+  AC_ERR_CLEAR_MEMORY_FAIL                       = 21,
+  AC_ERR_IS_DEVICE_MEMORY                        = 22,
+  AC_ERR_VMISMAPPED_FAILED                       = 23,
+  AC_ERR_UNCACHED_ALLOC_FAILED                   = 24,
+  AC_ERR_MEMORY_NOT_OWNED_BY_SOURCE_VM           = 25,
+  AC_ERR_TZ_ASSIGN_SMC_FAILED                    = 26,
+  AC_ERR_VM_UNMAP_FAIL3                          = 27,
+  AC_ERR_VM_MAP_FAIL4                            = 28,
+  AC_ERR_MALLOC_FAILED                           = 29,
+  AC_ERR_MEMORY_IN_OWNED_BY_TZ                   = 30,
+  AC_ERR_MEMORY_IN_USE_BY_TZ                     = 31,
+  AC_ERR_XPU_TYPE_NOT_SUPPORTED                  = 32,
+  AC_ERR_XPU_REMOVE_MAPPING_FAILED               = 33,
+  AC_ERR_XPU_ADD_MAPPING_FAILED                  = 34,
+  AC_ERR_MEMORY_NOT_FOUND_IN_LIST                = 35,
+  AC_ERR_MEMORY_ALREADY_IN_LIST                  = 36,
+  AC_ERR_ADD_MEMORY_FROM_LIST_FAIL               = 37,
+  AC_ERR_SIZE_GREATER_THAN_32BITS                = 38,
+  AC_ERR_INVALID_INDEX                           = 39,
+  AC_ERR_UPDATING_RAM_PARTITION_TABLE            = 40,
+  AC_ERR_NOT_4K_ALIGNED                          = 41,
+  AC_ERR_MEMORY_NOT_IN_LIST                      = 42,
+  AC_ERR_NOT_DDR_MEMORY                          = 43,
+  AC_ERR_IPA_OVERFLOW                            = 44,
+  AC_ERR_SRC_SIZE_ZERO                           = 45,
+  AC_ERR_SRC_LIST_NULL                           = 46,
+  AC_ERR_DST_SIZE_ZERO                           = 47,
+  AC_ERR_DST_LIST_NULL                           = 48,
+  AC_ERR_SID2VM_SMMU_API_FAILED                  = 49,
+  AC_ERR_SID_VALIDATION_FAIL                     = 50,
+  AC_ERR_UNABLE_TO_XPU_LOCK                      = 51,
+  AC_ERR_STRUCT_SIZE_LESS_THAN_EXPECTED          = 52,
+  AC_ERR_INVALID_POINTER                         = 53,
+  AC_ERR_IPA_LIST_NULL                           = 54,
+  AC_ERR_IPA_LIST_SIZE_ZER0                      = 55,
+  AC_ERR_MMU_ADD_MAPPING_FAILED                  = 56,
+  AC_ERR_MMU_REMOVE_MAPPING_FAILED               = 57,
+  AC_ERR_INVALID_PERM_TYPE                       = 58,
+  AC_ERR_MPU_LOCK_MEMORY_FAILED                  = 59,
+  AC_ERR_MPU_UNLOCK_MEMORY_FAILED                = 60,
+  AC_ERR_MPU_UPDATE_LOCKED_MEMORY_FAILED         = 61,
+  AC_ERR_USECASE_NOT_SUPPORTED                   = 62,
+  AC_ERR_SRC_VM_TZ_INVALID                       = 63,
+  AC_ERR_NULL_POINTER                            = 64,
+  AC_ERR_TZ_IO_ASSIGN_SMC_FAILED                 = 65,
+  AC_ERR_NOT_DEVICE_MEMORY                       = 66,
+  AC_ERR_SMMU_CFG_TYPE_INVALID                   = 67,
+  AC_ERR_INCORRECT_PERM                          = 68,
+  AC_ERR_MEMORY_IS_SHARED                        = 69,
+  AC_ERR_CANNOT_CHANGE_HLOS_RO_MEMORY            = 70,
+  AC_ERR_UNABLE_TO_XPU_UNLOCK                    = 71,
+  AC_ERR_ADD_CLEAR_REGION_FAILED                 = 72,
+  AC_ERR_REMOVE_CLEAR_REGION_FAILED              = 73,
+  AC_ERR_OVERLAPPING_MEMORY                      = 74,
+  AC_ERR_DEVICE_RANGE_CHECK_OVERFLOW             = 75,
+  AC_ERR_ITS_A_SECURE_DEVICE                     = 76,
+  AC_ERR_NOT_IN_WHITELIST                        = 77,
+  AC_ERR_API_FAILED                              = 78,
+  AC_ERR_SRC_NUM_INVALID                         = 79,
+  AC_ERR_NUM_MAPPING_OVERFLOW                    = 80,
+  AC_ERR_DST_NUM_INVALID                         = 81,
+  AC_ERR_INCORRECT_DEVICE                        = 82,
+  AC_ERR_DEVICE_NOT_FOUND                        = 83,
+  AC_ERR_XPU_PARTIAL_MAPPING_NOT_ALLOWED         = 84,
+  AC_ERR_HASH_OVERFLOW                           = 85,
+  AC_ERR_RULE_NOT_FOUND                          = 86,
+  AC_ERR_TZ_SHM_CREATE_SMC_FAILED                = 87,
+  AC_ERR_VM_SIZE_OVERFLOW                        = 88,
+  AC_ERR_SHM_BRIDGE_NOT_FOUND                    = 89,
+  AC_ERR_GETTING_RANDOM_NUMBER                   = 90,
+  AC_ERR_CALLER_VM_ID_INCORRECT                  = 91,
+  AC_ERR_SHM_RULE_NOT_FOUND                      = 92,
+  AC_ERR_MUTEX_ACQUIRE_FAIL                      = 93,
+  AC_ERR_MUTEX_RELEASE_FAIL                      = 94,
+  AC_ERR_OUTPUT_ADDRESS_MISMATCH                 = 95,
+  AC_ERR_DST_VM_TZ_INVALID                       = 96,
+  AC_ERR_MPU_UPDATE_LOCK_MEMORY_FAILED           = 97,
+  AC_ERR_DDR_MPU_STATIC_CFG_BLACKLIST_UPDATE     = 98,
+  AC_ERR_OEM_REGION_CONFIG                       = 99,
+  AC_ERR_IPA_LIST_OVERFLOW                       = 100,
+  AC_ERR_SRC_LIST_OVERFLOW                       = 101,
+  AC_ERR_DST_LIST_OVERFLOW                       = 102,
+  AC_ERR_IPA_LIST_SIZE_INVALID                   = 103,
+  AC_ERR_SRC_SIZE_INVALID                        = 104,
+  AC_ERR_DST_SIZE_INVALID                        = 105,
+  AC_ERR_ADDR_REGION_SIZE_ZERO                   = 106,
+  AC_ERR_MEMORY_IS_LOCKED                        = 107,
+  AC_ERR_VTOP_CONV_FAIL                          = 109,
+  AC_ERR_LAST                                    = 110,
+  AC_ERR_MAX                                     = 2147483647,
+ #else
+  AC_SUCCESS                                     = 0,
+  AC_FAILURE                                     = 1,
+  AC_ERR_VM_CREATE_FAIL                          = 2,
+  AC_ERR_VM_MAP_FAIL1                            = 3,
+  AC_ERR_RAM_PARTITION_TABLE                     = 4,
+  AC_ERR_VM_MAP_FAIL2                            = 5,
+  AC_ERR_VM_UNMAP_FAIL1                          = 6,
+  AC_ERR_VM_MAP_FAIL3                            = 7,
+  AC_ERR_VM_UNMAP_FAIL2                          = 8,
+  AC_ERR_TRANSLATION_SET1                        = 9,
+  AC_ERR_TRANSLATION_SET2                        = 10,
+  AC_ERR_TRANSLATION_SET3                        = 11,
+  AC_ERR_VALIDATION_FAIL1                        = 12,
+  AC_ERR_INCORRECT_VM                            = 13,
+  AC_ERR_IO_ADDRESS_MISMATCH                     = 14,
+  AC_ERR_SHARED_MEMORY_SINGLE_SOURCE             = 15,
+  AC_ERR_SHARED_MEMORY_SOURCE_MISMATCH           = 16,
   AC_ERR_NOT_SHARED_MEMORY_MULTIPLE_SOURCE_GIVEN = 17,
   AC_ERR_MAPPING_TYPE_NOT_SUPPORTED = 18,
   AC_ERR_MAPPING_NOT_FOUND = 19,
@@ -1025,6 +1138,7 @@ enum __anon_AC_ERROR_CODE {
   AC_ERR_XPU_CLOCK_CONFIG_FAILED = 110,
   AC_ERR_LAST = 111,
   AC_ERR_MAX = 2147483647,
+#endif
 };
 
 typedef enum __anon_AC_ERROR_CODE AC_ERROR_CODE;
@@ -1037,6 +1151,28 @@ typedef unsigned long long size_t;
 
 typedef unsigned long long uint64_t;
 
+#if QHYP_SDM855
+struct qhee_FPT_v1_0 {
+  AC_ERROR_CODE    (*hypx_lock_region_func)(
+    const IAccessControl_vmidPermission *,
+    size_t,
+    uint64,
+    uint64,
+    uint32,
+    uint64 *
+    );
+  AC_ERROR_CODE    (*hypx_unlock_region_func)(
+    uint64 *
+    );
+  void             (*hypx_log_func)(
+    const char *,
+    ...
+    );
+  void             (*hypx_error_fatal_func)(
+    void
+    );
+};
+#else
 struct qhee_FPT_v1_0 {
   int (*hypx_el2_map_func)(uint64, uint64, boolean);
   AC_ERROR_CODE (*hypx_lock_region_func)(const ACVmidPermissionType *, size_t, uint64_t, uint64_t, uint32_t, uint64_t *);
@@ -1045,20 +1181,47 @@ struct qhee_FPT_v1_0 {
   void (*hypx_error_fatal_func)(void);
   unsigned int (*hypx_get_secstate_func)(void);
 };
+#endif
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct qhee_FPT_v1_0) == 0x20, "qhee_FPT_v1_0");
+#else
 _Static_assert(sizeof(struct qhee_FPT_v1_0) == 0x30, "qhee_FPT_v1_0");
+#endif
 
+#if QHYP_SDM855
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_el2_map_func) == 0x0, "qhee_FPT_v1_0.hypx_el2_map_func");
+#endif
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_lock_region_func) == 0x0, "qhee_FPT_v1_0.hypx_lock_region_func");
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_lock_region_func) == 0x8, "qhee_FPT_v1_0.hypx_lock_region_func");
+#endif
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_unlock_region_func) == 0x8, "qhee_FPT_v1_0.hypx_unlock_region_func");
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_unlock_region_func) == 0x10, "qhee_FPT_v1_0.hypx_unlock_region_func");
+#endif
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_log_func) == 0x10, "qhee_FPT_v1_0.hypx_log_func");
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_log_func) == 0x18, "qhee_FPT_v1_0.hypx_log_func");
+#endif
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct qhee_FPT_v1_0, hypx_error_fatal_func) == 0x18, "qhee_FPT_v1_0.hypx_error_fatal_func");
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_error_fatal_func) == 0x20, "qhee_FPT_v1_0.hypx_error_fatal_func");
+#endif
 
+#if QHYP_SDM855
+#else
 _Static_assert(__builtin_offsetof(struct qhee_FPT_v1_0, hypx_get_secstate_func) == 0x28, "qhee_FPT_v1_0.hypx_get_secstate_func");
+#endif
 
 union __anon_qhee_fpt_t {
   struct qhee_FPT_v1_0 fpt_v1_0;
@@ -1079,10 +1242,41 @@ _Static_assert(__builtin_offsetof(struct __anon_IAccessControl_vmidPermission, v
 _Static_assert(__builtin_offsetof(struct __anon_IAccessControl_vmidPermission, perm) == 0x4, "__anon_IAccessControl_vmidPermission.perm");
 
 struct hypx_FPT_v1_0 {
-  uint64 (*hypx_smc_callback)(uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64 *, uint64 *, uint64 *);
-  int (*pil_bringup_callback)(uint64, uint64);
-  int (*pil_teardown_callback)(uint64, uint64);
-  int (*pil_set_state_callback)(uint32);
+ #if QHYP_SDM855
+  uint64    (*hypx_smc_callback)(
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64
+    );
+ #else
+  uint64    (*hypx_smc_callback)(
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64,
+    uint64 *,
+    uint64 *,
+    uint64 *
+    );
+ #endif
+  int    (*pil_bringup_callback)(
+    uint64,
+    uint64
+    );
+  int    (*pil_teardown_callback)(
+    uint64,
+    uint64
+    );
+  int    (*pil_set_state_callback)(
+    uint32
+    );
 };
 
 _Static_assert(sizeof(struct hypx_FPT_v1_0) == 0x20, "hypx_FPT_v1_0");
@@ -1174,35 +1368,86 @@ _Static_assert(__builtin_offsetof(struct ram_part_export_table_entry, address) =
 _Static_assert(__builtin_offsetof(struct ram_part_export_table_entry, length) == 0x8, "ram_part_export_table_entry.length");
 
 enum __anon_ACVirtualMachineId {
-  AC_VM_NONE = 0,
-  AC_VM_TZ = 1,
-  AC_VM_RPM = 2,
-  AC_VM_HLOS = 3,
-  AC_VM_HYP = 4,
-  AC_VM_SSC_Q6_ELF = 5,
-  AC_VM_ADSP_Q6_ELF = 6,
-  AC_VM_SSC_HLOS = 7,
-  AC_VM_CP_TOUCH = 8,
-  AC_VM_CP_BITSTREAM = 9,
-  AC_VM_CP_PIXEL = 10,
-  AC_VM_CP_NON_PIXEL = 11,
-  AC_VM_VIDEO_FW = 12,
-  AC_VM_CP_CAMERA = 13,
-  AC_VM_HLOS_UNMAPPED = 14,
-  AC_VM_MSS_MSA = 15,
-  AC_VM_MSS_NONMSA = 16,
-  AC_VM_CP_SECDISP = 17,
-  AC_VM_CP_APP = 18,
-  AC_VM_UNMAPPED = 19,
-  AC_VM_TZ_UNMAPPED = 20,
-  AC_VM_TZ_STATIC = 21,
-  AC_VM_LPASS = 22,
-  AC_VM_ALL = 23,
-  AC_VM_WLAN = 24,
-  AC_VM_WLAN_COPYENG = 25,
-  AC_VM_SPSS_SP = 26,
-  AC_VM_SPSS_NONSP = 27,
-  AC_VM_FUSION_MODEM = 28,
+ #if QHYP_SDM855
+  AC_VM_NONE              = 0,
+  AC_VM_TZ                = 1,
+  AC_VM_RPM               = 2,
+  AC_VM_HLOS              = 3,
+  AC_VM_HYP               = 4,
+  AC_VM_SSC_Q6_ELF        = 5,
+  AC_VM_ADSP_Q6_ELF       = 6,
+  AC_VM_SSC_HLOS          = 7,
+  AC_VM_CP_TOUCH          = 8,
+  AC_VM_CP_BITSTREAM      = 9,
+  AC_VM_CP_PIXEL          = 10,
+  AC_VM_CP_NON_PIXEL      = 11,
+  AC_VM_VIDEO_FW          = 12,
+  AC_VM_CP_CAMERA         = 13,
+  AC_VM_HLOS_UNMAPPED     = 14,
+  AC_VM_MSS_MSA           = 15,
+  AC_VM_MSS_NONMSA        = 16,
+  AC_VM_CP_SECDISP        = 17,
+  AC_VM_CP_APP            = 18,
+  AC_VM_UNMAPPED          = 19,
+  AC_VM_TZ_UNMAPPED       = 20,
+  AC_VM_TZ_STATIC         = 21,
+  AC_VM_LPASS             = 22,
+  AC_VM_ALL               = 23,
+  AC_VM_WLAN              = 24,
+  AC_VM_WLAN_COPYENG      = 25,
+  AC_VM_SPSS_SP           = 26,
+  AC_VM_SPSS_NONSP        = 27,
+  AC_VM_FUSION_MODEM      = 28,
+  AC_VM_CP_CAMERA_PREVIEW = 29,
+  AC_VM_CDSP_Q6_ELF = 30,
+  RESERVED2 = 31,
+  AC_VM_CVP_FW = 31,
+  AC_VM_HLOS_GSI = 32,
+  AC_VM_ADSP_SHARED = 33,
+  AC_VM_SPSS_SP_SHARED = 34,
+  AC_VM_KERNEL_PROTECTION = 35,
+  AC_VM_SPSS_HLOS_SHARED  = 36,
+  AC_VM_ADSP_HEAP         = 37,
+  AC_VM_SHARED_GPU_PIL    = 38,
+  AC_VM_NPU_FW            = 40,
+  AC_VM_CP_NPU            = 41,
+  AC_VM_CP_CDSP           = 42,
+  AC_VM_MSS_NAV           = 43,
+  AC_VM_WLAN_DSP          = 44,
+  AC_VM_GUEST_OS_MLVM     = 45,
+  AC_VM_DSP_EXT           = 46,
+  AC_VM_LAST              = 47,
+  AC_VM_MAX               = 2147483647,
+ #else
+  AC_VM_NONE              = 0,
+  AC_VM_TZ                = 1,
+  AC_VM_RPM               = 2,
+  AC_VM_HLOS              = 3,
+  AC_VM_HYP               = 4,
+  AC_VM_SSC_Q6_ELF        = 5,
+  AC_VM_ADSP_Q6_ELF       = 6,
+  AC_VM_SSC_HLOS          = 7,
+  AC_VM_CP_TOUCH          = 8,
+  AC_VM_CP_BITSTREAM      = 9,
+  AC_VM_CP_PIXEL          = 10,
+  AC_VM_CP_NON_PIXEL      = 11,
+  AC_VM_VIDEO_FW          = 12,
+  AC_VM_CP_CAMERA         = 13,
+  AC_VM_HLOS_UNMAPPED     = 14,
+  AC_VM_MSS_MSA           = 15,
+  AC_VM_MSS_NONMSA        = 16,
+  AC_VM_CP_SECDISP        = 17,
+  AC_VM_CP_APP            = 18,
+  AC_VM_UNMAPPED          = 19,
+  AC_VM_TZ_UNMAPPED       = 20,
+  AC_VM_TZ_STATIC         = 21,
+  AC_VM_LPASS             = 22,
+  AC_VM_ALL               = 23,
+  AC_VM_WLAN              = 24,
+  AC_VM_WLAN_COPYENG      = 25,
+  AC_VM_SPSS_SP           = 26,
+  AC_VM_SPSS_NONSP        = 27,
+  AC_VM_FUSION_MODEM      = 28,
   AC_VM_CP_CAMERA_PREVIEW = 29,
   AC_VM_CDSP_Q6_ELF = 30,
   RESERVED2 = 31,
@@ -1224,7 +1469,15 @@ enum __anon_ACVirtualMachineId {
   AC_VM_AUDIO_MDF = 47,
   AC_VM_LAST = 48,
   AC_VM_MAX = 2147483647,
+#endif
 };
+
+/* Highest VM id: the stock range checks are written against the last enumerator. */
+#if QHYP_SDM855
+#define AC_VM_HIGHEST  AC_VM_DSP_EXT
+#else
+#define AC_VM_HIGHEST  AC_VM_AUDIO_MDF
+#endif
 
 enum __anon_IxErrnoType {
   E_SUCCESS = 0,
@@ -1338,33 +1591,70 @@ enum __anon_IxErrnoType {
 };
 
 enum __anon_VMPerm_t {
-  VM_PERM_X = 1,
-  VM_PERM_W = 2,
-  VM_PERM_R = 4,
-  VM_PERM_RWX = 7,
-  VM_PERM_RW = 6,
-  VM_PERM_RX = 5,
-  VM_PERM_WX = 3,
-  VM_PERM_DEFAULT = 7,
-  VM_PERM_TYPE_END = 8,
+ #if QHYP_SDM855
+  VM_PERM_X                 = 1,
+  VM_PERM_W                 = 2,
+  VM_PERM_R                 = 4,
+  VM_PERM_RWX               = 7,
+  VM_PERM_RW                = 6,
+  VM_PERM_RX                = 5,
+  VM_PERM_WX                = 3,
+  VM_PERM_DEFAULT           = 7,
   VM_PERM_FORCE_ENUM_32_BIT = 2147483647,
+ #else
+  VM_PERM_X                 = 1,
+  VM_PERM_W                 = 2,
+  VM_PERM_R                 = 4,
+  VM_PERM_RWX               = 7,
+  VM_PERM_RW                = 6,
+  VM_PERM_RX                = 5,
+  VM_PERM_WX                = 3,
+  VM_PERM_DEFAULT           = 7,
+  VM_PERM_TYPE_END          = 8,
+  VM_PERM_FORCE_ENUM_32_BIT = 2147483647,
+#endif
 };
 
 enum __anon_VMShare_t {
-  VM_SHARE_NONE = 0,
-  VM_SHARE_OUTER = 2,
-  VM_SHARE_INNER = 3,
-  VM_SHARE_DEFAULT = 0,
-  VM_SHARE_PARTIAL = 4,
-  VM_SHARE_TYPE_END = 5,
+ #if QHYP_SDM855
+  VM_SHARE_NONE              = 0,
+  VM_SHARE_OUTER             = 2,
+  VM_SHARE_INNER             = 3,
+  VM_SHARE_DEFAULT           = 0,
   VM_SHARE_FORCE_ENUM_32_BIT = 2147483647,
+ #else
+  VM_SHARE_NONE              = 0,
+  VM_SHARE_OUTER             = 2,
+  VM_SHARE_INNER             = 3,
+  VM_SHARE_DEFAULT           = 0,
+  VM_SHARE_PARTIAL           = 4,
+  VM_SHARE_TYPE_END          = 5,
+  VM_SHARE_FORCE_ENUM_32_BIT = 2147483647,
+#endif
 };
 
 enum __anon_VMCache_t {
-  VM_CACHE_DEVICE_nGnRnE = 0,
-  VM_CACHE_DEVICE_nGnRE = 1,
-  VM_CACHE_DEVICE_nGRE = 2,
-  VM_CACHE_DEVICE_GRE = 3,
+ #if QHYP_SDM855
+  VM_CACHE_DEVICE_nGnRnE     = 0,
+  VM_CACHE_DEVICE_nGnRE      = 1,
+  VM_CACHE_DEVICE_nGRE       = 2,
+  VM_CACHE_DEVICE_GRE        = 3,
+  VM_CACHE_OUTER_NC_INNER_NC = 5,
+  VM_CACHE_OUTER_NC_INNER_WT = 6,
+  VM_CACHE_OUTER_NC_INNER_WB = 7,
+  VM_CACHE_OUTER_WT_INNER_NC = 9,
+  VM_CACHE_OUTER_WT_INNER_WT = 10,
+  VM_CACHE_OUTER_WT_INNER_WB = 11,
+  VM_CACHE_OUTER_WB_INNER_NC = 13,
+  VM_CACHE_OUTER_WB_INNER_WT = 14,
+  VM_CACHE_OUTER_WB_INNER_WB = 15,
+  VM_CACHE_DEFAULT = 15,
+  VM_CACHE_FORCE_ENUM_32_BIT = 2147483647,
+ #else
+  VM_CACHE_DEVICE_nGnRnE     = 0,
+  VM_CACHE_DEVICE_nGnRE      = 1,
+  VM_CACHE_DEVICE_nGRE       = 2,
+  VM_CACHE_DEVICE_GRE        = 3,
   VM_CACHE_OUTER_NC_INNER_NC = 5,
   VM_CACHE_OUTER_NC_INNER_WT = 6,
   VM_CACHE_OUTER_NC_INNER_WB = 7,
@@ -1378,6 +1668,7 @@ enum __anon_VMCache_t {
   VM_CACHE_PARTIAL = 16,
   VM_CACHE_TYPE_END = 17,
   VM_CACHE_FORCE_ENUM_32_BIT = 2147483647,
+#endif
 };
 
 enum __anon_VMFlags_t {
@@ -3189,11 +3480,19 @@ _Static_assert(__builtin_offsetof(struct __anon_ACPI_HEADER, CreatorRevision) ==
 typedef struct __anon_ACPI_HEADER ACPI_HEADER;
 
 struct __anon_XSDT_ACPI_TABLE {
-  ACPI_HEADER header;
-  UINT64 *description_header[1];
-} __attribute__((packed));
+  ACPI_HEADER    header;
+ #if QHYP_SDM855
+  UINT64         *description_header[];
+ #else
+  UINT64         *description_header[1];
+ #endif
+} __attribute__ ((packed));
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct __anon_XSDT_ACPI_TABLE) == 0x24, "__anon_XSDT_ACPI_TABLE");
+#else
 _Static_assert(sizeof(struct __anon_XSDT_ACPI_TABLE) == 0x2c, "__anon_XSDT_ACPI_TABLE");
+#endif
 
 _Static_assert(__builtin_offsetof(struct __anon_XSDT_ACPI_TABLE, header) == 0x0, "__anon_XSDT_ACPI_TABLE.header");
 
@@ -4391,11 +4690,19 @@ enum __anon_155ea {
 typedef enum smmu_arch_type smmu_arch_type_t;
 
 struct SMMUBPAttrCtrlConfigEntry_t {
-  ACVirtualMachineId clientVMID;
-  uint32 uMaskedSIDs[11];
+  ACVirtualMachineId    clientVMID;
+ #if QHYP_SDM855
+  uint32                uMaskedSIDs[10];
+ #else
+  uint32                uMaskedSIDs[11];
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct SMMUBPAttrCtrlConfigEntry_t) == 0x2c, "SMMUBPAttrCtrlConfigEntry_t");
+#else
 _Static_assert(sizeof(struct SMMUBPAttrCtrlConfigEntry_t) == 0x30, "SMMUBPAttrCtrlConfigEntry_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct SMMUBPAttrCtrlConfigEntry_t, clientVMID) == 0x0, "SMMUBPAttrCtrlConfigEntry_t.clientVMID");
 
@@ -4406,18 +4713,26 @@ typedef struct SMMUBPAttrCtrlConfigEntry_t SMMUBPAttrCtrlConfigEntry_t;
 typedef enum SMMUCtxBankType SMMUCtxBankType;
 
 struct SMMUCtxBankConfigEntry_t {
-  ACVirtualMachineId clientVMID;
-  uint8 interruptIndex;
-  uint8 Valid;
-  uint8 secure;
-  SMMUCtxBankType eCBType;
-  uint8 uS2NestedCBIndex;
-  uint8 uIPABitWidth;
-  uint16 uNumCfgSIDs;
-  uint32 uMaskedSIDs[32];
+  ACVirtualMachineId    clientVMID;
+  uint8                 interruptIndex;
+  uint8                 Valid;
+  uint8                 secure;
+  SMMUCtxBankType       eCBType;
+  uint8                 uS2NestedCBIndex;
+  uint8                 uIPABitWidth;
+  uint16                uNumCfgSIDs;
+ #if QHYP_SDM855
+  uint32                uMaskedSIDs[30];
+ #else
+  uint32                uMaskedSIDs[32];
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct SMMUCtxBankConfigEntry_t) == 0x88, "SMMUCtxBankConfigEntry_t");
+#else
 _Static_assert(sizeof(struct SMMUCtxBankConfigEntry_t) == 0x90, "SMMUCtxBankConfigEntry_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct SMMUCtxBankConfigEntry_t, clientVMID) == 0x0, "SMMUCtxBankConfigEntry_t.clientVMID");
 
@@ -4440,20 +4755,32 @@ _Static_assert(__builtin_offsetof(struct SMMUCtxBankConfigEntry_t, uMaskedSIDs) 
 typedef struct SMMUCtxBankConfigEntry_t SMMUCtxBankConfigEntry_t;
 
 struct SMMUDeviceConfigEntry_t {
-  SMMUAddr_t baseVirtAddr;
-  const char szDevName[12];
-  smmu_arch_type_t smmuArch;
-  uint8 numNonSecureCBs;
-  uint8 numSecureCBs;
-  uint16 numSMRGroupOverride;
-  uint8 numCBGroupOverride;
-  uint8 numIRPTOverride;
-  uint16 secureMastersList[20];
-  SMMUBPAttrCtrlConfigEntry_t BPAttrCtrlConfigEntry[4];
-  SMMUCtxBankConfigEntry_t ctxBankConfigEntry[128];
+  SMMUAddr_t                     baseVirtAddr;
+  const char                     szDevName[12];
+  smmu_arch_type_t               smmuArch;
+  uint8                          numNonSecureCBs;
+  uint8                          numSecureCBs;
+  uint16                         numSMRGroupOverride;
+  uint8                          numCBGroupOverride;
+  uint8                          numIRPTOverride;
+ #if QHYP_SDM855
+  uint16                         secureMastersList[21];
+ #else
+  uint16                         secureMastersList[20];
+ #endif
+  SMMUBPAttrCtrlConfigEntry_t    BPAttrCtrlConfigEntry[4];
+ #if QHYP_SDM855
+  SMMUCtxBankConfigEntry_t       ctxBankConfigEntry[80];
+ #else
+  SMMUCtxBankConfigEntry_t       ctxBankConfigEntry[128];
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct SMMUDeviceConfigEntry_t) == 0x2b74, "SMMUDeviceConfigEntry_t");
+#else
 _Static_assert(sizeof(struct SMMUDeviceConfigEntry_t) == 0x4904, "SMMUDeviceConfigEntry_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct SMMUDeviceConfigEntry_t, baseVirtAddr) == 0x0, "SMMUDeviceConfigEntry_t.baseVirtAddr");
 
@@ -4475,7 +4802,11 @@ _Static_assert(__builtin_offsetof(struct SMMUDeviceConfigEntry_t, secureMastersL
 
 _Static_assert(__builtin_offsetof(struct SMMUDeviceConfigEntry_t, BPAttrCtrlConfigEntry) == 0x44, "SMMUDeviceConfigEntry_t.BPAttrCtrlConfigEntry");
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct SMMUDeviceConfigEntry_t, ctxBankConfigEntry) == 0xf4, "SMMUDeviceConfigEntry_t.ctxBankConfigEntry");
+#else
 _Static_assert(__builtin_offsetof(struct SMMUDeviceConfigEntry_t, ctxBankConfigEntry) == 0x104, "SMMUDeviceConfigEntry_t.ctxBankConfigEntry");
+#endif
 
 struct __anon_15d3c {
   unsigned int NUMSMRG : 8;
@@ -4782,25 +5113,47 @@ _Static_assert(__builtin_offsetof(struct __anon_region_t, end) == 0x8, "__anon_r
 typedef struct __anon_region_t region_t;
 
 struct __anon_pil_env_state_t {
-  uint32 temp;
+ #if QHYP_SDM1000
+  uint32    temp;
+ #endif
 };
 
+#if QHYP_SDM855
+//
+// Empty in stock (size 0); only used as the zero-length env_state array.
+//
+#else
 _Static_assert(sizeof(struct __anon_pil_env_state_t) == 0x4, "__anon_pil_env_state_t");
+#endif
 
+#if QHYP_SDM855
+#else
 _Static_assert(__builtin_offsetof(struct __anon_pil_env_state_t, temp) == 0x0, "__anon_pil_env_state_t.temp");
+#endif
 
 typedef struct __anon_pil_env_state_t pil_env_state_t;
 
 struct __anon_pil_state_vars_t {
-  PILSource es;
-  ElfFile ef;
-  uintptr_t paddr_start;
-  uintptr_t paddr_end;
-  region_t mem;
-  pil_env_state_t env_state;
+  PILSource          es;
+  ElfFile            ef;
+  uintptr_t          paddr_start;
+  uintptr_t          paddr_end;
+  region_t           mem;
+ #if QHYP_SDM855
+  //
+  // Empty in this build; the MSVC ABI would give an empty struct 4 bytes.
+  //
+  pil_env_state_t    env_state[0];
+ #else
+  pil_env_state_t    env_state;
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct __anon_pil_state_vars_t) == 0x90, "__anon_pil_state_vars_t");
+#else
 _Static_assert(sizeof(struct __anon_pil_state_vars_t) == 0x98, "__anon_pil_state_vars_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct __anon_pil_state_vars_t, es) == 0x0, "__anon_pil_state_vars_t.es");
 
@@ -4821,9 +5174,32 @@ typedef struct PIL_s _PIL;
 typedef struct secboot_auth_info_type secboot_auth_info_type;
 
 struct __anon_pil_cfg_t {
-  unsigned int sw_id;
-  int (*get_rollback_ver)(_PIL *, uint32_t, const secboot_auth_info_type *, uint32_t *);
-  int (*set_rollback_ver)(_PIL *, uint32_t, const secboot_auth_info_type *, uint32_t);
+  unsigned int    sw_id;
+ #if QHYP_SDM855
+  int             (*get_rollback_ver)(
+    _PIL *,
+    uint32_t,
+    uint32_t *
+    );
+  int             (*set_rollback_ver)(
+    _PIL *,
+    uint32_t,
+    uint32_t
+    );
+ #else
+  int             (*get_rollback_ver)(
+    _PIL *,
+    uint32_t,
+    const secboot_auth_info_type *,
+    uint32_t *
+    );
+  int             (*set_rollback_ver)(
+    _PIL *,
+    uint32_t,
+    const secboot_auth_info_type *,
+    uint32_t
+    );
+ #endif
 };
 
 _Static_assert(sizeof(struct __anon_pil_cfg_t) == 0x18, "__anon_pil_cfg_t");
@@ -4841,11 +5217,19 @@ struct PIL_s {
   pil_cfg_t cfg;
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct PIL_s) == 0xa8, "PIL_s");
+#else
 _Static_assert(sizeof(struct PIL_s) == 0xb0, "PIL_s");
+#endif
 
 _Static_assert(__builtin_offsetof(struct PIL_s, state_vars) == 0x0, "PIL_s.state_vars");
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct PIL_s, cfg) == 0x90, "PIL_s.cfg");
+#else
 _Static_assert(__builtin_offsetof(struct PIL_s, cfg) == 0x98, "PIL_s.cfg");
+#endif
 
 typedef enum __anon_tz_pil_proc_e_type tz_pil_proc_e_type;
 
@@ -4909,13 +5293,25 @@ struct PILSubsys_s {
   pilsubsys_state_vars_t state_vars;
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct PILSubsys_s) == 0xe8, "PILSubsys_s");
+#else
 _Static_assert(sizeof(struct PILSubsys_s) == 0xf0, "PILSubsys_s");
+#endif
 
 _Static_assert(__builtin_offsetof(struct PILSubsys_s, parent) == 0x0, "PILSubsys_s.parent");
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct PILSubsys_s, cfg) == 0xa8, "PILSubsys_s.cfg");
+#else
 _Static_assert(__builtin_offsetof(struct PILSubsys_s, cfg) == 0xb0, "PILSubsys_s.cfg");
+#endif
 
+#if QHYP_SDM855
+_Static_assert (__builtin_offsetof (struct PILSubsys_s, state_vars) == 0xe0, "PILSubsys_s.state_vars");
+#else
 _Static_assert(__builtin_offsetof(struct PILSubsys_s, state_vars) == 0xe8, "PILSubsys_s.state_vars");
+#endif
 
 struct secboot_code_hash_info_type {
   uintnt code_address;
@@ -5052,17 +5448,30 @@ _Static_assert(__builtin_offsetof(struct secboot_auth_info_type, root_hash) == 0
 _Static_assert(__builtin_offsetof(struct secboot_auth_info_type, app_id) == 0x124, "secboot_auth_info_type.app_id");
 
 enum __anon_191c8 {
-  CLOCK_PROCESSOR_LPASS = 0,
-  CLOCK_PROCESSOR_MODEM = 1,
-  CLOCK_PROCESSOR_WCN = 2,
-  CLOCK_PROCESSOR_MAPLE = 3,
-  CLOCK_PROCESSOR_BCSS = 4,
-  CLOCK_PROCESSOR_RPM = 5,
-  CLOCK_PROCESSOR_SSC = 6,
-  CLOCK_PROCESSOR_SPSS = 7,
+ #if QHYP_SDM855
+  CLOCK_PROCESSOR_LPASS  = 0,
+  CLOCK_PROCESSOR_MODEM  = 1,
+  CLOCK_PROCESSOR_WCN    = 2,
+  CLOCK_PROCESSOR_MAPLE  = 3,
+  CLOCK_PROCESSOR_BCSS   = 4,
+  CLOCK_PROCESSOR_RPM    = 5,
+  CLOCK_PROCESSOR_SSC    = 6,
+  CLOCK_PROCESSOR_SPSS   = 7,
+  CLOCK_PROCESSOR_TURING = 8,
+  CLOCK_PROCESSOR_AOP    = 9,
+ #else
+  CLOCK_PROCESSOR_LPASS  = 0,
+  CLOCK_PROCESSOR_MODEM  = 1,
+  CLOCK_PROCESSOR_WCN    = 2,
+  CLOCK_PROCESSOR_MAPLE  = 3,
+  CLOCK_PROCESSOR_BCSS   = 4,
+  CLOCK_PROCESSOR_RPM    = 5,
+  CLOCK_PROCESSOR_SSC    = 6,
+  CLOCK_PROCESSOR_SPSS   = 7,
   CLOCK_PROCESSOR_TURING = 8,
   CLOCK_PROCESSOR_AOP = 9,
   CLOCK_PROCESSOR_NPU = 10,
+#endif
 };
 
 enum ElfStatus {
@@ -5195,81 +5604,179 @@ union __anon_215a8 {
 _Static_assert(sizeof(union __anon_215a8) == 0x4, "__anon_215a8");
 
 enum __anon_HAL_vmidmt_InstanceType {
-  HAL_VMIDMT_CRYPTO0_AXI = 0,
-  HAL_VMIDMT_CRYPTO1_AXI = 1,
-  HAL_VMIDMT_CRYPTO0_BAM = 2,
-  HAL_VMIDMT_CRYPTO0_CRYPTO = 2,
-  HAL_VMIDMT_CRYPTO1_BAM = 3,
-  HAL_VMIDMT_DEHR = 4,
-  HAL_VMIDMT_DEHR_BIMC_WRAPPER = 4,
-  HAL_VMIDMT_LPASS_DM = 5,
-  HAL_VMIDMT_LPASS_LPAIF = 6,
-  HAL_VMIDMT_LPASS_MIDI = 7,
-  HAL_VMIDMT_LPASS_Q6AHB = 8,
-  HAL_VMIDMT_LPASS_Q6AXI = 9,
-  HAL_VMIDMT_LPASS_RESAMPLER = 10,
-  HAL_VMIDMT_LPASS_SLIMBUS = 11,
-  HAL_VMIDMT_CAMERA_SS = 12,
-  HAL_VMIDMT_CAMSS_VBIF_JPEG = 13,
-  HAL_VMIDMT_CAMSS_VBIF_VFE = 14,
-  HAL_VMIDMT_MMSS_DDR = 15,
-  HAL_VMIDMT_OCMEM = 16,
-  HAL_VMIDMT_OXILI = 17,
-  HAL_VMIDMT_VENUS_CPUSS = 18,
-  HAL_VMIDMT_VENUS_VBIF = 19,
-  HAL_VMIDMT_MSS_A2BAM = 20,
-  HAL_VMIDMT_MSS_NAV_CE = 21,
-  HAL_VMIDMT_MSS_Q6 = 22,
-  HAL_VMIDMT_BAM_DMA = 23,
-  HAL_VMIDMT_BAM_BLSP1_DMA = 24,
-  HAL_VMIDMT_BLSP1_BLSP_BAM = 24,
-  HAL_VMIDMT_QUPV3_0 = 24,
-  HAL_VMIDMT_QUPV3_WEST = 24,
-  HAL_VMIDMT_BAM_BLSP2_DMA = 25,
-  HAL_VMIDMT_BLSP2_BLSP_BAM = 25,
-  HAL_VMIDMT_QUPV3_1 = 25,
-  HAL_VMIDMT_QUPV3_EAST1 = 25,
-  HAL_VMIDMT_BAM_SDCC1 = 26,
-  HAL_VMIDMT_BAM_SDCC2 = 27,
-  HAL_VMIDMT_BAM_SDCC3 = 28,
-  HAL_VMIDMT_BAM_SDCC4 = 29,
-  HAL_VMIDMT_SDC_SDCC4_BAM = 29,
-  HAL_VMIDMT_TSIF = 30,
-  HAL_VMIDMT_USB1_HS = 31,
-  HAL_VMIDMT_USB2_HSIC = 32,
-  HAL_VMIDMT_QDSS_VMIDDAP = 33,
-  HAL_VMIDMT_QDSS_VMIDETR = 34,
-  HAL_VMIDMT_RPM_MSGRAM = 35,
-  HAL_VMIDMT_RPM = 35,
-  HAL_VMIDMT_AOP = 35,
-  HAL_VMIDMT_SPDM_WRAPPER = 36,
-  HAL_VMIDMT_USB30 = 37,
-  HAL_VMIDMT_PRONTO = 38,
-  HAL_VMIDMT_QPIC_BAM = 39,
-  HAL_VMIDMT_QPIC = 39,
-  HAL_VMIDMT_IPA = 40,
-  HAL_VMIDMT_IPA_0_IPA = 40,
-  HAL_VMIDMT_IPA_WRAPPER = 40,
-  HAL_VMIDMT_APCS = 41,
-  HAL_VMIDMT_CRYPTO2_AXI = 42,
-  HAL_VMIDMT_CRYPTO2_BAM = 43,
-  HAL_VMIDMT_EMAC = 44,
-  HAL_VMIDMT_LPASS_HDMI = 45,
-  HAL_VMIDMT_LPASS_SPDIF = 46,
-  HAL_VMIDMT_VENUS_VBIF2 = 47,
-  HAL_VMIDMT_MMSS_VPU_MAPLE = 48,
-  HAL_VMIDMT_USB_HS_SEC = 49,
-  HAL_VMIDMT_SATA = 50,
-  HAL_VMIDMT_PCIE20 = 51,
-  HAL_VMIDMT_PCIE_0_PCIE20 = 51,
-  HAL_VMIDMT_PCIE0 = 52,
-  HAL_VMIDMT_PCIE1 = 53,
-  HAL_VMIDMT_USB3_HSIC = 54,
-  HAL_VMIDMT_UFS = 55,
-  HAL_VMIDMT_LPASS_SB1 = 56,
-  HAL_VMIDMT_SSC_BLSP_BAM = 57,
-  HAL_VMIDMT_SSC_SSC_BLSP_BAM = 57,
-  HAL_VMIDMT_SSC_QUPV3 = 57,
+ #if QHYP_SDM855
+  HAL_VMIDMT_CRYPTO0_AXI           = 0,
+  HAL_VMIDMT_CRYPTO1_AXI           = 1,
+  HAL_VMIDMT_CRYPTO0_BAM           = 2,
+  HAL_VMIDMT_CRYPTO0_CRYPTO        = 2,
+  HAL_VMIDMT_CRYPTO1_BAM           = 3,
+  HAL_VMIDMT_DEHR                  = 4,
+  HAL_VMIDMT_DEHR_BIMC_WRAPPER     = 4,
+  HAL_VMIDMT_LPASS_DM              = 5,
+  HAL_VMIDMT_LPASS_LPAIF           = 6,
+  HAL_VMIDMT_LPASS_MIDI            = 7,
+  HAL_VMIDMT_LPASS_Q6AHB           = 8,
+  HAL_VMIDMT_LPASS_Q6AXI           = 9,
+  HAL_VMIDMT_LPASS_RESAMPLER       = 10,
+  HAL_VMIDMT_LPASS_SLIMBUS         = 11,
+  HAL_VMIDMT_CAMERA_SS             = 12,
+  HAL_VMIDMT_CAMSS_VBIF_JPEG       = 13,
+  HAL_VMIDMT_CAMSS_VBIF_VFE        = 14,
+  HAL_VMIDMT_MMSS_DDR              = 15,
+  HAL_VMIDMT_OCMEM                 = 16,
+  HAL_VMIDMT_OXILI                 = 17,
+  HAL_VMIDMT_VENUS_CPUSS           = 18,
+  HAL_VMIDMT_VENUS_VBIF            = 19,
+  HAL_VMIDMT_MSS_A2BAM             = 20,
+  HAL_VMIDMT_MSS_NAV_CE            = 21,
+  HAL_VMIDMT_MSS_Q6                = 22,
+  HAL_VMIDMT_BAM_DMA               = 23,
+  HAL_VMIDMT_BAM_BLSP1_DMA         = 24,
+  HAL_VMIDMT_BLSP1_BLSP_BAM        = 24,
+  HAL_VMIDMT_QUPV3_0               = 24,
+  HAL_VMIDMT_QUPV3_WEST            = 24,
+  HAL_VMIDMT_BAM_BLSP2_DMA         = 25,
+  HAL_VMIDMT_BLSP2_BLSP_BAM        = 25,
+  HAL_VMIDMT_QUPV3_1               = 25,
+  HAL_VMIDMT_QUPV3_EAST1           = 25,
+  HAL_VMIDMT_BAM_SDCC1             = 26,
+  HAL_VMIDMT_BAM_SDCC2             = 27,
+  HAL_VMIDMT_BAM_SDCC3             = 28,
+  HAL_VMIDMT_BAM_SDCC4             = 29,
+  HAL_VMIDMT_SDC_SDCC4_BAM         = 29,
+  HAL_VMIDMT_TSIF                  = 30,
+  HAL_VMIDMT_USB1_HS               = 31,
+  HAL_VMIDMT_USB2_HSIC             = 32,
+  HAL_VMIDMT_QDSS_VMIDDAP          = 33,
+  HAL_VMIDMT_QDSS_VMIDETR          = 34,
+  HAL_VMIDMT_RPM_MSGRAM            = 35,
+  HAL_VMIDMT_RPM                   = 35,
+  HAL_VMIDMT_AOP                   = 35,
+  HAL_VMIDMT_SPDM_WRAPPER          = 36,
+  HAL_VMIDMT_USB30                 = 37,
+  HAL_VMIDMT_PRONTO                = 38,
+  HAL_VMIDMT_QPIC_BAM              = 39,
+  HAL_VMIDMT_QPIC                  = 39,
+  HAL_VMIDMT_IPA                   = 40,
+  HAL_VMIDMT_IPA_0_IPA             = 40,
+  HAL_VMIDMT_IPA_WRAPPER           = 40,
+  HAL_VMIDMT_APCS                  = 41,
+  HAL_VMIDMT_CRYPTO2_AXI           = 42,
+  HAL_VMIDMT_CRYPTO2_BAM           = 43,
+  HAL_VMIDMT_EMAC                  = 44,
+  HAL_VMIDMT_LPASS_HDMI            = 45,
+  HAL_VMIDMT_LPASS_SPDIF           = 46,
+  HAL_VMIDMT_VENUS_VBIF2           = 47,
+  HAL_VMIDMT_MMSS_VPU_MAPLE        = 48,
+  HAL_VMIDMT_USB_HS_SEC            = 49,
+  HAL_VMIDMT_SATA                  = 50,
+  HAL_VMIDMT_PCIE20                = 51,
+  HAL_VMIDMT_PCIE_0_PCIE20         = 51,
+  HAL_VMIDMT_PCIE0                 = 52,
+  HAL_VMIDMT_PCIE1                 = 53,
+  HAL_VMIDMT_USB3_HSIC             = 54,
+  HAL_VMIDMT_UFS                   = 55,
+  HAL_VMIDMT_LPASS_SB1             = 56,
+  HAL_VMIDMT_SSC_BLSP_BAM          = 57,
+  HAL_VMIDMT_SSC_SSC_BLSP_BAM      = 57,
+  HAL_VMIDMT_SSC_QUPV3             = 57,
+  HAL_VMIDMT_LPASS_SENSOR_BLSP_BAM = 58,
+  HAL_VMIDMT_SSC_SDC               = 59,
+  HAL_VMIDMT_LPASS_SSC_SDC         = 60,
+  HAL_VMIDMT_SPMI                  = 61,
+  HAL_VMIDMT_BAM_BLSP3_DMA         = 62,
+  HAL_VMIDMT_QUPV3_SOUTH           = 25,
+  HAL_VMIDMT_QUPV3_NORTH           = 24,
+  HAL_VMIDMT_QUPV3_2               = 62,
+  HAL_VMIDMT_QUPV3_EAST            = 62,
+  HAL_VMIDMT_QSPI                  = 63,
+  HAL_VMIDMT_LPASS_RXTX            = 64,
+  HAL_VMIDMT_LPASS_WSA             = 65,
+  HAL_VMIDMT_LPASS_VA              = 66,
+  HAL_VMIDMT_MSS_NAV               = 67,
+  HAL_VMIDMT_PCNOC_SNOC1           = 68,
+  HAL_VMIDMT_PCNOC_SNOC2           = 69,
+  HAL_VMIDMT_PCNOC_SNOC3           = 70,
+  HAL_VMIDMT_PCNOC_SNOC4           = 71,
+  HAL_VMIDMT_DEHR_BIMC             = 72,
+  HAL_VMIDMT_COUNT                 = 73,
+  HAL_VMIDMT_SIZE                  = 2147483647,
+ #else
+  HAL_VMIDMT_CRYPTO0_AXI           = 0,
+  HAL_VMIDMT_CRYPTO1_AXI           = 1,
+  HAL_VMIDMT_CRYPTO0_BAM           = 2,
+  HAL_VMIDMT_CRYPTO0_CRYPTO        = 2,
+  HAL_VMIDMT_CRYPTO1_BAM           = 3,
+  HAL_VMIDMT_DEHR                  = 4,
+  HAL_VMIDMT_DEHR_BIMC_WRAPPER     = 4,
+  HAL_VMIDMT_LPASS_DM              = 5,
+  HAL_VMIDMT_LPASS_LPAIF           = 6,
+  HAL_VMIDMT_LPASS_MIDI            = 7,
+  HAL_VMIDMT_LPASS_Q6AHB           = 8,
+  HAL_VMIDMT_LPASS_Q6AXI           = 9,
+  HAL_VMIDMT_LPASS_RESAMPLER       = 10,
+  HAL_VMIDMT_LPASS_SLIMBUS         = 11,
+  HAL_VMIDMT_CAMERA_SS             = 12,
+  HAL_VMIDMT_CAMSS_VBIF_JPEG       = 13,
+  HAL_VMIDMT_CAMSS_VBIF_VFE        = 14,
+  HAL_VMIDMT_MMSS_DDR              = 15,
+  HAL_VMIDMT_OCMEM                 = 16,
+  HAL_VMIDMT_OXILI                 = 17,
+  HAL_VMIDMT_VENUS_CPUSS           = 18,
+  HAL_VMIDMT_VENUS_VBIF            = 19,
+  HAL_VMIDMT_MSS_A2BAM             = 20,
+  HAL_VMIDMT_MSS_NAV_CE            = 21,
+  HAL_VMIDMT_MSS_Q6                = 22,
+  HAL_VMIDMT_BAM_DMA               = 23,
+  HAL_VMIDMT_BAM_BLSP1_DMA         = 24,
+  HAL_VMIDMT_BLSP1_BLSP_BAM        = 24,
+  HAL_VMIDMT_QUPV3_0               = 24,
+  HAL_VMIDMT_QUPV3_WEST            = 24,
+  HAL_VMIDMT_BAM_BLSP2_DMA         = 25,
+  HAL_VMIDMT_BLSP2_BLSP_BAM        = 25,
+  HAL_VMIDMT_QUPV3_1               = 25,
+  HAL_VMIDMT_QUPV3_EAST1           = 25,
+  HAL_VMIDMT_BAM_SDCC1             = 26,
+  HAL_VMIDMT_BAM_SDCC2             = 27,
+  HAL_VMIDMT_BAM_SDCC3             = 28,
+  HAL_VMIDMT_BAM_SDCC4             = 29,
+  HAL_VMIDMT_SDC_SDCC4_BAM         = 29,
+  HAL_VMIDMT_TSIF                  = 30,
+  HAL_VMIDMT_USB1_HS               = 31,
+  HAL_VMIDMT_USB2_HSIC             = 32,
+  HAL_VMIDMT_QDSS_VMIDDAP          = 33,
+  HAL_VMIDMT_QDSS_VMIDETR          = 34,
+  HAL_VMIDMT_RPM_MSGRAM            = 35,
+  HAL_VMIDMT_RPM                   = 35,
+  HAL_VMIDMT_AOP                   = 35,
+  HAL_VMIDMT_SPDM_WRAPPER          = 36,
+  HAL_VMIDMT_USB30                 = 37,
+  HAL_VMIDMT_PRONTO                = 38,
+  HAL_VMIDMT_QPIC_BAM              = 39,
+  HAL_VMIDMT_QPIC                  = 39,
+  HAL_VMIDMT_IPA                   = 40,
+  HAL_VMIDMT_IPA_0_IPA             = 40,
+  HAL_VMIDMT_IPA_WRAPPER           = 40,
+  HAL_VMIDMT_APCS                  = 41,
+  HAL_VMIDMT_CRYPTO2_AXI           = 42,
+  HAL_VMIDMT_CRYPTO2_BAM           = 43,
+  HAL_VMIDMT_EMAC                  = 44,
+  HAL_VMIDMT_LPASS_HDMI            = 45,
+  HAL_VMIDMT_LPASS_SPDIF           = 46,
+  HAL_VMIDMT_VENUS_VBIF2           = 47,
+  HAL_VMIDMT_MMSS_VPU_MAPLE        = 48,
+  HAL_VMIDMT_USB_HS_SEC            = 49,
+  HAL_VMIDMT_SATA                  = 50,
+  HAL_VMIDMT_PCIE20                = 51,
+  HAL_VMIDMT_PCIE_0_PCIE20         = 51,
+  HAL_VMIDMT_PCIE0                 = 52,
+  HAL_VMIDMT_PCIE1                 = 53,
+  HAL_VMIDMT_USB3_HSIC             = 54,
+  HAL_VMIDMT_UFS                   = 55,
+  HAL_VMIDMT_LPASS_SB1             = 56,
+  HAL_VMIDMT_SSC_BLSP_BAM          = 57,
+  HAL_VMIDMT_SSC_SSC_BLSP_BAM      = 57,
+  HAL_VMIDMT_SSC_QUPV3             = 57,
   HAL_VMIDMT_LPASS_SENSOR_BLSP_BAM = 58,
   HAL_VMIDMT_SSC_SDC = 59,
   HAL_VMIDMT_LPASS_SSC_SDC = 60,
@@ -5290,6 +5797,7 @@ enum __anon_HAL_vmidmt_InstanceType {
   HAL_VMIDMT_PCNOC_SNOC4 = 70,
   HAL_VMIDMT_COUNT = 71,
   HAL_VMIDMT_SIZE = 2147483647,
+#endif
 };
 
 typedef enum __anon_HAL_vmidmt_InstanceType HAL_vmidmt_InstanceType;
@@ -6266,6 +6774,25 @@ _Static_assert(__builtin_offsetof(struct __anon_ACDestinationInfo, eDestinationV
 
 _Static_assert(__builtin_offsetof(struct __anon_ACDestinationInfo, uPermission) == 0x4, "__anon_ACDestinationInfo.uPermission");
 
+#if QHYP_SDM855
+struct PILMemProtector_s {
+  int          (*protect)(
+    struct PILMemProtector_s *,
+    uintptr_t,
+    size_t
+    );
+  uintptr_t    start;
+  uintptr_t    end;
+};
+
+_Static_assert (sizeof (struct PILMemProtector_s) == 0x18, "PILMemProtector_s");
+
+_Static_assert(__builtin_offsetof(struct PILMemProtector_s, protect) == 0x0, "PILMemProtector_s.protect");
+
+_Static_assert (__builtin_offsetof (struct PILMemProtector_s, start) == 0x8, "PILMemProtector_s.start");
+
+_Static_assert (__builtin_offsetof (struct PILMemProtector_s, end) == 0x10, "PILMemProtector_s.end");
+#else
 struct PILMemProtector_s {
   int (*protect)(struct PILMemProtector_s *, uintptr_t, size_t, uintptr_t *);
   uintptr_t start_va;
@@ -6282,6 +6809,7 @@ _Static_assert(__builtin_offsetof(struct PILMemProtector_s, start_va) == 0x8, "P
 _Static_assert(__builtin_offsetof(struct PILMemProtector_s, start) == 0x10, "PILMemProtector_s.start");
 
 _Static_assert(__builtin_offsetof(struct PILMemProtector_s, end) == 0x18, "PILMemProtector_s.end");
+#endif
 
 typedef struct PILMemProtector_s PILMemProtector;
 
@@ -6291,7 +6819,11 @@ struct __anon_PILSourceNS {
   PILMemProtector mdt_protect;
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct __anon_PILSourceNS) == 0x30, "__anon_PILSourceNS");
+#else
 _Static_assert(sizeof(struct __anon_PILSourceNS) == 0x38, "__anon_PILSourceNS");
+#endif
 
 _Static_assert(__builtin_offsetof(struct __anon_PILSourceNS, elfSource) == 0x0, "__anon_PILSourceNS.elfSource");
 
@@ -7177,10 +7709,18 @@ _Static_assert(__builtin_offsetof(struct smmu_tlb_info_s, max_tc1_bfb) == 0x8, "
 _Static_assert(__builtin_offsetof(struct smmu_tlb_info_s, max_tc2_bfb) == 0xc, "smmu_tlb_info_s.max_tc2_bfb");
 
 struct SMMU_CBIntrInfo_t {
-  uint32 aCBIntrInfo[24];
+ #if QHYP_SDM855
+  uint32    aCBIntrInfo[25];
+ #else
+  uint32    aCBIntrInfo[24];
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct SMMU_CBIntrInfo_t) == 0x64, "SMMU_CBIntrInfo_t");
+#else
 _Static_assert(sizeof(struct SMMU_CBIntrInfo_t) == 0x60, "SMMU_CBIntrInfo_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct SMMU_CBIntrInfo_t, aCBIntrInfo) == 0x0, "SMMU_CBIntrInfo_t.aCBIntrInfo");
 
@@ -7291,12 +7831,20 @@ struct __anon_3741d {
 _Static_assert(sizeof(struct __anon_3741d) == 0x4, "__anon_3741d");
 
 struct SMMU_MMUContext_t {
-  uint32 uNumCtxt;
-  boolean bInit;
-  uint32 aCtxtList[128];
+  uint32     uNumCtxt;
+  boolean    bInit;
+ #if QHYP_SDM855
+  uint32     aCtxtList[80];
+ #else
+  uint32     aCtxtList[128];
+ #endif
 };
 
+#if QHYP_SDM855
+_Static_assert (sizeof (struct SMMU_MMUContext_t) == 0x148, "SMMU_MMUContext_t");
+#else
 _Static_assert(sizeof(struct SMMU_MMUContext_t) == 0x208, "SMMU_MMUContext_t");
+#endif
 
 _Static_assert(__builtin_offsetof(struct SMMU_MMUContext_t, uNumCtxt) == 0x0, "SMMU_MMUContext_t.uNumCtxt");
 
@@ -8479,23 +9027,42 @@ _Static_assert(__builtin_offsetof(struct __anon_smem_funcs_type, alloc_ex) == 0x
 _Static_assert(__builtin_offsetof(struct __anon_smem_funcs_type, get_addr_ex) == 0x18, "__anon_smem_funcs_type.get_addr_ex");
 
 enum __anon_smem_host_type {
-  SMEM_APPS = 0,
-  SMEM_MODEM = 1,
-  SMEM_ADSP = 2,
-  SMEM_SSC = 3,
-  SMEM_WCN = 4,
-  SMEM_CDSP = 5,
-  SMEM_RPM = 6,
-  SMEM_TZ = 7,
-  SMEM_SPSS = 8,
-  SMEM_HYP = 9,
-  SMEM_NPU = 10,
-  SMEM_NUM_HOSTS = 11,
-  SMEM_Q6 = 2,
-  SMEM_RIVA = 4,
-  SMEM_RSVD5 = 5,
-  SMEM_COMMON_HOST = 65534,
+ #if QHYP_SDM855
+  SMEM_APPS         = 0,
+  SMEM_MODEM        = 1,
+  SMEM_ADSP         = 2,
+  SMEM_SSC          = 3,
+  SMEM_WCN          = 4,
+  SMEM_CDSP         = 5,
+  SMEM_RPM          = 6,
+  SMEM_TZ           = 7,
+  SMEM_SPSS         = 8,
+  SMEM_HYP          = 9,
+  SMEM_NUM_HOSTS    = 10,
+  SMEM_Q6           = 2,
+  SMEM_RIVA         = 4,
+  SMEM_RSVD5        = 5,
+  SMEM_COMMON_HOST  = 65534,
   SMEM_INVALID_HOST = 65535,
+ #else
+  SMEM_APPS         = 0,
+  SMEM_MODEM        = 1,
+  SMEM_ADSP         = 2,
+  SMEM_SSC          = 3,
+  SMEM_WCN          = 4,
+  SMEM_CDSP         = 5,
+  SMEM_RPM          = 6,
+  SMEM_TZ           = 7,
+  SMEM_SPSS         = 8,
+  SMEM_HYP          = 9,
+  SMEM_NPU          = 10,
+  SMEM_NUM_HOSTS    = 11,
+  SMEM_Q6           = 2,
+  SMEM_RIVA         = 4,
+  SMEM_RSVD5        = 5,
+  SMEM_COMMON_HOST  = 65534,
+  SMEM_INVALID_HOST = 65535,
+#endif
 };
 
 typedef enum __anon_smem_host_type smem_host_type;
@@ -9291,178 +9858,580 @@ _Static_assert(__builtin_offsetof(struct __anon_SpmiBusCfg_InternalChnlCfg, irqO
 _Static_assert(__builtin_offsetof(struct __anon_SpmiBusCfg_InternalChnlCfg, periphOwner) == 0x5, "__anon_SpmiBusCfg_InternalChnlCfg.periphOwner");
 
 enum __anon_ChipInfoIdType {
-  CHIPINFO_ID_UNKNOWN = 0,
-  CHIPINFO_ID_MDM1000 = 1,
-  CHIPINFO_ID_ESM6235 = 2,
-  CHIPINFO_ID_QSC6240 = 3,
-  CHIPINFO_ID_MSM6245 = 4,
-  CHIPINFO_ID_MSM6255 = 5,
-  CHIPINFO_ID_MSM6255A = 6,
-  CHIPINFO_ID_MSM6260 = 7,
-  CHIPINFO_ID_MSM6246 = 8,
-  CHIPINFO_ID_QSC6270 = 9,
-  CHIPINFO_ID_MSM6280 = 10,
-  CHIPINFO_ID_MSM6290 = 11,
-  CHIPINFO_ID_MSM7200 = 12,
-  CHIPINFO_ID_MSM7201 = 13,
-  CHIPINFO_ID_ESM7205 = 14,
-  CHIPINFO_ID_ESM7206 = 15,
-  CHIPINFO_ID_MSM7200A = 16,
-  CHIPINFO_ID_MSM7201A = 17,
-  CHIPINFO_ID_ESM7205A = 18,
-  CHIPINFO_ID_ESM7206A = 19,
-  CHIPINFO_ID_ESM7225 = 20,
-  CHIPINFO_ID_MSM7225 = 21,
-  CHIPINFO_ID_MSM7500 = 22,
-  CHIPINFO_ID_MSM7500A = 23,
-  CHIPINFO_ID_MSM7525 = 24,
-  CHIPINFO_ID_MSM7600 = 25,
-  CHIPINFO_ID_MSM7601 = 26,
-  CHIPINFO_ID_MSM7625 = 27,
-  CHIPINFO_ID_MSM7800 = 28,
-  CHIPINFO_ID_MDM8200 = 29,
-  CHIPINFO_ID_QSD8650 = 30,
-  CHIPINFO_ID_MDM8900 = 31,
-  CHIPINFO_ID_QST1000 = 32,
-  CHIPINFO_ID_QST1005 = 33,
-  CHIPINFO_ID_QST1100 = 34,
-  CHIPINFO_ID_QST1105 = 35,
-  CHIPINFO_ID_QST1500 = 40,
-  CHIPINFO_ID_QST1600 = 41,
-  CHIPINFO_ID_QST1700 = 42,
-  CHIPINFO_ID_QSD8250 = 36,
-  CHIPINFO_ID_QSD8550 = 37,
-  CHIPINFO_ID_QSD8850 = 38,
-  CHIPINFO_ID_MDM2000 = 39,
-  CHIPINFO_ID_MSM7227 = 43,
-  CHIPINFO_ID_MSM7627 = 44,
-  CHIPINFO_ID_QSC6165 = 45,
-  CHIPINFO_ID_QSC6175 = 46,
-  CHIPINFO_ID_QSC6185 = 47,
-  CHIPINFO_ID_QSC6195 = 48,
-  CHIPINFO_ID_QSC6285 = 49,
-  CHIPINFO_ID_QSC6295 = 50,
-  CHIPINFO_ID_QSC6695 = 51,
-  CHIPINFO_ID_ESM6246 = 52,
-  CHIPINFO_ID_ESM6290 = 53,
-  CHIPINFO_ID_ESC6270 = 54,
-  CHIPINFO_ID_ESC6240 = 55,
-  CHIPINFO_ID_MDM8220 = 56,
-  CHIPINFO_ID_MDM9200 = 57,
-  CHIPINFO_ID_MDM9600 = 58,
-  CHIPINFO_ID_MSM7630 = 59,
-  CHIPINFO_ID_MSM7230 = 60,
-  CHIPINFO_ID_ESM7227 = 61,
-  CHIPINFO_ID_MSM7625D1 = 62,
-  CHIPINFO_ID_MSM7225D1 = 63,
-  CHIPINFO_ID_QSD8250A = 64,
-  CHIPINFO_ID_QSD8650A = 65,
-  CHIPINFO_ID_MSM7625D2 = 66,
-  CHIPINFO_ID_MSM7227D1 = 67,
-  CHIPINFO_ID_MSM7627D1 = 68,
-  CHIPINFO_ID_MSM7627D2 = 69,
-  CHIPINFO_ID_MSM8260 = 70,
-  CHIPINFO_ID_MSM8660 = 71,
-  CHIPINFO_ID_MDM8200A = 72,
-  CHIPINFO_ID_QSC6155 = 73,
-  CHIPINFO_ID_MSM8255 = 74,
-  CHIPINFO_ID_MSM8655 = 75,
-  CHIPINFO_ID_ESC6295 = 76,
-  CHIPINFO_ID_MDM3000 = 77,
-  CHIPINFO_ID_MDM6200 = 78,
-  CHIPINFO_ID_MDM6600 = 79,
-  CHIPINFO_ID_MDM6210 = 80,
-  CHIPINFO_ID_MDM6610 = 81,
-  CHIPINFO_ID_QSD8672 = 82,
-  CHIPINFO_ID_MDM6215 = 83,
-  CHIPINFO_ID_MDM6615 = 84,
-  CHIPINFO_ID_APQ8055 = 85,
-  CHIPINFO_ID_APQ8060 = 86,
-  CHIPINFO_ID_MSM8960 = 87,
-  CHIPINFO_ID_MSM7225A = 88,
-  CHIPINFO_ID_MSM7625A = 89,
-  CHIPINFO_ID_MSM7227A = 90,
-  CHIPINFO_ID_MSM7627A = 91,
-  CHIPINFO_ID_ESM7227A = 92,
-  CHIPINFO_ID_QSC6195D2 = 93,
-  CHIPINFO_ID_FSM9200 = 94,
-  CHIPINFO_ID_FSM9800 = 95,
-  CHIPINFO_ID_MSM7225AD1 = 96,
-  CHIPINFO_ID_MSM7227AD1 = 97,
-  CHIPINFO_ID_MSM7225AA = 98,
-  CHIPINFO_ID_MSM7225AAD1 = 99,
-  CHIPINFO_ID_MSM7625AA = 100,
-  CHIPINFO_ID_MSM7227AA = 101,
-  CHIPINFO_ID_MSM7227AAD1 = 102,
-  CHIPINFO_ID_MSM7627AA = 103,
-  CHIPINFO_ID_MDM9615 = 104,
-  CHIPINFO_ID_MDM9615M = 104,
-  CHIPINFO_ID_MDM8215 = 106,
-  CHIPINFO_ID_MDM9215 = 107,
-  CHIPINFO_ID_MDM9215M = 107,
-  CHIPINFO_ID_APQ8064 = 109,
-  CHIPINFO_ID_QSC6270D1 = 110,
-  CHIPINFO_ID_QSC6240D1 = 111,
-  CHIPINFO_ID_ESC6270D1 = 112,
-  CHIPINFO_ID_ESC6240D1 = 113,
-  CHIPINFO_ID_MDM6270 = 114,
-  CHIPINFO_ID_MDM6270D1 = 115,
-  CHIPINFO_ID_MSM8930 = 116,
-  CHIPINFO_ID_MSM8630 = 117,
-  CHIPINFO_ID_MSM8230 = 118,
-  CHIPINFO_ID_APQ8030 = 119,
-  CHIPINFO_ID_MSM8627 = 120,
-  CHIPINFO_ID_MSM8227 = 121,
-  CHIPINFO_ID_MSM8660A = 122,
-  CHIPINFO_ID_MSM8260A = 123,
-  CHIPINFO_ID_APQ8060A = 124,
-  CHIPINFO_ID_MPQ8062 = 125,
-  CHIPINFO_ID_MSM8974 = 126,
-  CHIPINFO_ID_MSM8225 = 127,
-  CHIPINFO_ID_MSM8225D1 = 128,
-  CHIPINFO_ID_MSM8625 = 129,
-  CHIPINFO_ID_MPQ8064 = 130,
-  CHIPINFO_ID_MSM7225AB = 131,
-  CHIPINFO_ID_MSM7225ABD1 = 132,
-  CHIPINFO_ID_MSM7625AB = 133,
-  CHIPINFO_ID_MDM9625 = 134,
-  CHIPINFO_ID_MSM7125A = 135,
-  CHIPINFO_ID_MSM7127A = 136,
-  CHIPINFO_ID_MSM8125AB = 137,
-  CHIPINFO_ID_MSM8960AB = 138,
-  CHIPINFO_ID_APQ8060AB = 139,
-  CHIPINFO_ID_MSM8260AB = 140,
-  CHIPINFO_ID_MSM8660AB = 141,
-  CHIPINFO_ID_MSM8930AA = 142,
-  CHIPINFO_ID_MSM8630AA = 143,
-  CHIPINFO_ID_MSM8230AA = 144,
-  CHIPINFO_ID_MSM8626 = 145,
-  CHIPINFO_ID_MPQ8092 = 146,
-  CHIPINFO_ID_MSM8610 = 147,
-  CHIPINFO_ID_MDM8225 = 148,
-  CHIPINFO_ID_MDM9225 = 149,
-  CHIPINFO_ID_MDM9225M = 150,
-  CHIPINFO_ID_MDM8225M = 151,
-  CHIPINFO_ID_MDM9625M = 152,
-  CHIPINFO_ID_APQ8064_V2PRIME = 153,
-  CHIPINFO_ID_MSM8930AB = 154,
-  CHIPINFO_ID_MSM8630AB = 155,
-  CHIPINFO_ID_MSM8230AB = 156,
-  CHIPINFO_ID_APQ8030AB = 157,
-  CHIPINFO_ID_MSM8226 = 158,
-  CHIPINFO_ID_MSM8526 = 159,
-  CHIPINFO_ID_APQ8030AA = 160,
-  CHIPINFO_ID_MSM8110 = 161,
-  CHIPINFO_ID_MSM8210 = 162,
-  CHIPINFO_ID_MSM8810 = 163,
-  CHIPINFO_ID_MSM8212 = 164,
-  CHIPINFO_ID_MSM8612 = 165,
-  CHIPINFO_ID_MSM8112 = 166,
-  CHIPINFO_ID_MSM8125 = 167,
-  CHIPINFO_ID_MSM8225Q = 168,
-  CHIPINFO_ID_MSM8625Q = 169,
-  CHIPINFO_ID_MSM8125Q = 170,
-  CHIPINFO_ID_MDM9310 = 171,
+ #if QHYP_SDM855
+  CHIPINFO_ID_UNKNOWN            = 0,
+  CHIPINFO_ID_MDM1000            = 1,
+  CHIPINFO_ID_ESM6235            = 2,
+  CHIPINFO_ID_QSC6240            = 3,
+  CHIPINFO_ID_MSM6245            = 4,
+  CHIPINFO_ID_MSM6255            = 5,
+  CHIPINFO_ID_MSM6255A           = 6,
+  CHIPINFO_ID_MSM6260            = 7,
+  CHIPINFO_ID_MSM6246            = 8,
+  CHIPINFO_ID_QSC6270            = 9,
+  CHIPINFO_ID_MSM6280            = 10,
+  CHIPINFO_ID_MSM6290            = 11,
+  CHIPINFO_ID_MSM7200            = 12,
+  CHIPINFO_ID_MSM7201            = 13,
+  CHIPINFO_ID_ESM7205            = 14,
+  CHIPINFO_ID_ESM7206            = 15,
+  CHIPINFO_ID_MSM7200A           = 16,
+  CHIPINFO_ID_MSM7201A           = 17,
+  CHIPINFO_ID_ESM7205A           = 18,
+  CHIPINFO_ID_ESM7206A           = 19,
+  CHIPINFO_ID_ESM7225            = 20,
+  CHIPINFO_ID_MSM7225            = 21,
+  CHIPINFO_ID_MSM7500            = 22,
+  CHIPINFO_ID_MSM7500A           = 23,
+  CHIPINFO_ID_MSM7525            = 24,
+  CHIPINFO_ID_MSM7600            = 25,
+  CHIPINFO_ID_MSM7601            = 26,
+  CHIPINFO_ID_MSM7625            = 27,
+  CHIPINFO_ID_MSM7800            = 28,
+  CHIPINFO_ID_MDM8200            = 29,
+  CHIPINFO_ID_QSD8650            = 30,
+  CHIPINFO_ID_MDM8900            = 31,
+  CHIPINFO_ID_QST1000            = 32,
+  CHIPINFO_ID_QST1005            = 33,
+  CHIPINFO_ID_QST1100            = 34,
+  CHIPINFO_ID_QST1105            = 35,
+  CHIPINFO_ID_QST1500            = 40,
+  CHIPINFO_ID_QST1600            = 41,
+  CHIPINFO_ID_QST1700            = 42,
+  CHIPINFO_ID_QSD8250            = 36,
+  CHIPINFO_ID_QSD8550            = 37,
+  CHIPINFO_ID_QSD8850            = 38,
+  CHIPINFO_ID_MDM2000            = 39,
+  CHIPINFO_ID_MSM7227            = 43,
+  CHIPINFO_ID_MSM7627            = 44,
+  CHIPINFO_ID_QSC6165            = 45,
+  CHIPINFO_ID_QSC6175            = 46,
+  CHIPINFO_ID_QSC6185            = 47,
+  CHIPINFO_ID_QSC6195            = 48,
+  CHIPINFO_ID_QSC6285            = 49,
+  CHIPINFO_ID_QSC6295            = 50,
+  CHIPINFO_ID_QSC6695            = 51,
+  CHIPINFO_ID_ESM6246            = 52,
+  CHIPINFO_ID_ESM6290            = 53,
+  CHIPINFO_ID_ESC6270            = 54,
+  CHIPINFO_ID_ESC6240            = 55,
+  CHIPINFO_ID_MDM8220            = 56,
+  CHIPINFO_ID_MDM9200            = 57,
+  CHIPINFO_ID_MDM9600            = 58,
+  CHIPINFO_ID_MSM7630            = 59,
+  CHIPINFO_ID_MSM7230            = 60,
+  CHIPINFO_ID_ESM7227            = 61,
+  CHIPINFO_ID_MSM7625D1          = 62,
+  CHIPINFO_ID_MSM7225D1          = 63,
+  CHIPINFO_ID_QSD8250A           = 64,
+  CHIPINFO_ID_QSD8650A           = 65,
+  CHIPINFO_ID_MSM7625D2          = 66,
+  CHIPINFO_ID_MSM7227D1          = 67,
+  CHIPINFO_ID_MSM7627D1          = 68,
+  CHIPINFO_ID_MSM7627D2          = 69,
+  CHIPINFO_ID_MSM8260            = 70,
+  CHIPINFO_ID_MSM8660            = 71,
+  CHIPINFO_ID_MDM8200A           = 72,
+  CHIPINFO_ID_QSC6155            = 73,
+  CHIPINFO_ID_MSM8255            = 74,
+  CHIPINFO_ID_MSM8655            = 75,
+  CHIPINFO_ID_ESC6295            = 76,
+  CHIPINFO_ID_MDM3000            = 77,
+  CHIPINFO_ID_MDM6200            = 78,
+  CHIPINFO_ID_MDM6600            = 79,
+  CHIPINFO_ID_MDM6210            = 80,
+  CHIPINFO_ID_MDM6610            = 81,
+  CHIPINFO_ID_QSD8672            = 82,
+  CHIPINFO_ID_MDM6215            = 83,
+  CHIPINFO_ID_MDM6615            = 84,
+  CHIPINFO_ID_APQ8055            = 85,
+  CHIPINFO_ID_APQ8060            = 86,
+  CHIPINFO_ID_MSM8960            = 87,
+  CHIPINFO_ID_MSM7225A           = 88,
+  CHIPINFO_ID_MSM7625A           = 89,
+  CHIPINFO_ID_MSM7227A           = 90,
+  CHIPINFO_ID_MSM7627A           = 91,
+  CHIPINFO_ID_ESM7227A           = 92,
+  CHIPINFO_ID_QSC6195D2          = 93,
+  CHIPINFO_ID_FSM9200            = 94,
+  CHIPINFO_ID_FSM9800            = 95,
+  CHIPINFO_ID_MSM7225AD1         = 96,
+  CHIPINFO_ID_MSM7227AD1         = 97,
+  CHIPINFO_ID_MSM7225AA          = 98,
+  CHIPINFO_ID_MSM7225AAD1        = 99,
+  CHIPINFO_ID_MSM7625AA          = 100,
+  CHIPINFO_ID_MSM7227AA          = 101,
+  CHIPINFO_ID_MSM7227AAD1        = 102,
+  CHIPINFO_ID_MSM7627AA          = 103,
+  CHIPINFO_ID_MDM9615            = 104,
+  CHIPINFO_ID_MDM9615M           = 104,
+  CHIPINFO_ID_MDM8215            = 106,
+  CHIPINFO_ID_MDM9215            = 107,
+  CHIPINFO_ID_MDM9215M           = 107,
+  CHIPINFO_ID_APQ8064            = 109,
+  CHIPINFO_ID_QSC6270D1          = 110,
+  CHIPINFO_ID_QSC6240D1          = 111,
+  CHIPINFO_ID_ESC6270D1          = 112,
+  CHIPINFO_ID_ESC6240D1          = 113,
+  CHIPINFO_ID_MDM6270            = 114,
+  CHIPINFO_ID_MDM6270D1          = 115,
+  CHIPINFO_ID_MSM8930            = 116,
+  CHIPINFO_ID_MSM8630            = 117,
+  CHIPINFO_ID_MSM8230            = 118,
+  CHIPINFO_ID_APQ8030            = 119,
+  CHIPINFO_ID_MSM8627            = 120,
+  CHIPINFO_ID_MSM8227            = 121,
+  CHIPINFO_ID_MSM8660A           = 122,
+  CHIPINFO_ID_MSM8260A           = 123,
+  CHIPINFO_ID_APQ8060A           = 124,
+  CHIPINFO_ID_MPQ8062            = 125,
+  CHIPINFO_ID_MSM8974            = 126,
+  CHIPINFO_ID_MSM8225            = 127,
+  CHIPINFO_ID_MSM8225D1          = 128,
+  CHIPINFO_ID_MSM8625            = 129,
+  CHIPINFO_ID_MPQ8064            = 130,
+  CHIPINFO_ID_MSM7225AB          = 131,
+  CHIPINFO_ID_MSM7225ABD1        = 132,
+  CHIPINFO_ID_MSM7625AB          = 133,
+  CHIPINFO_ID_MDM9625            = 134,
+  CHIPINFO_ID_MSM7125A           = 135,
+  CHIPINFO_ID_MSM7127A           = 136,
+  CHIPINFO_ID_MSM8125AB          = 137,
+  CHIPINFO_ID_MSM8960AB          = 138,
+  CHIPINFO_ID_APQ8060AB          = 139,
+  CHIPINFO_ID_MSM8260AB          = 140,
+  CHIPINFO_ID_MSM8660AB          = 141,
+  CHIPINFO_ID_MSM8930AA          = 142,
+  CHIPINFO_ID_MSM8630AA          = 143,
+  CHIPINFO_ID_MSM8230AA          = 144,
+  CHIPINFO_ID_MSM8626            = 145,
+  CHIPINFO_ID_MPQ8092            = 146,
+  CHIPINFO_ID_MSM8610            = 147,
+  CHIPINFO_ID_MDM8225            = 148,
+  CHIPINFO_ID_MDM9225            = 149,
+  CHIPINFO_ID_MDM9225M           = 150,
+  CHIPINFO_ID_MDM8225M           = 151,
+  CHIPINFO_ID_MDM9625M           = 152,
+  CHIPINFO_ID_APQ8064_V2PRIME    = 153,
+  CHIPINFO_ID_MSM8930AB          = 154,
+  CHIPINFO_ID_MSM8630AB          = 155,
+  CHIPINFO_ID_MSM8230AB          = 156,
+  CHIPINFO_ID_APQ8030AB          = 157,
+  CHIPINFO_ID_MSM8226            = 158,
+  CHIPINFO_ID_MSM8526            = 159,
+  CHIPINFO_ID_APQ8030AA          = 160,
+  CHIPINFO_ID_MSM8110            = 161,
+  CHIPINFO_ID_MSM8210            = 162,
+  CHIPINFO_ID_MSM8810            = 163,
+  CHIPINFO_ID_MSM8212            = 164,
+  CHIPINFO_ID_MSM8612            = 165,
+  CHIPINFO_ID_MSM8112            = 166,
+  CHIPINFO_ID_MSM8125            = 167,
+  CHIPINFO_ID_MSM8225Q           = 168,
+  CHIPINFO_ID_MSM8625Q           = 169,
+  CHIPINFO_ID_MSM8125Q           = 170,
+  CHIPINFO_ID_MDM9310            = 171,
+  CHIPINFO_ID_APQ8064_SLOW_PRIME = 172,
+  CHIPINFO_ID_MDM8110M           = 173,
+  CHIPINFO_ID_MDM8615M           = 174,
+  CHIPINFO_ID_MDM9320            = 175,
+  CHIPINFO_ID_MDM9225_1          = 176,
+  CHIPINFO_ID_MDM9225M_1         = 177,
+  CHIPINFO_ID_APQ8084            = 178,
+  CHIPINFO_ID_MSM8130            = 179,
+  CHIPINFO_ID_MSM8130AA          = 180,
+  CHIPINFO_ID_MSM8130AB          = 181,
+  CHIPINFO_ID_MSM8627AA          = 182,
+  CHIPINFO_ID_MSM8227AA          = 183,
+  CHIPINFO_ID_APQ8074            = 184,
+  CHIPINFO_ID_MSM8274            = 185,
+  CHIPINFO_ID_MSM8674            = 186,
+  CHIPINFO_ID_MDM9635            = 187,
+  CHIPINFO_ID_FSM9900            = 188,
+  CHIPINFO_ID_FSM9965            = 189,
+  CHIPINFO_ID_FSM9955            = 190,
+  CHIPINFO_ID_FSM9950            = 191,
+  CHIPINFO_ID_FSM9915            = 192,
+  CHIPINFO_ID_FSM9910            = 193,
+  CHIPINFO_ID_MSM8974_PRO        = 194,
+  CHIPINFO_ID_MSM8962            = 195,
+  CHIPINFO_ID_MSM8262            = 196,
+  CHIPINFO_ID_APQ8062            = 197,
+  CHIPINFO_ID_MSM8126            = 198,
+  CHIPINFO_ID_APQ8026            = 199,
+  CHIPINFO_ID_MSM8926            = 200,
+  CHIPINFO_ID_MSM8326            = 205,
+  CHIPINFO_ID_MSM8916            = 206,
+  CHIPINFO_ID_MSM8994            = 207,
+  CHIPINFO_ID_APQ8074_AA         = 208,
+  CHIPINFO_ID_APQ8074_AB         = 209,
+  CHIPINFO_ID_APQ8074_PRO        = 210,
+  CHIPINFO_ID_MSM8274_AA         = 211,
+  CHIPINFO_ID_MSM8274_AB         = 212,
+  CHIPINFO_ID_MSM8274_PRO        = 213,
+  CHIPINFO_ID_MSM8674_AA         = 214,
+  CHIPINFO_ID_MSM8674_AB         = 215,
+  CHIPINFO_ID_MSM8674_PRO        = 216,
+  CHIPINFO_ID_MSM8974_AA         = 217,
+  CHIPINFO_ID_MSM8974_AB         = 218,
+  CHIPINFO_ID_APQ8028            = 219,
+  CHIPINFO_ID_MSM8128            = 220,
+  CHIPINFO_ID_MSM8228            = 221,
+  CHIPINFO_ID_MSM8528            = 222,
+  CHIPINFO_ID_MSM8628            = 223,
+  CHIPINFO_ID_MSM8928            = 224,
+  CHIPINFO_ID_MSM8510            = 225,
+  CHIPINFO_ID_MSM8512            = 226,
+  CHIPINFO_ID_MDM9630            = 227,
+  CHIPINFO_ID_MDM9635M           = 187,
+  CHIPINFO_ID_MDM9230            = 228,
+  CHIPINFO_ID_MDM9235M           = 229,
+  CHIPINFO_ID_MDM8630            = 230,
+  CHIPINFO_ID_MDM9330            = 231,
+  CHIPINFO_ID_MPQ8091            = 232,
+  CHIPINFO_ID_MSM8936            = 233,
+  CHIPINFO_ID_MDM9240            = 234,
+  CHIPINFO_ID_MDM9340            = 235,
+  CHIPINFO_ID_MDM9640            = 236,
+  CHIPINFO_ID_MDM9245            = 237,
+  CHIPINFO_ID_MDM9645            = 238,
+  CHIPINFO_ID_MDM9245M           = 237,
+  CHIPINFO_ID_MDM9645M           = 238,
+  CHIPINFO_ID_MSM8939            = 239,
+  CHIPINFO_ID_APQ8036            = 240,
+  CHIPINFO_ID_APQ8039            = 241,
+  CHIPINFO_ID_MSM8236            = 242,
+  CHIPINFO_ID_MSM8636            = 243,
+  CHIPINFO_ID_APQ8064_AU         = 244,
+  CHIPINFO_ID_MSM8909            = 245,
+  CHIPINFO_ID_MSM8996            = 246,
+  CHIPINFO_ID_APQ8016            = 247,
+  CHIPINFO_ID_MSM8216            = 248,
+  CHIPINFO_ID_MSM8116            = 249,
+  CHIPINFO_ID_MSM8616            = 250,
+  CHIPINFO_ID_MSM8992            = 251,
+  CHIPINFO_ID_APQ8092            = 252,
+  CHIPINFO_ID_APQ8094            = 253,
+  CHIPINFO_ID_FSM9008            = 254,
+  CHIPINFO_ID_FSM9010            = 255,
+  CHIPINFO_ID_FSM9016            = 256,
+  CHIPINFO_ID_FSM9055            = 257,
+  CHIPINFO_ID_MSM8209            = 258,
+  CHIPINFO_ID_MSM8208            = 259,
+  CHIPINFO_ID_MDM9209            = 260,
+  CHIPINFO_ID_MDM9309            = 261,
+  CHIPINFO_ID_MDM9609            = 262,
+  CHIPINFO_ID_MSM8239            = 263,
+  CHIPINFO_ID_MSM8952            = 264,
+  CHIPINFO_ID_APQ8009            = 265,
+  CHIPINFO_ID_MSM8956            = 266,
+  CHIPINFO_ID_QDF2432            = 267,
+  CHIPINFO_ID_MSM8929            = 268,
+  CHIPINFO_ID_MSM8629            = 269,
+  CHIPINFO_ID_MSM8229            = 270,
+  CHIPINFO_ID_APQ8029            = 271,
+  CHIPINFO_ID_QCA9618            = 272,
+  CHIPINFO_ID_IPQ4018            = 272,
+  CHIPINFO_ID_QCA9619            = 273,
+  CHIPINFO_ID_IPQ4019            = 273,
+  CHIPINFO_ID_APQ8056            = 274,
+  CHIPINFO_ID_MSM8609            = 275,
+  CHIPINFO_ID_FSM9916            = 276,
+  CHIPINFO_ID_APQ8076            = 277,
+  CHIPINFO_ID_MSM8976            = 278,
+  CHIPINFO_ID_MDM9650            = 279,
+  CHIPINFO_ID_IPQ8065            = 280,
+  CHIPINFO_ID_IPQ8069            = 281,
+  CHIPINFO_ID_MSM8939_BC         = 282,
+  CHIPINFO_ID_MDM9250            = 283,
+  CHIPINFO_ID_MDM9255            = 284,
+  CHIPINFO_ID_MDM9350            = 285,
+  CHIPINFO_ID_MDM9655            = 286,
+  CHIPINFO_ID_IPQ4028            = 287,
+  CHIPINFO_ID_IPQ4029            = 288,
+  CHIPINFO_ID_APQ8052            = 289,
+  CHIPINFO_ID_MDM9607            = 290,
+  CHIPINFO_ID_APQ8096            = 291,
+  CHIPINFO_ID_MSM8998            = 292,
+  CHIPINFO_ID_MSM8953            = 293,
+  CHIPINFO_ID_MSM8937            = 294,
+  CHIPINFO_ID_APQ8037            = 295,
+  CHIPINFO_ID_MDM8207            = 296,
+  CHIPINFO_ID_MDM9207            = 297,
+  CHIPINFO_ID_MDM9307            = 298,
+  CHIPINFO_ID_MDM9628            = 299,
+  CHIPINFO_ID_MSM8909W           = 300,
+  CHIPINFO_ID_APQ8009W           = 301,
+  CHIPINFO_ID_MSM8996L           = 302,
+  CHIPINFO_ID_MSM8917            = 303,
+  CHIPINFO_ID_APQ8053            = 304,
+  CHIPINFO_ID_MSM8996SG          = 305,
+  CHIPINFO_ID_MSM8997            = 306,
+  CHIPINFO_ID_APQ8017            = 307,
+  CHIPINFO_ID_MSM8217            = 308,
+  CHIPINFO_ID_MSM8617            = 309,
+  CHIPINFO_ID_MSM8996AU          = 310,
+  CHIPINFO_ID_APQ8096AU          = 311,
+  CHIPINFO_ID_APQ8096SG          = 312,
+  CHIPINFO_ID_MSM8940            = 313,
+  CHIPINFO_ID_MDM9665            = 314,
+  CHIPINFO_ID_MSM8996SGAU        = 315,
+  CHIPINFO_ID_APQ8096SGAU        = 316,
+  CHIPINFO_ID_SDM660             = 317,
+  CHIPINFO_ID_SDM630             = 318,
+  CHIPINFO_ID_APQ8098            = 319,
+  CHIPINFO_ID_MSM8920            = 320,
+  CHIPINFO_ID_SDM845             = 321,
+  CHIPINFO_ID_MDM9206            = 322,
+  CHIPINFO_ID_IPQ8074            = 323,
+  CHIPINFO_ID_SDA660             = 324,
+  CHIPINFO_ID_SDM658             = 325,
+  CHIPINFO_ID_SDA658             = 326,
+  CHIPINFO_ID_SDA630             = 327,
+  CHIPINFO_ID_SDM830             = 328,
+  CHIPINFO_ID_SDX50M             = 329,
+  CHIPINFO_ID_QCA6290            = 330,
+  CHIPINFO_ID_MSM8905            = 331,
+  CHIPINFO_ID_SDC830             = 332,
+  CHIPINFO_ID_MDM9660            = 333,
+  CHIPINFO_ID_SDX24              = 334,
+  CHIPINFO_ID_SDX24M             = 335,
+  CHIPINFO_ID_SDM670             = 336,
+  CHIPINFO_ID_SDA670             = 337,
+  CHIPINFO_ID_SDM450             = 338,
+  CHIPINFO_ID_SDM855             = 339,
+  CHIPINFO_ID_SDM1000            = 340,
+  CHIPINFO_ID_SDC845             = 341,
+  CHIPINFO_ID_IPQ8072            = 342,
+  CHIPINFO_ID_IPQ8076            = 343,
+  CHIPINFO_ID_IPQ8078            = 344,
+  CHIPINFO_ID_SDA845             = 341,
+  CHIPINFO_ID_SDX20M             = 314,
+  CHIPINFO_ID_SDM636             = 345,
+  CHIPINFO_ID_SDA636             = 346,
+  CHIPINFO_ID_QCS605             = 347,
+  CHIPINFO_ID_SDM850             = 348,
+  CHIPINFO_ID_SDM632             = 349,
+  CHIPINFO_ID_SDA632             = 350,
+  CHIPINFO_ID_SDA450             = 351,
+  CHIPINFO_ID_QCS6200            = 352,
+  CHIPINFO_ID_SDM439             = 353,
+  CHIPINFO_ID_SDM429             = 354,
+  CHIPINFO_ID_SDM640             = 355,
+  CHIPINFO_ID_QCS405             = 352,
+  CHIPINFO_ID_SDA865             = 356,
+  CHIPINFO_ID_SDX55              = 357,
+  CHIPINFO_ID_QCA6390            = 358,
+  CHIPINFO_ID_MDM9150            = 359,
+  CHIPINFO_ID_SDM710             = 360,
+  CHIPINFO_ID_SDA855             = 361,
+  CHIPINFO_ID_SDM855A            = 362,
+  CHIPINFO_ID_SM8150             = 339,
+  CHIPINFO_ID_SM8150P            = 361,
+  CHIPINFO_ID_SM8250             = 356,
+  CHIPINFO_ID_SCX8180            = 340,
+  CHIPINFO_ID_SDA439             = 363,
+  CHIPINFO_ID_SDA429             = 364,
+  CHIPINFO_ID_SM7150             = 365,
+  CHIPINFO_ID_SM7150P            = 366,
+  CHIPINFO_ID_SDA855A            = 367,
+  CHIPINFO_ID_SA8150             = 362,
+  CHIPINFO_ID_SA8150P            = 367,
+  CHIPINFO_ID_SDX55M             = 368,
+  CHIPINFO_ID_SM6150             = 355,
+  CHIPINFO_ID_SM6150P            = 369,
+  CHIPINFO_ID_SXR1120            = 370,
+  CHIPINFO_ID_SXR1130            = 371,
+  CHIPINFO_ID_QCS401             = 372,
+  CHIPINFO_ID_QCS403             = 373,
+  CHIPINFO_ID_SA8155             = 374,
+  CHIPINFO_ID_IPQ8070            = 375,
+  CHIPINFO_ID_IPQ8071            = 376,
+  CHIPINFO_ID_SA6155P            = 377,
+  CHIPINFO_ID_SA6150P            = 377,
+  CHIPINFO_ID_SA6145P            = 377,
+  CHIPINFO_ID_SA4155P            = 380,
+  CHIPINFO_ID_QCA6595            = 381,
+  CHIPINFO_ID_QCN7605            = 382,
+  CHIPINFO_ID_QCN7606            = 383,
+  CHIPINFO_ID_SC8180X            = 340,
+  CHIPINFO_ID_SA6155             = 384,
+  CHIPINFO_ID_SDM455             = 385,
+  CHIPINFO_NUM_IDS               = 386,
+  CHIPINFO_ID_32BITS             = 134217727,
+ #else
+  CHIPINFO_ID_UNKNOWN            = 0,
+  CHIPINFO_ID_MDM1000            = 1,
+  CHIPINFO_ID_ESM6235            = 2,
+  CHIPINFO_ID_QSC6240            = 3,
+  CHIPINFO_ID_MSM6245            = 4,
+  CHIPINFO_ID_MSM6255            = 5,
+  CHIPINFO_ID_MSM6255A           = 6,
+  CHIPINFO_ID_MSM6260            = 7,
+  CHIPINFO_ID_MSM6246            = 8,
+  CHIPINFO_ID_QSC6270            = 9,
+  CHIPINFO_ID_MSM6280            = 10,
+  CHIPINFO_ID_MSM6290            = 11,
+  CHIPINFO_ID_MSM7200            = 12,
+  CHIPINFO_ID_MSM7201            = 13,
+  CHIPINFO_ID_ESM7205            = 14,
+  CHIPINFO_ID_ESM7206            = 15,
+  CHIPINFO_ID_MSM7200A           = 16,
+  CHIPINFO_ID_MSM7201A           = 17,
+  CHIPINFO_ID_ESM7205A           = 18,
+  CHIPINFO_ID_ESM7206A           = 19,
+  CHIPINFO_ID_ESM7225            = 20,
+  CHIPINFO_ID_MSM7225            = 21,
+  CHIPINFO_ID_MSM7500            = 22,
+  CHIPINFO_ID_MSM7500A           = 23,
+  CHIPINFO_ID_MSM7525            = 24,
+  CHIPINFO_ID_MSM7600            = 25,
+  CHIPINFO_ID_MSM7601            = 26,
+  CHIPINFO_ID_MSM7625            = 27,
+  CHIPINFO_ID_MSM7800            = 28,
+  CHIPINFO_ID_MDM8200            = 29,
+  CHIPINFO_ID_QSD8650            = 30,
+  CHIPINFO_ID_MDM8900            = 31,
+  CHIPINFO_ID_QST1000            = 32,
+  CHIPINFO_ID_QST1005            = 33,
+  CHIPINFO_ID_QST1100            = 34,
+  CHIPINFO_ID_QST1105            = 35,
+  CHIPINFO_ID_QST1500            = 40,
+  CHIPINFO_ID_QST1600            = 41,
+  CHIPINFO_ID_QST1700            = 42,
+  CHIPINFO_ID_QSD8250            = 36,
+  CHIPINFO_ID_QSD8550            = 37,
+  CHIPINFO_ID_QSD8850            = 38,
+  CHIPINFO_ID_MDM2000            = 39,
+  CHIPINFO_ID_MSM7227            = 43,
+  CHIPINFO_ID_MSM7627            = 44,
+  CHIPINFO_ID_QSC6165            = 45,
+  CHIPINFO_ID_QSC6175            = 46,
+  CHIPINFO_ID_QSC6185            = 47,
+  CHIPINFO_ID_QSC6195            = 48,
+  CHIPINFO_ID_QSC6285            = 49,
+  CHIPINFO_ID_QSC6295            = 50,
+  CHIPINFO_ID_QSC6695            = 51,
+  CHIPINFO_ID_ESM6246            = 52,
+  CHIPINFO_ID_ESM6290            = 53,
+  CHIPINFO_ID_ESC6270            = 54,
+  CHIPINFO_ID_ESC6240            = 55,
+  CHIPINFO_ID_MDM8220            = 56,
+  CHIPINFO_ID_MDM9200            = 57,
+  CHIPINFO_ID_MDM9600            = 58,
+  CHIPINFO_ID_MSM7630            = 59,
+  CHIPINFO_ID_MSM7230            = 60,
+  CHIPINFO_ID_ESM7227            = 61,
+  CHIPINFO_ID_MSM7625D1          = 62,
+  CHIPINFO_ID_MSM7225D1          = 63,
+  CHIPINFO_ID_QSD8250A           = 64,
+  CHIPINFO_ID_QSD8650A           = 65,
+  CHIPINFO_ID_MSM7625D2          = 66,
+  CHIPINFO_ID_MSM7227D1          = 67,
+  CHIPINFO_ID_MSM7627D1          = 68,
+  CHIPINFO_ID_MSM7627D2          = 69,
+  CHIPINFO_ID_MSM8260            = 70,
+  CHIPINFO_ID_MSM8660            = 71,
+  CHIPINFO_ID_MDM8200A           = 72,
+  CHIPINFO_ID_QSC6155            = 73,
+  CHIPINFO_ID_MSM8255            = 74,
+  CHIPINFO_ID_MSM8655            = 75,
+  CHIPINFO_ID_ESC6295            = 76,
+  CHIPINFO_ID_MDM3000            = 77,
+  CHIPINFO_ID_MDM6200            = 78,
+  CHIPINFO_ID_MDM6600            = 79,
+  CHIPINFO_ID_MDM6210            = 80,
+  CHIPINFO_ID_MDM6610            = 81,
+  CHIPINFO_ID_QSD8672            = 82,
+  CHIPINFO_ID_MDM6215            = 83,
+  CHIPINFO_ID_MDM6615            = 84,
+  CHIPINFO_ID_APQ8055            = 85,
+  CHIPINFO_ID_APQ8060            = 86,
+  CHIPINFO_ID_MSM8960            = 87,
+  CHIPINFO_ID_MSM7225A           = 88,
+  CHIPINFO_ID_MSM7625A           = 89,
+  CHIPINFO_ID_MSM7227A           = 90,
+  CHIPINFO_ID_MSM7627A           = 91,
+  CHIPINFO_ID_ESM7227A           = 92,
+  CHIPINFO_ID_QSC6195D2          = 93,
+  CHIPINFO_ID_FSM9200            = 94,
+  CHIPINFO_ID_FSM9800            = 95,
+  CHIPINFO_ID_MSM7225AD1         = 96,
+  CHIPINFO_ID_MSM7227AD1         = 97,
+  CHIPINFO_ID_MSM7225AA          = 98,
+  CHIPINFO_ID_MSM7225AAD1        = 99,
+  CHIPINFO_ID_MSM7625AA          = 100,
+  CHIPINFO_ID_MSM7227AA          = 101,
+  CHIPINFO_ID_MSM7227AAD1        = 102,
+  CHIPINFO_ID_MSM7627AA          = 103,
+  CHIPINFO_ID_MDM9615            = 104,
+  CHIPINFO_ID_MDM9615M           = 104,
+  CHIPINFO_ID_MDM8215            = 106,
+  CHIPINFO_ID_MDM9215            = 107,
+  CHIPINFO_ID_MDM9215M           = 107,
+  CHIPINFO_ID_APQ8064            = 109,
+  CHIPINFO_ID_QSC6270D1          = 110,
+  CHIPINFO_ID_QSC6240D1          = 111,
+  CHIPINFO_ID_ESC6270D1          = 112,
+  CHIPINFO_ID_ESC6240D1          = 113,
+  CHIPINFO_ID_MDM6270            = 114,
+  CHIPINFO_ID_MDM6270D1          = 115,
+  CHIPINFO_ID_MSM8930            = 116,
+  CHIPINFO_ID_MSM8630            = 117,
+  CHIPINFO_ID_MSM8230            = 118,
+  CHIPINFO_ID_APQ8030            = 119,
+  CHIPINFO_ID_MSM8627            = 120,
+  CHIPINFO_ID_MSM8227            = 121,
+  CHIPINFO_ID_MSM8660A           = 122,
+  CHIPINFO_ID_MSM8260A           = 123,
+  CHIPINFO_ID_APQ8060A           = 124,
+  CHIPINFO_ID_MPQ8062            = 125,
+  CHIPINFO_ID_MSM8974            = 126,
+  CHIPINFO_ID_MSM8225            = 127,
+  CHIPINFO_ID_MSM8225D1          = 128,
+  CHIPINFO_ID_MSM8625            = 129,
+  CHIPINFO_ID_MPQ8064            = 130,
+  CHIPINFO_ID_MSM7225AB          = 131,
+  CHIPINFO_ID_MSM7225ABD1        = 132,
+  CHIPINFO_ID_MSM7625AB          = 133,
+  CHIPINFO_ID_MDM9625            = 134,
+  CHIPINFO_ID_MSM7125A           = 135,
+  CHIPINFO_ID_MSM7127A           = 136,
+  CHIPINFO_ID_MSM8125AB          = 137,
+  CHIPINFO_ID_MSM8960AB          = 138,
+  CHIPINFO_ID_APQ8060AB          = 139,
+  CHIPINFO_ID_MSM8260AB          = 140,
+  CHIPINFO_ID_MSM8660AB          = 141,
+  CHIPINFO_ID_MSM8930AA          = 142,
+  CHIPINFO_ID_MSM8630AA          = 143,
+  CHIPINFO_ID_MSM8230AA          = 144,
+  CHIPINFO_ID_MSM8626            = 145,
+  CHIPINFO_ID_MPQ8092            = 146,
+  CHIPINFO_ID_MSM8610            = 147,
+  CHIPINFO_ID_MDM8225            = 148,
+  CHIPINFO_ID_MDM9225            = 149,
+  CHIPINFO_ID_MDM9225M           = 150,
+  CHIPINFO_ID_MDM8225M           = 151,
+  CHIPINFO_ID_MDM9625M           = 152,
+  CHIPINFO_ID_APQ8064_V2PRIME    = 153,
+  CHIPINFO_ID_MSM8930AB          = 154,
+  CHIPINFO_ID_MSM8630AB          = 155,
+  CHIPINFO_ID_MSM8230AB          = 156,
+  CHIPINFO_ID_APQ8030AB          = 157,
+  CHIPINFO_ID_MSM8226            = 158,
+  CHIPINFO_ID_MSM8526            = 159,
+  CHIPINFO_ID_APQ8030AA          = 160,
+  CHIPINFO_ID_MSM8110            = 161,
+  CHIPINFO_ID_MSM8210            = 162,
+  CHIPINFO_ID_MSM8810            = 163,
+  CHIPINFO_ID_MSM8212            = 164,
+  CHIPINFO_ID_MSM8612            = 165,
+  CHIPINFO_ID_MSM8112            = 166,
+  CHIPINFO_ID_MSM8125            = 167,
+  CHIPINFO_ID_MSM8225Q           = 168,
+  CHIPINFO_ID_MSM8625Q           = 169,
+  CHIPINFO_ID_MSM8125Q           = 170,
+  CHIPINFO_ID_MDM9310            = 171,
   CHIPINFO_ID_APQ8064_SLOW_PRIME = 172,
   CHIPINFO_ID_MDM8110M = 173,
   CHIPINFO_ID_MDM8615M = 174,
@@ -9714,6 +10683,7 @@ enum __anon_ChipInfoIdType {
   CHIPINFO_ID_SA415M = 408,
   CHIPINFO_NUM_IDS = 409,
   CHIPINFO_ID_32BITS = 134217727,
+#endif
 };
 
 typedef enum __anon_ChipInfoIdType ChipInfoIdType;
@@ -9721,55 +10691,170 @@ typedef enum __anon_ChipInfoIdType ChipInfoIdType;
 typedef uint32 ChipInfoVersionType;
 
 enum __anon_ChipInfoFamilyType {
-  CHIPINFO_FAMILY_UNKNOWN = 0,
-  CHIPINFO_FAMILY_MSM6246 = 1,
-  CHIPINFO_FAMILY_MSM6260 = 2,
-  CHIPINFO_FAMILY_QSC6270 = 3,
-  CHIPINFO_FAMILY_MSM6280 = 4,
-  CHIPINFO_FAMILY_MSM6290 = 5,
-  CHIPINFO_FAMILY_MSM7200 = 6,
-  CHIPINFO_FAMILY_MSM7500 = 7,
-  CHIPINFO_FAMILY_MSM7600 = 8,
-  CHIPINFO_FAMILY_MSM7625 = 9,
-  CHIPINFO_FAMILY_MSM7X30 = 10,
-  CHIPINFO_FAMILY_MSM7800 = 11,
-  CHIPINFO_FAMILY_MDM8200 = 12,
-  CHIPINFO_FAMILY_QSD8650 = 13,
-  CHIPINFO_FAMILY_MSM7627 = 14,
-  CHIPINFO_FAMILY_QSC6695 = 15,
-  CHIPINFO_FAMILY_MDM9X00 = 16,
-  CHIPINFO_FAMILY_QSD8650A = 17,
-  CHIPINFO_FAMILY_MSM8X60 = 18,
-  CHIPINFO_FAMILY_MDM8200A = 19,
-  CHIPINFO_FAMILY_QSD8672 = 20,
-  CHIPINFO_FAMILY_MDM6615 = 21,
-  CHIPINFO_FAMILY_MSM8660 = 18,
-  CHIPINFO_FAMILY_MSM8960 = 22,
-  CHIPINFO_FAMILY_MSM7625A = 23,
-  CHIPINFO_FAMILY_MSM7627A = 24,
-  CHIPINFO_FAMILY_MDM9X15 = 25,
-  CHIPINFO_FAMILY_MSM8930 = 26,
-  CHIPINFO_FAMILY_MSM8630 = 26,
-  CHIPINFO_FAMILY_MSM8230 = 26,
-  CHIPINFO_FAMILY_APQ8030 = 26,
-  CHIPINFO_FAMILY_MSM8627 = 30,
-  CHIPINFO_FAMILY_MSM8227 = 30,
-  CHIPINFO_FAMILY_MSM8974 = 32,
-  CHIPINFO_FAMILY_MSM8625 = 33,
-  CHIPINFO_FAMILY_MSM8225 = 33,
-  CHIPINFO_FAMILY_APQ8064 = 34,
-  CHIPINFO_FAMILY_MDM9x25 = 35,
-  CHIPINFO_FAMILY_MSM8960AB = 36,
-  CHIPINFO_FAMILY_MSM8930AB = 37,
-  CHIPINFO_FAMILY_MSM8x10 = 38,
-  CHIPINFO_FAMILY_MPQ8092 = 39,
-  CHIPINFO_FAMILY_MSM8x26 = 40,
-  CHIPINFO_FAMILY_MSM8225Q = 41,
-  CHIPINFO_FAMILY_MSM8625Q = 42,
-  CHIPINFO_FAMILY_APQ8x94 = 43,
-  CHIPINFO_FAMILY_APQ8084 = 43,
-  CHIPINFO_FAMILY_MSM8x32 = 44,
-  CHIPINFO_FAMILY_MDM9x35 = 45,
+ #if QHYP_SDM855
+  CHIPINFO_FAMILY_UNKNOWN     = 0,
+  CHIPINFO_FAMILY_MSM6246     = 1,
+  CHIPINFO_FAMILY_MSM6260     = 2,
+  CHIPINFO_FAMILY_QSC6270     = 3,
+  CHIPINFO_FAMILY_MSM6280     = 4,
+  CHIPINFO_FAMILY_MSM6290     = 5,
+  CHIPINFO_FAMILY_MSM7200     = 6,
+  CHIPINFO_FAMILY_MSM7500     = 7,
+  CHIPINFO_FAMILY_MSM7600     = 8,
+  CHIPINFO_FAMILY_MSM7625     = 9,
+  CHIPINFO_FAMILY_MSM7X30     = 10,
+  CHIPINFO_FAMILY_MSM7800     = 11,
+  CHIPINFO_FAMILY_MDM8200     = 12,
+  CHIPINFO_FAMILY_QSD8650     = 13,
+  CHIPINFO_FAMILY_MSM7627     = 14,
+  CHIPINFO_FAMILY_QSC6695     = 15,
+  CHIPINFO_FAMILY_MDM9X00     = 16,
+  CHIPINFO_FAMILY_QSD8650A    = 17,
+  CHIPINFO_FAMILY_MSM8X60     = 18,
+  CHIPINFO_FAMILY_MDM8200A    = 19,
+  CHIPINFO_FAMILY_QSD8672     = 20,
+  CHIPINFO_FAMILY_MDM6615     = 21,
+  CHIPINFO_FAMILY_MSM8660     = 18,
+  CHIPINFO_FAMILY_MSM8960     = 22,
+  CHIPINFO_FAMILY_MSM7625A    = 23,
+  CHIPINFO_FAMILY_MSM7627A    = 24,
+  CHIPINFO_FAMILY_MDM9X15     = 25,
+  CHIPINFO_FAMILY_MSM8930     = 26,
+  CHIPINFO_FAMILY_MSM8630     = 26,
+  CHIPINFO_FAMILY_MSM8230     = 26,
+  CHIPINFO_FAMILY_APQ8030     = 26,
+  CHIPINFO_FAMILY_MSM8627     = 30,
+  CHIPINFO_FAMILY_MSM8227     = 30,
+  CHIPINFO_FAMILY_MSM8974     = 32,
+  CHIPINFO_FAMILY_MSM8625     = 33,
+  CHIPINFO_FAMILY_MSM8225     = 33,
+  CHIPINFO_FAMILY_APQ8064     = 34,
+  CHIPINFO_FAMILY_MDM9x25     = 35,
+  CHIPINFO_FAMILY_MSM8960AB   = 36,
+  CHIPINFO_FAMILY_MSM8930AB   = 37,
+  CHIPINFO_FAMILY_MSM8x10     = 38,
+  CHIPINFO_FAMILY_MPQ8092     = 39,
+  CHIPINFO_FAMILY_MSM8x26     = 40,
+  CHIPINFO_FAMILY_MSM8225Q    = 41,
+  CHIPINFO_FAMILY_MSM8625Q    = 42,
+  CHIPINFO_FAMILY_APQ8x94     = 43,
+  CHIPINFO_FAMILY_APQ8084     = 43,
+  CHIPINFO_FAMILY_MSM8x32     = 44,
+  CHIPINFO_FAMILY_MDM9x35     = 45,
+  CHIPINFO_FAMILY_MSM8974_PRO = 46,
+  CHIPINFO_FAMILY_FSM9900     = 47,
+  CHIPINFO_FAMILY_MSM8x62     = 48,
+  CHIPINFO_FAMILY_MSM8926     = 49,
+  CHIPINFO_FAMILY_MSM8994     = 50,
+  CHIPINFO_FAMILY_IPQ8064     = 51,
+  CHIPINFO_FAMILY_MSM8916     = 52,
+  CHIPINFO_FAMILY_MSM8936     = 53,
+  CHIPINFO_FAMILY_MDM9x45     = 54,
+  CHIPINFO_FAMILY_MSM8996     = 56,
+  CHIPINFO_FAMILY_APQ8096     = 56,
+  CHIPINFO_FAMILY_MSM8992     = 57,
+  CHIPINFO_FAMILY_MSM8909     = 58,
+  CHIPINFO_FAMILY_FSM90xx     = 59,
+  CHIPINFO_FAMILY_MSM8952     = 60,
+  CHIPINFO_FAMILY_QDF2432     = 61,
+  CHIPINFO_FAMILY_MSM8929     = 62,
+  CHIPINFO_FAMILY_MSM8956     = 63,
+  CHIPINFO_FAMILY_MSM8976     = 63,
+  CHIPINFO_FAMILY_QCA961x     = 64,
+  CHIPINFO_FAMILY_IPQ40xx     = 64,
+  CHIPINFO_FAMILY_MDM9x55     = 65,
+  CHIPINFO_FAMILY_MDM9x07     = 66,
+  CHIPINFO_FAMILY_MSM8998     = 67,
+  CHIPINFO_FAMILY_MSM8953     = 68,
+  CHIPINFO_FAMILY_MSM8993     = 69,
+  CHIPINFO_FAMILY_MSM8937     = 70,
+  CHIPINFO_FAMILY_MSM8917     = 71,
+  CHIPINFO_FAMILY_MSM8996SG   = 72,
+  CHIPINFO_FAMILY_MSM8997     = 73,
+  CHIPINFO_FAMILY_MSM8940     = 74,
+  CHIPINFO_FAMILY_MDM9x65     = 75,
+  CHIPINFO_FAMILY_SDM660      = 76,
+  CHIPINFO_FAMILY_SDM630      = 77,
+  CHIPINFO_FAMILY_MSM8920     = 78,
+  CHIPINFO_FAMILY_SDM845      = 79,
+  CHIPINFO_FAMILY_IPQ807x     = 80,
+  CHIPINFO_FAMILY_SDM830      = 81,
+  CHIPINFO_FAMILY_SDX50M      = 82,
+  CHIPINFO_FAMILY_QCA6290     = 83,
+  CHIPINFO_FAMILY_SDX24       = 84,
+  CHIPINFO_FAMILY_SDM670      = 85,
+  CHIPINFO_FAMILY_SDM855      = 86,
+  CHIPINFO_FAMILY_SDM1000     = 87,
+  CHIPINFO_FAMILY_SDX20M      = 75,
+  CHIPINFO_FAMILY_QCS605      = 88,
+  CHIPINFO_FAMILY_SDM632      = 89,
+  CHIPINFO_FAMILY_QCS6200     = 90,
+  CHIPINFO_FAMILY_SDM439      = 91,
+  CHIPINFO_FAMILY_SDM640      = 92,
+  CHIPINFO_FAMILY_QCS405      = 90,
+  CHIPINFO_FAMILY_SDA865      = 93,
+  CHIPINFO_FAMILY_SDX55       = 94,
+  CHIPINFO_FAMILY_QCA639x     = 95,
+  CHIPINFO_FAMILY_SM8150      = 86,
+  CHIPINFO_FAMILY_SM8250      = 93,
+  CHIPINFO_FAMILY_SCX8180     = 87,
+  CHIPINFO_FAMILY_SM7150      = 96,
+  CHIPINFO_FAMILY_SM6150      = 92,
+  CHIPINFO_FAMILY_SXR1130     = 97,
+  CHIPINFO_FAMILY_QCN7605     = 98,
+  CHIPINFO_FAMILY_SC8180X     = 87,
+  CHIPINFO_NUM_FAMILIES       = 88,
+  CHIPINFO_FAMILY_32BITS      = 134217727,
+ #else
+  CHIPINFO_FAMILY_UNKNOWN     = 0,
+  CHIPINFO_FAMILY_MSM6246     = 1,
+  CHIPINFO_FAMILY_MSM6260     = 2,
+  CHIPINFO_FAMILY_QSC6270     = 3,
+  CHIPINFO_FAMILY_MSM6280     = 4,
+  CHIPINFO_FAMILY_MSM6290     = 5,
+  CHIPINFO_FAMILY_MSM7200     = 6,
+  CHIPINFO_FAMILY_MSM7500     = 7,
+  CHIPINFO_FAMILY_MSM7600     = 8,
+  CHIPINFO_FAMILY_MSM7625     = 9,
+  CHIPINFO_FAMILY_MSM7X30     = 10,
+  CHIPINFO_FAMILY_MSM7800     = 11,
+  CHIPINFO_FAMILY_MDM8200     = 12,
+  CHIPINFO_FAMILY_QSD8650     = 13,
+  CHIPINFO_FAMILY_MSM7627     = 14,
+  CHIPINFO_FAMILY_QSC6695     = 15,
+  CHIPINFO_FAMILY_MDM9X00     = 16,
+  CHIPINFO_FAMILY_QSD8650A    = 17,
+  CHIPINFO_FAMILY_MSM8X60     = 18,
+  CHIPINFO_FAMILY_MDM8200A    = 19,
+  CHIPINFO_FAMILY_QSD8672     = 20,
+  CHIPINFO_FAMILY_MDM6615     = 21,
+  CHIPINFO_FAMILY_MSM8660     = 18,
+  CHIPINFO_FAMILY_MSM8960     = 22,
+  CHIPINFO_FAMILY_MSM7625A    = 23,
+  CHIPINFO_FAMILY_MSM7627A    = 24,
+  CHIPINFO_FAMILY_MDM9X15     = 25,
+  CHIPINFO_FAMILY_MSM8930     = 26,
+  CHIPINFO_FAMILY_MSM8630     = 26,
+  CHIPINFO_FAMILY_MSM8230     = 26,
+  CHIPINFO_FAMILY_APQ8030     = 26,
+  CHIPINFO_FAMILY_MSM8627     = 30,
+  CHIPINFO_FAMILY_MSM8227     = 30,
+  CHIPINFO_FAMILY_MSM8974     = 32,
+  CHIPINFO_FAMILY_MSM8625     = 33,
+  CHIPINFO_FAMILY_MSM8225     = 33,
+  CHIPINFO_FAMILY_APQ8064     = 34,
+  CHIPINFO_FAMILY_MDM9x25     = 35,
+  CHIPINFO_FAMILY_MSM8960AB   = 36,
+  CHIPINFO_FAMILY_MSM8930AB   = 37,
+  CHIPINFO_FAMILY_MSM8x10     = 38,
+  CHIPINFO_FAMILY_MPQ8092     = 39,
+  CHIPINFO_FAMILY_MSM8x26     = 40,
+  CHIPINFO_FAMILY_MSM8225Q    = 41,
+  CHIPINFO_FAMILY_MSM8625Q    = 42,
+  CHIPINFO_FAMILY_APQ8x94     = 43,
+  CHIPINFO_FAMILY_APQ8084     = 43,
+  CHIPINFO_FAMILY_MSM8x32     = 44,
+  CHIPINFO_FAMILY_MDM9x35     = 45,
   CHIPINFO_FAMILY_MSM8974_PRO = 46,
   CHIPINFO_FAMILY_FSM9900 = 47,
   CHIPINFO_FAMILY_MSM8x62 = 48,
@@ -9839,6 +10924,7 @@ enum __anon_ChipInfoFamilyType {
   CHIPINFO_FAMILY_RENNELL = 103,
   CHIPINFO_NUM_FAMILIES = 104,
   CHIPINFO_FAMILY_32BITS = 134217727,
+#endif
 };
 
 typedef enum __anon_ChipInfoFamilyType ChipInfoFamilyType;
@@ -10272,255 +11358,509 @@ _Static_assert(__builtin_offsetof(struct ClockVersionedGroup, eChipFamily) == 0x
 _Static_assert(__builtin_offsetof(struct ClockVersionedGroup, aClockGroup) == 0x8, "ClockVersionedGroup.aClockGroup");
 
 enum __anon_ICBId_MasterType {
-  ICBID_MASTER_APPSS_PROC = 0,
-  ICBID_MASTER_MSS_PROC = 1,
-  ICBID_MASTER_MNOC_BIMC = 2,
-  ICBID_MASTER_MNOC_HF_MEM_NOC = 2,
-  ICBID_MASTER_SNOC_BIMC = 3,
-  ICBID_MASTER_SNOC_BIMC_0 = 3,
-  ICBID_MASTER_SNOC_GC_MEM_NOC = 3,
+ #if QHYP_SDM855
+  ICBID_MASTER_APPSS_PROC         = 0,
+  ICBID_MASTER_MSS_PROC           = 1,
+  ICBID_MASTER_MNOC_BIMC          = 2,
+  ICBID_MASTER_MNOC_HF_MEM_NOC    = 2,
+  ICBID_MASTER_SNOC_BIMC          = 3,
+  ICBID_MASTER_SNOC_BIMC_0        = 3,
+  ICBID_MASTER_SNOC_GC_MEM_NOC    = 3,
   ICBID_MASTER_CNOC_MNOC_MMSS_CFG = 4,
-  ICBID_MASTER_CNOC_MNOC_CFG = 5,
-  ICBID_MASTER_GFX3D = 6,
-  ICBID_MASTER_JPEG = 7,
-  ICBID_MASTER_MDP = 8,
-  ICBID_MASTER_MDP0 = 8,
-  ICBID_MASTER_MDPS = 8,
-  ICBID_MASTER_VIDEO = 9,
-  ICBID_MASTER_VIDEO_P0 = 9,
-  ICBID_MASTER_VIDEO_P1 = 10,
-  ICBID_MASTER_VFE = 11,
-  ICBID_MASTER_VFE0 = 11,
-  ICBID_MASTER_CNOC_ONOC_CFG = 12,
-  ICBID_MASTER_JPEG_OCMEM = 13,
-  ICBID_MASTER_MDP_OCMEM = 14,
-  ICBID_MASTER_VIDEO_P0_OCMEM = 15,
-  ICBID_MASTER_VIDEO_P1_OCMEM = 16,
-  ICBID_MASTER_VFE_OCMEM = 17,
-  ICBID_MASTER_LPASS_AHB = 18,
-  ICBID_MASTER_QDSS_BAM = 19,
-  ICBID_MASTER_SNOC_CFG = 20,
-  ICBID_MASTER_BIMC_SNOC = 21,
-  ICBID_MASTER_BIMC_SNOC_0 = 21,
-  ICBID_MASTER_MEM_NOC_SNOC = 21,
-  ICBID_MASTER_GEM_NOC_SNOC = 21,
-  ICBID_MASTER_CNOC_SNOC = 22,
-  ICBID_MASTER_CRYPTO = 23,
-  ICBID_MASTER_CRYPTO_CORE0 = 23,
-  ICBID_MASTER_CRYPTO_CORE1 = 24,
-  ICBID_MASTER_LPASS_PROC = 25,
-  ICBID_MASTER_MSS = 26,
-  ICBID_MASTER_MSS_NAV = 27,
-  ICBID_MASTER_OCMEM_DMA = 28,
-  ICBID_MASTER_PNOC_SNOC = 29,
-  ICBID_MASTER_WCSS = 30,
-  ICBID_MASTER_QDSS_ETR = 31,
-  ICBID_MASTER_USB3 = 32,
-  ICBID_MASTER_USB3_0 = 32,
-  ICBID_MASTER_SDCC_1 = 33,
-  ICBID_MASTER_SDCC_3 = 34,
-  ICBID_MASTER_SDCC_2 = 35,
-  ICBID_MASTER_SDCC_4 = 36,
-  ICBID_MASTER_TSIF = 37,
-  ICBID_MASTER_BAM_DMA = 38,
-  ICBID_MASTER_BLSP_2 = 39,
-  ICBID_MASTER_QUP_2 = 39,
-  ICBID_MASTER_USB_HSIC = 40,
-  ICBID_MASTER_BLSP_1 = 41,
-  ICBID_MASTER_QUP_1 = 41,
-  ICBID_MASTER_USB_HS = 42,
-  ICBID_MASTER_USB_HS1 = 42,
-  ICBID_MASTER_PNOC_CFG = 43,
-  ICBID_MASTER_SNOC_PNOC = 44,
-  ICBID_MASTER_RPM_INST = 45,
-  ICBID_MASTER_RPM_DATA = 46,
-  ICBID_MASTER_RPM_SYS = 47,
-  ICBID_MASTER_DEHR = 48,
-  ICBID_MASTER_QDSS_DAP = 49,
-  ICBID_MASTER_SPDM = 50,
-  ICBID_MASTER_TIC = 51,
-  ICBID_MASTER_SNOC_CNOC = 52,
-  ICBID_MASTER_GFX3D_OCMEM = 53,
-  ICBID_MASTER_GFX3D_GMEM = 53,
-  ICBID_MASTER_OVIRT_SNOC = 54,
-  ICBID_MASTER_SNOC_OVIRT = 55,
-  ICBID_MASTER_SNOC_GVIRT = 55,
-  ICBID_MASTER_ONOC_OVIRT = 56,
-  ICBID_MASTER_USB_HS2 = 57,
-  ICBID_MASTER_QPIC = 58,
-  ICBID_MASTER_IPA = 59,
-  ICBID_MASTER_DSI = 60,
-  ICBID_MASTER_MDP1 = 61,
-  ICBID_MASTER_MDPE = 61,
-  ICBID_MASTER_VPU_PROC = 62,
-  ICBID_MASTER_VPU = 63,
-  ICBID_MASTER_VPU0 = 63,
-  ICBID_MASTER_CRYPTO_CORE2 = 64,
-  ICBID_MASTER_PCIE_0 = 65,
-  ICBID_MASTER_PCIE_1 = 66,
-  ICBID_MASTER_SATA = 67,
-  ICBID_MASTER_UFS = 68,
-  ICBID_MASTER_UFS_CARD = 68,
-  ICBID_MASTER_USB3_1 = 69,
-  ICBID_MASTER_VIDEO_OCMEM = 70,
-  ICBID_MASTER_VPU1 = 71,
-  ICBID_MASTER_VCAP = 72,
-  ICBID_MASTER_EMAC = 73,
-  ICBID_MASTER_BCAST = 74,
-  ICBID_MASTER_MMSS_PROC = 75,
-  ICBID_MASTER_SNOC_BIMC_1 = 76,
-  ICBID_MASTER_SNOC_SF_MEM_NOC = 76,
-  ICBID_MASTER_SNOC_PCNOC = 77,
-  ICBID_MASTER_AUDIO = 78,
-  ICBID_MASTER_MM_INT_0 = 79,
-  ICBID_MASTER_MM_INT_1 = 80,
-  ICBID_MASTER_MM_INT_2 = 81,
-  ICBID_MASTER_MM_INT_BIMC = 82,
-  ICBID_MASTER_MSS_INT = 83,
-  ICBID_MASTER_PCNOC_CFG = 84,
-  ICBID_MASTER_PCNOC_INT_0 = 85,
-  ICBID_MASTER_PCNOC_INT_1 = 86,
-  ICBID_MASTER_PCNOC_M_0 = 87,
-  ICBID_MASTER_PCNOC_M_1 = 88,
-  ICBID_MASTER_PCNOC_S_0 = 89,
-  ICBID_MASTER_PCNOC_S_1 = 90,
-  ICBID_MASTER_PCNOC_S_2 = 91,
-  ICBID_MASTER_PCNOC_S_3 = 92,
-  ICBID_MASTER_PCNOC_S_4 = 93,
-  ICBID_MASTER_PCNOC_S_6 = 94,
-  ICBID_MASTER_PCNOC_S_7 = 95,
-  ICBID_MASTER_PCNOC_S_8 = 96,
-  ICBID_MASTER_PCNOC_S_9 = 97,
-  ICBID_MASTER_QDSS_INT = 98,
-  ICBID_MASTER_SNOC_INT_0 = 99,
-  ICBID_MASTER_SNOC_INT_1 = 100,
-  ICBID_MASTER_SNOC_INT_BIMC = 101,
-  ICBID_MASTER_TCU_0 = 102,
-  ICBID_MASTER_TCU_1 = 103,
-  ICBID_MASTER_BIMC_INT_0 = 104,
-  ICBID_MASTER_BIMC_INT_1 = 105,
-  ICBID_MASTER_CAMERA = 106,
-  ICBID_MASTER_RICA = 107,
-  ICBID_MASTER_SNOC_BIMC_2 = 108,
-  ICBID_MASTER_BIMC_SNOC_1 = 109,
-  ICBID_MASTER_A0NOC_SNOC = 110,
-  ICBID_MASTER_ANOC_SNOC = 110,
-  ICBID_MASTER_A1NOC_SNOC = 111,
-  ICBID_MASTER_A2NOC_SNOC = 112,
-  ICBID_MASTER_PIMEM = 113,
-  ICBID_MASTER_SNOC_VMEM = 114,
-  ICBID_MASTER_CPP = 115,
-  ICBID_MASTER_CNOC_A1NOC = 116,
-  ICBID_MASTER_PNOC_A1NOC = 117,
-  ICBID_MASTER_HMSS = 118,
-  ICBID_MASTER_PCIE_2 = 119,
-  ICBID_MASTER_ROTATOR = 120,
-  ICBID_MASTER_VENUS_VMEM = 121,
-  ICBID_MASTER_DCC = 122,
-  ICBID_MASTER_MCDMA = 123,
-  ICBID_MASTER_PCNOC_INT_2 = 124,
-  ICBID_MASTER_PCNOC_INT_3 = 125,
-  ICBID_MASTER_PCNOC_INT_4 = 126,
-  ICBID_MASTER_PCNOC_INT_5 = 127,
-  ICBID_MASTER_PCNOC_INT_6 = 128,
-  ICBID_MASTER_PCNOC_S_5 = 129,
-  ICBID_MASTER_SENSORS_AHB = 130,
-  ICBID_MASTER_SENSORS_PROC = 131,
-  ICBID_MASTER_QSPI = 132,
-  ICBID_MASTER_QSPI_0 = 132,
-  ICBID_MASTER_VFE1 = 133,
-  ICBID_MASTER_SNOC_INT_2 = 134,
-  ICBID_MASTER_SMMNOC_BIMC = 135,
-  ICBID_MASTER_CRVIRT_A1NOC = 136,
-  ICBID_MASTER_XM_USB_HS1 = 137,
-  ICBID_MASTER_XI_USB_HS1 = 138,
-  ICBID_MASTER_PCNOC_BIMC_1 = 139,
-  ICBID_MASTER_BIMC_PCNOC = 140,
-  ICBID_MASTER_XI_HSIC = 141,
-  ICBID_MASTER_SGMII = 142,
-  ICBID_MASTER_SPMI_FETCHER = 143,
-  ICBID_MASTER_GNOC_BIMC = 144,
-  ICBID_MASTER_GNOC_MEM_NOC = 144,
-  ICBID_MASTER_CRVIRT_A2NOC = 145,
-  ICBID_MASTER_CNOC_A2NOC = 146,
-  ICBID_MASTER_WLAN = 147,
-  ICBID_MASTER_MSS_CE = 148,
-  ICBID_MASTER_A1NOC_CFG = 149,
-  ICBID_MASTER_A2NOC_CFG = 150,
-  ICBID_MASTER_GNOC_CFG = 151,
-  ICBID_MASTER_GNOC_SNOC = 152,
-  ICBID_MASTER_CDSP_HCP_TCM = 153,
-  ICBID_MASTER_CDSP_HCP = 154,
-  ICBID_MASTER_CDSP_DMA_TCM = 155,
-  ICBID_MASTER_CDSP_DMA = 156,
-  ICBID_MASTER_AOSS = 157,
-  ICBID_MASTER_CDSP_NOC_CFG = 158,
-  ICBID_MASTER_MEM_NOC_CFG = 159,
-  ICBID_MASTER_GEM_NOC_CFG = 159,
-  ICBID_MASTER_VAPSS_NOC_CFG = 160,
-  ICBID_MASTER_SHRM = 161,
-  ICBID_MASTER_CNOC_DC_NOC = 162,
-  ICBID_MASTER_CDC_SNOC_GC = 163,
-  ICBID_MASTER_CDC_SNOC_SF = 164,
-  ICBID_MASTER_CDSP = 165,
-  ICBID_MASTER_LPASS_ANOC = 166,
-  ICBID_MASTER_MEM_NOC_GNOC = 167,
-  ICBID_MASTER_MEM_NOC_PCIE_SNOC = 168,
-  ICBID_MASTER_GEM_NOC_PCIE_SNOC = 168,
-  ICBID_MASTER_MNOC_SF_MEM_NOC = 169,
-  ICBID_MASTER_ANOC_PCIE_SNOC = 170,
-  ICBID_MASTER_ANOC_PCIE_GEM_NOC = 170,
-  ICBID_MASTER_CAMNOC_HF = 171,
-  ICBID_MASTER_CAMNOC_HF0 = 171,
-  ICBID_MASTER_CAMNOC_SF = 172,
-  ICBID_MASTER_CDSP_PROC = 173,
-  ICBID_MASTER_SP = 174,
-  ICBID_MASTER_VAPSS_CDSP_0 = 175,
-  ICBID_MASTER_VAPSS_CDSP_1 = 176,
-  ICBID_MASTER_VIDEO_PROC = 177,
-  ICBID_MASTER_UFS_MEM = 178,
-  ICBID_MASTER_GIC = 179,
-  ICBID_MASTER_LLCC = 180,
-  ICBID_MASTER_ANOC_IPA = 181,
-  ICBID_MASTER_IPA_PCIE = 182,
-  ICBID_MASTER_IPA_CORE = 183,
-  ICBID_MASTER_CAMNOC_HF1 = 184,
-  ICBID_MASTER_CAMNOC_HF0_UNCOMP = 185,
-  ICBID_MASTER_CAMNOC_HF1_UNCOMP = 186,
-  ICBID_MASTER_CAMNOC_SF_UNCOMP = 187,
-  ICBID_MASTER_LPASS_CORE = 188,
-  ICBID_MASTER_Q6 = 189,
-  ICBID_MASTER_SENSORSS_PROC = 189,
-  ICBID_MASTER_QUPV3 = 190,
-  ICBID_MASTER_SENSORSS_QUPV3 = 190,
-  ICBID_MASTER_SDC = 191,
-  ICBID_MASTER_SNOC_LPASS = 192,
-  ICBID_MASTER_EMMC = 193,
-  ICBID_MASTER_QUP_0 = 194,
-  ICBID_MASTER_NPU = 195,
-  ICBID_MASTER_GPU_TCU = 196,
-  ICBID_MASTER_SYS_TCU = 197,
-  ICBID_MASTER_COMPUTE_NOC = 198,
-  ICBID_MASTER_ECC = 199,
-  ICBID_MASTER_CNOC_SSC_NOC = 200,
-  ICBID_MASTER_LPASS_LEC = 201,
-  ICBID_MASTER_QSPI_1 = 202,
-  ICBID_MASTER_UFS_GEN4 = 203,
-  ICBID_MASTER_USB3_2 = 204,
-  ICBID_MASTER_PCIE_3 = 205,
-  ICBID_MASTER_QMIP_3_CFG = 206,
-  ICBID_MASTER_LPASS_SDR = 207,
-  ICBID_MASTER_EMAC_EVB = 208,
-  ICBID_MASTER_PCIE = 209,
-  ICBID_MASTER_USB2 = 210,
-  ICBID_MASTER_QUP_CORE_1 = 211,
-  ICBID_MASTER_QUP_CORE_2 = 212,
-  ICBID_MASTER_NPU_PROC = 213,
-  ICBID_MASTER_CNOC_LPASS_AG_NOC = 214,
-  ICBID_MASTER_CAMNOC_ICP = 215,
-  ICBID_MASTER_NPU_CDP = 216,
-  ICBID_MASTER_NPU_NOC_CFG = 217,
-  ICBID_MASTER_NPU_SYS = 218,
+  ICBID_MASTER_CNOC_MNOC_CFG      = 5,
+  ICBID_MASTER_GFX3D              = 6,
+  ICBID_MASTER_JPEG               = 7,
+  ICBID_MASTER_MDP                = 8,
+  ICBID_MASTER_MDP0               = 8,
+  ICBID_MASTER_MDPS               = 8,
+  ICBID_MASTER_VIDEO              = 9,
+  ICBID_MASTER_VIDEO_P0           = 9,
+  ICBID_MASTER_VIDEO_P1           = 10,
+  ICBID_MASTER_VFE                = 11,
+  ICBID_MASTER_VFE0               = 11,
+  ICBID_MASTER_CNOC_ONOC_CFG      = 12,
+  ICBID_MASTER_JPEG_OCMEM         = 13,
+  ICBID_MASTER_MDP_OCMEM          = 14,
+  ICBID_MASTER_VIDEO_P0_OCMEM     = 15,
+  ICBID_MASTER_VIDEO_P1_OCMEM     = 16,
+  ICBID_MASTER_VFE_OCMEM          = 17,
+  ICBID_MASTER_LPASS_AHB          = 18,
+  ICBID_MASTER_QDSS_BAM           = 19,
+  ICBID_MASTER_SNOC_CFG           = 20,
+  ICBID_MASTER_BIMC_SNOC          = 21,
+  ICBID_MASTER_BIMC_SNOC_0        = 21,
+  ICBID_MASTER_MEM_NOC_SNOC       = 21,
+  ICBID_MASTER_GEM_NOC_SNOC       = 21,
+  ICBID_MASTER_CNOC_SNOC          = 22,
+  ICBID_MASTER_CRYPTO             = 23,
+  ICBID_MASTER_CRYPTO_CORE0       = 23,
+  ICBID_MASTER_CRYPTO_CORE1       = 24,
+  ICBID_MASTER_LPASS_PROC         = 25,
+  ICBID_MASTER_MSS                = 26,
+  ICBID_MASTER_MSS_NAV            = 27,
+  ICBID_MASTER_OCMEM_DMA          = 28,
+  ICBID_MASTER_PNOC_SNOC          = 29,
+  ICBID_MASTER_WCSS               = 30,
+  ICBID_MASTER_QDSS_ETR           = 31,
+  ICBID_MASTER_USB3               = 32,
+  ICBID_MASTER_USB3_0             = 32,
+  ICBID_MASTER_SDCC_1             = 33,
+  ICBID_MASTER_SDCC_3             = 34,
+  ICBID_MASTER_SDCC_2             = 35,
+  ICBID_MASTER_SDCC_4             = 36,
+  ICBID_MASTER_TSIF               = 37,
+  ICBID_MASTER_BAM_DMA            = 38,
+  ICBID_MASTER_BLSP_2             = 39,
+  ICBID_MASTER_QUP_2              = 39,
+  ICBID_MASTER_USB_HSIC           = 40,
+  ICBID_MASTER_BLSP_1             = 41,
+  ICBID_MASTER_QUP_1              = 41,
+  ICBID_MASTER_USB_HS             = 42,
+  ICBID_MASTER_USB_HS1            = 42,
+  ICBID_MASTER_PNOC_CFG           = 43,
+  ICBID_MASTER_SNOC_PNOC          = 44,
+  ICBID_MASTER_RPM_INST           = 45,
+  ICBID_MASTER_RPM_DATA           = 46,
+  ICBID_MASTER_RPM_SYS            = 47,
+  ICBID_MASTER_DEHR               = 48,
+  ICBID_MASTER_QDSS_DAP           = 49,
+  ICBID_MASTER_SPDM               = 50,
+  ICBID_MASTER_TIC                = 51,
+  ICBID_MASTER_SNOC_CNOC          = 52,
+  ICBID_MASTER_GFX3D_OCMEM        = 53,
+  ICBID_MASTER_GFX3D_GMEM         = 53,
+  ICBID_MASTER_OVIRT_SNOC         = 54,
+  ICBID_MASTER_SNOC_OVIRT         = 55,
+  ICBID_MASTER_SNOC_GVIRT         = 55,
+  ICBID_MASTER_ONOC_OVIRT         = 56,
+  ICBID_MASTER_USB_HS2            = 57,
+  ICBID_MASTER_QPIC               = 58,
+  ICBID_MASTER_IPA                = 59,
+  ICBID_MASTER_DSI                = 60,
+  ICBID_MASTER_MDP1               = 61,
+  ICBID_MASTER_MDPE               = 61,
+  ICBID_MASTER_VPU_PROC           = 62,
+  ICBID_MASTER_VPU                = 63,
+  ICBID_MASTER_VPU0               = 63,
+  ICBID_MASTER_CRYPTO_CORE2       = 64,
+  ICBID_MASTER_PCIE_0             = 65,
+  ICBID_MASTER_PCIE_1             = 66,
+  ICBID_MASTER_SATA               = 67,
+  ICBID_MASTER_UFS                = 68,
+  ICBID_MASTER_UFS_CARD           = 68,
+  ICBID_MASTER_USB3_1             = 69,
+  ICBID_MASTER_VIDEO_OCMEM        = 70,
+  ICBID_MASTER_VPU1               = 71,
+  ICBID_MASTER_VCAP               = 72,
+  ICBID_MASTER_EMAC               = 73,
+  ICBID_MASTER_BCAST              = 74,
+  ICBID_MASTER_MMSS_PROC          = 75,
+  ICBID_MASTER_SNOC_BIMC_1        = 76,
+  ICBID_MASTER_SNOC_SF_MEM_NOC    = 76,
+  ICBID_MASTER_SNOC_PCNOC         = 77,
+  ICBID_MASTER_AUDIO              = 78,
+  ICBID_MASTER_MM_INT_0           = 79,
+  ICBID_MASTER_MM_INT_1           = 80,
+  ICBID_MASTER_MM_INT_2           = 81,
+  ICBID_MASTER_MM_INT_BIMC        = 82,
+  ICBID_MASTER_MSS_INT            = 83,
+  ICBID_MASTER_PCNOC_CFG          = 84,
+  ICBID_MASTER_PCNOC_INT_0        = 85,
+  ICBID_MASTER_PCNOC_INT_1        = 86,
+  ICBID_MASTER_PCNOC_M_0          = 87,
+  ICBID_MASTER_PCNOC_M_1          = 88,
+  ICBID_MASTER_PCNOC_S_0          = 89,
+  ICBID_MASTER_PCNOC_S_1          = 90,
+  ICBID_MASTER_PCNOC_S_2          = 91,
+  ICBID_MASTER_PCNOC_S_3          = 92,
+  ICBID_MASTER_PCNOC_S_4          = 93,
+  ICBID_MASTER_PCNOC_S_6          = 94,
+  ICBID_MASTER_PCNOC_S_7          = 95,
+  ICBID_MASTER_PCNOC_S_8          = 96,
+  ICBID_MASTER_PCNOC_S_9          = 97,
+  ICBID_MASTER_QDSS_INT           = 98,
+  ICBID_MASTER_SNOC_INT_0         = 99,
+  ICBID_MASTER_SNOC_INT_1         = 100,
+  ICBID_MASTER_SNOC_INT_BIMC      = 101,
+  ICBID_MASTER_TCU_0              = 102,
+  ICBID_MASTER_TCU_1              = 103,
+  ICBID_MASTER_BIMC_INT_0         = 104,
+  ICBID_MASTER_BIMC_INT_1         = 105,
+  ICBID_MASTER_CAMERA             = 106,
+  ICBID_MASTER_RICA               = 107,
+  ICBID_MASTER_SNOC_BIMC_2        = 108,
+  ICBID_MASTER_BIMC_SNOC_1        = 109,
+  ICBID_MASTER_A0NOC_SNOC         = 110,
+  ICBID_MASTER_ANOC_SNOC          = 110,
+  ICBID_MASTER_A1NOC_SNOC         = 111,
+  ICBID_MASTER_A2NOC_SNOC         = 112,
+  ICBID_MASTER_PIMEM              = 113,
+  ICBID_MASTER_SNOC_VMEM          = 114,
+  ICBID_MASTER_CPP                = 115,
+  ICBID_MASTER_CNOC_A1NOC         = 116,
+  ICBID_MASTER_PNOC_A1NOC         = 117,
+  ICBID_MASTER_HMSS               = 118,
+  ICBID_MASTER_PCIE_2             = 119,
+  ICBID_MASTER_ROTATOR            = 120,
+  ICBID_MASTER_VENUS_VMEM         = 121,
+  ICBID_MASTER_DCC                = 122,
+  ICBID_MASTER_MCDMA              = 123,
+  ICBID_MASTER_PCNOC_INT_2        = 124,
+  ICBID_MASTER_PCNOC_INT_3        = 125,
+  ICBID_MASTER_PCNOC_INT_4        = 126,
+  ICBID_MASTER_PCNOC_INT_5        = 127,
+  ICBID_MASTER_PCNOC_INT_6        = 128,
+  ICBID_MASTER_PCNOC_S_5          = 129,
+  ICBID_MASTER_SENSORS_AHB        = 130,
+  ICBID_MASTER_SENSORS_PROC       = 131,
+  ICBID_MASTER_QSPI               = 132,
+  ICBID_MASTER_QSPI_0             = 132,
+  ICBID_MASTER_VFE1               = 133,
+  ICBID_MASTER_SNOC_INT_2         = 134,
+  ICBID_MASTER_SMMNOC_BIMC        = 135,
+  ICBID_MASTER_CRVIRT_A1NOC       = 136,
+  ICBID_MASTER_XM_USB_HS1         = 137,
+  ICBID_MASTER_XI_USB_HS1         = 138,
+  ICBID_MASTER_PCNOC_BIMC_1       = 139,
+  ICBID_MASTER_BIMC_PCNOC         = 140,
+  ICBID_MASTER_XI_HSIC            = 141,
+  ICBID_MASTER_SGMII              = 142,
+  ICBID_MASTER_SPMI_FETCHER       = 143,
+  ICBID_MASTER_GNOC_BIMC          = 144,
+  ICBID_MASTER_GNOC_MEM_NOC       = 144,
+  ICBID_MASTER_CRVIRT_A2NOC       = 145,
+  ICBID_MASTER_CNOC_A2NOC         = 146,
+  ICBID_MASTER_WLAN               = 147,
+  ICBID_MASTER_MSS_CE             = 148,
+  ICBID_MASTER_A1NOC_CFG          = 149,
+  ICBID_MASTER_A2NOC_CFG          = 150,
+  ICBID_MASTER_GNOC_CFG           = 151,
+  ICBID_MASTER_GNOC_SNOC          = 152,
+  ICBID_MASTER_CDSP_HCP_TCM       = 153,
+  ICBID_MASTER_CDSP_HCP           = 154,
+  ICBID_MASTER_CDSP_DMA_TCM       = 155,
+  ICBID_MASTER_CDSP_DMA           = 156,
+  ICBID_MASTER_AOSS               = 157,
+  ICBID_MASTER_CDSP_NOC_CFG       = 158,
+  ICBID_MASTER_MEM_NOC_CFG        = 159,
+  ICBID_MASTER_GEM_NOC_CFG        = 159,
+  ICBID_MASTER_VAPSS_NOC_CFG      = 160,
+  ICBID_MASTER_SHRM               = 161,
+  ICBID_MASTER_CNOC_DC_NOC        = 162,
+  ICBID_MASTER_CDC_SNOC_GC        = 163,
+  ICBID_MASTER_CDC_SNOC_SF        = 164,
+  ICBID_MASTER_CDSP               = 165,
+  ICBID_MASTER_LPASS_ANOC         = 166,
+  ICBID_MASTER_MEM_NOC_GNOC       = 167,
+  ICBID_MASTER_MEM_NOC_PCIE_SNOC  = 168,
+  ICBID_MASTER_GEM_NOC_PCIE_SNOC  = 168,
+  ICBID_MASTER_MNOC_SF_MEM_NOC    = 169,
+  ICBID_MASTER_ANOC_PCIE_SNOC     = 170,
+  ICBID_MASTER_ANOC_PCIE_GEM_NOC  = 170,
+  ICBID_MASTER_CAMNOC_HF          = 171,
+  ICBID_MASTER_CAMNOC_HF0         = 171,
+  ICBID_MASTER_CAMNOC_SF          = 172,
+  ICBID_MASTER_CDSP_PROC          = 173,
+  ICBID_MASTER_SP                 = 174,
+  ICBID_MASTER_VAPSS_CDSP_0       = 175,
+  ICBID_MASTER_VAPSS_CDSP_1       = 176,
+  ICBID_MASTER_VIDEO_PROC         = 177,
+  ICBID_MASTER_UFS_MEM            = 178,
+  ICBID_MASTER_GIC                = 179,
+  ICBID_MASTER_LLCC               = 180,
+  ICBID_MASTER_ANOC_IPA           = 181,
+  ICBID_MASTER_IPA_PCIE           = 182,
+  ICBID_MASTER_IPA_CORE           = 183,
+  ICBID_MASTER_CAMNOC_HF1         = 184,
+  ICBID_MASTER_CAMNOC_HF0_UNCOMP  = 185,
+  ICBID_MASTER_CAMNOC_HF1_UNCOMP  = 186,
+  ICBID_MASTER_CAMNOC_SF_UNCOMP   = 187,
+  ICBID_MASTER_LPASS_CORE         = 188,
+  ICBID_MASTER_Q6                 = 189,
+  ICBID_MASTER_SENSORSS_PROC      = 189,
+  ICBID_MASTER_QUPV3              = 190,
+  ICBID_MASTER_SENSORSS_QUPV3     = 190,
+  ICBID_MASTER_SDC                = 191,
+  ICBID_MASTER_SNOC_LPASS         = 192,
+  ICBID_MASTER_EMMC               = 193,
+  ICBID_MASTER_QUP_0              = 194,
+  ICBID_MASTER_NPU                = 195,
+  ICBID_MASTER_GPU_TCU            = 196,
+  ICBID_MASTER_SYS_TCU            = 197,
+  ICBID_MASTER_COMPUTE_NOC        = 198,
+  ICBID_MASTER_ECC                = 199,
+  ICBID_MASTER_CNOC_SSC_NOC       = 200,
+  ICBID_MASTER_LPASS_LEC          = 201,
+  ICBID_MASTER_QSPI_1             = 202,
+  ICBID_MASTER_UFS_GEN4           = 203,
+  ICBID_MASTER_USB3_2             = 204,
+  ICBID_MASTER_PCIE_3             = 205,
+  ICBID_MASTER_QMIP_3_CFG         = 206,
+  ICBID_MASTER_LPASS_SDR          = 207,
+  ICBID_MASTER_EMAC_EVB           = 208,
+  ICBID_MASTER_PCIE               = 209,
+  ICBID_MASTER_USB2               = 210,
+  ICBID_MASTER_QUP_CORE_1         = 211,
+  ICBID_MASTER_QUP_CORE_2         = 212,
+  ICBID_MASTER_NPU_PROC           = 213,
+  ICBID_MASTER_CNOC_LPASS_AG_NOC  = 214,
+  ICBID_MASTER_CAMNOC_ICP         = 215,
+  ICBID_MASTER_NPU_CDP            = 216,
+  ICBID_MASTER_NPU_NOC_CFG        = 217,
+  ICBID_MASTER_NPU_SYS            = 218,
+  ICBID_MASTER_COUNT              = 219,
+  ICBID_MASTER_NONE               = 219,
+  ICBID_MASTER_SIZE               = 2147483647,
+ #else
+  ICBID_MASTER_APPSS_PROC              = 0,
+  ICBID_MASTER_MSS_PROC                = 1,
+  ICBID_MASTER_MNOC_BIMC               = 2,
+  ICBID_MASTER_MNOC_HF_MEM_NOC         = 2,
+  ICBID_MASTER_SNOC_BIMC               = 3,
+  ICBID_MASTER_SNOC_BIMC_0             = 3,
+  ICBID_MASTER_SNOC_GC_MEM_NOC         = 3,
+  ICBID_MASTER_CNOC_MNOC_MMSS_CFG      = 4,
+  ICBID_MASTER_CNOC_MNOC_CFG           = 5,
+  ICBID_MASTER_GFX3D                   = 6,
+  ICBID_MASTER_JPEG                    = 7,
+  ICBID_MASTER_MDP                     = 8,
+  ICBID_MASTER_MDP0                    = 8,
+  ICBID_MASTER_MDPS                    = 8,
+  ICBID_MASTER_VIDEO                   = 9,
+  ICBID_MASTER_VIDEO_P0                = 9,
+  ICBID_MASTER_VIDEO_P1                = 10,
+  ICBID_MASTER_VFE                     = 11,
+  ICBID_MASTER_VFE0                    = 11,
+  ICBID_MASTER_CNOC_ONOC_CFG           = 12,
+  ICBID_MASTER_JPEG_OCMEM              = 13,
+  ICBID_MASTER_MDP_OCMEM               = 14,
+  ICBID_MASTER_VIDEO_P0_OCMEM          = 15,
+  ICBID_MASTER_VIDEO_P1_OCMEM          = 16,
+  ICBID_MASTER_VFE_OCMEM               = 17,
+  ICBID_MASTER_LPASS_AHB               = 18,
+  ICBID_MASTER_QDSS_BAM                = 19,
+  ICBID_MASTER_SNOC_CFG                = 20,
+  ICBID_MASTER_BIMC_SNOC               = 21,
+  ICBID_MASTER_BIMC_SNOC_0             = 21,
+  ICBID_MASTER_MEM_NOC_SNOC            = 21,
+  ICBID_MASTER_GEM_NOC_SNOC            = 21,
+  ICBID_MASTER_CNOC_SNOC               = 22,
+  ICBID_MASTER_CRYPTO                  = 23,
+  ICBID_MASTER_CRYPTO_CORE0            = 23,
+  ICBID_MASTER_CRYPTO_CORE1            = 24,
+  ICBID_MASTER_LPASS_PROC              = 25,
+  ICBID_MASTER_MSS                     = 26,
+  ICBID_MASTER_MSS_NAV                 = 27,
+  ICBID_MASTER_OCMEM_DMA               = 28,
+  ICBID_MASTER_PNOC_SNOC               = 29,
+  ICBID_MASTER_WCSS                    = 30,
+  ICBID_MASTER_QDSS_ETR                = 31,
+  ICBID_MASTER_USB3                    = 32,
+  ICBID_MASTER_USB3_0                  = 32,
+  ICBID_MASTER_SDCC_1                  = 33,
+  ICBID_MASTER_SDCC_3                  = 34,
+  ICBID_MASTER_SDCC_2                  = 35,
+  ICBID_MASTER_SDCC_4                  = 36,
+  ICBID_MASTER_TSIF                    = 37,
+  ICBID_MASTER_BAM_DMA                 = 38,
+  ICBID_MASTER_BLSP_2                  = 39,
+  ICBID_MASTER_QUP_2                   = 39,
+  ICBID_MASTER_USB_HSIC                = 40,
+  ICBID_MASTER_BLSP_1                  = 41,
+  ICBID_MASTER_QUP_1                   = 41,
+  ICBID_MASTER_USB_HS                  = 42,
+  ICBID_MASTER_USB_HS1                 = 42,
+  ICBID_MASTER_PNOC_CFG                = 43,
+  ICBID_MASTER_SNOC_PNOC               = 44,
+  ICBID_MASTER_RPM_INST                = 45,
+  ICBID_MASTER_RPM_DATA                = 46,
+  ICBID_MASTER_RPM_SYS                 = 47,
+  ICBID_MASTER_DEHR                    = 48,
+  ICBID_MASTER_QDSS_DAP                = 49,
+  ICBID_MASTER_SPDM                    = 50,
+  ICBID_MASTER_TIC                     = 51,
+  ICBID_MASTER_SNOC_CNOC               = 52,
+  ICBID_MASTER_GFX3D_OCMEM             = 53,
+  ICBID_MASTER_GFX3D_GMEM              = 53,
+  ICBID_MASTER_OVIRT_SNOC              = 54,
+  ICBID_MASTER_SNOC_OVIRT              = 55,
+  ICBID_MASTER_SNOC_GVIRT              = 55,
+  ICBID_MASTER_ONOC_OVIRT              = 56,
+  ICBID_MASTER_USB_HS2                 = 57,
+  ICBID_MASTER_QPIC                    = 58,
+  ICBID_MASTER_IPA                     = 59,
+  ICBID_MASTER_DSI                     = 60,
+  ICBID_MASTER_MDP1                    = 61,
+  ICBID_MASTER_MDPE                    = 61,
+  ICBID_MASTER_VPU_PROC                = 62,
+  ICBID_MASTER_VPU                     = 63,
+  ICBID_MASTER_VPU0                    = 63,
+  ICBID_MASTER_CRYPTO_CORE2            = 64,
+  ICBID_MASTER_PCIE_0                  = 65,
+  ICBID_MASTER_PCIE_1                  = 66,
+  ICBID_MASTER_SATA                    = 67,
+  ICBID_MASTER_UFS                     = 68,
+  ICBID_MASTER_UFS_CARD                = 68,
+  ICBID_MASTER_USB3_1                  = 69,
+  ICBID_MASTER_VIDEO_OCMEM             = 70,
+  ICBID_MASTER_VPU1                    = 71,
+  ICBID_MASTER_VCAP                    = 72,
+  ICBID_MASTER_EMAC                    = 73,
+  ICBID_MASTER_BCAST                   = 74,
+  ICBID_MASTER_MMSS_PROC               = 75,
+  ICBID_MASTER_SNOC_BIMC_1             = 76,
+  ICBID_MASTER_SNOC_SF_MEM_NOC         = 76,
+  ICBID_MASTER_SNOC_PCNOC              = 77,
+  ICBID_MASTER_AUDIO                   = 78,
+  ICBID_MASTER_MM_INT_0                = 79,
+  ICBID_MASTER_MM_INT_1                = 80,
+  ICBID_MASTER_MM_INT_2                = 81,
+  ICBID_MASTER_MM_INT_BIMC             = 82,
+  ICBID_MASTER_MSS_INT                 = 83,
+  ICBID_MASTER_PCNOC_CFG               = 84,
+  ICBID_MASTER_PCNOC_INT_0             = 85,
+  ICBID_MASTER_PCNOC_INT_1             = 86,
+  ICBID_MASTER_PCNOC_M_0               = 87,
+  ICBID_MASTER_PCNOC_M_1               = 88,
+  ICBID_MASTER_PCNOC_S_0               = 89,
+  ICBID_MASTER_PCNOC_S_1               = 90,
+  ICBID_MASTER_PCNOC_S_2               = 91,
+  ICBID_MASTER_PCNOC_S_3               = 92,
+  ICBID_MASTER_PCNOC_S_4               = 93,
+  ICBID_MASTER_PCNOC_S_6               = 94,
+  ICBID_MASTER_PCNOC_S_7               = 95,
+  ICBID_MASTER_PCNOC_S_8               = 96,
+  ICBID_MASTER_PCNOC_S_9               = 97,
+  ICBID_MASTER_QDSS_INT                = 98,
+  ICBID_MASTER_SNOC_INT_0              = 99,
+  ICBID_MASTER_SNOC_INT_1              = 100,
+  ICBID_MASTER_SNOC_INT_BIMC           = 101,
+  ICBID_MASTER_TCU_0                   = 102,
+  ICBID_MASTER_TCU_1                   = 103,
+  ICBID_MASTER_BIMC_INT_0              = 104,
+  ICBID_MASTER_BIMC_INT_1              = 105,
+  ICBID_MASTER_CAMERA                  = 106,
+  ICBID_MASTER_RICA                    = 107,
+  ICBID_MASTER_SNOC_BIMC_2             = 108,
+  ICBID_MASTER_BIMC_SNOC_1             = 109,
+  ICBID_MASTER_A0NOC_SNOC              = 110,
+  ICBID_MASTER_ANOC_SNOC               = 110,
+  ICBID_MASTER_A1NOC_SNOC              = 111,
+  ICBID_MASTER_A2NOC_SNOC              = 112,
+  ICBID_MASTER_PIMEM                   = 113,
+  ICBID_MASTER_SNOC_VMEM               = 114,
+  ICBID_MASTER_CPP                     = 115,
+  ICBID_MASTER_CNOC_A1NOC              = 116,
+  ICBID_MASTER_PNOC_A1NOC              = 117,
+  ICBID_MASTER_HMSS                    = 118,
+  ICBID_MASTER_PCIE_2                  = 119,
+  ICBID_MASTER_ROTATOR                 = 120,
+  ICBID_MASTER_VENUS_VMEM              = 121,
+  ICBID_MASTER_DCC                     = 122,
+  ICBID_MASTER_MCDMA                   = 123,
+  ICBID_MASTER_PCNOC_INT_2             = 124,
+  ICBID_MASTER_PCNOC_INT_3             = 125,
+  ICBID_MASTER_PCNOC_INT_4             = 126,
+  ICBID_MASTER_PCNOC_INT_5             = 127,
+  ICBID_MASTER_PCNOC_INT_6             = 128,
+  ICBID_MASTER_PCNOC_S_5               = 129,
+  ICBID_MASTER_SENSORS_AHB             = 130,
+  ICBID_MASTER_SENSORS_PROC            = 131,
+  ICBID_MASTER_QSPI                    = 132,
+  ICBID_MASTER_QSPI_0                  = 132,
+  ICBID_MASTER_VFE1                    = 133,
+  ICBID_MASTER_SNOC_INT_2              = 134,
+  ICBID_MASTER_SMMNOC_BIMC             = 135,
+  ICBID_MASTER_CRVIRT_A1NOC            = 136,
+  ICBID_MASTER_XM_USB_HS1              = 137,
+  ICBID_MASTER_XI_USB_HS1              = 138,
+  ICBID_MASTER_PCNOC_BIMC_1            = 139,
+  ICBID_MASTER_BIMC_PCNOC              = 140,
+  ICBID_MASTER_XI_HSIC                 = 141,
+  ICBID_MASTER_SGMII                   = 142,
+  ICBID_MASTER_SPMI_FETCHER            = 143,
+  ICBID_MASTER_GNOC_BIMC               = 144,
+  ICBID_MASTER_GNOC_MEM_NOC            = 144,
+  ICBID_MASTER_CRVIRT_A2NOC            = 145,
+  ICBID_MASTER_CNOC_A2NOC              = 146,
+  ICBID_MASTER_WLAN                    = 147,
+  ICBID_MASTER_MSS_CE                  = 148,
+  ICBID_MASTER_A1NOC_CFG               = 149,
+  ICBID_MASTER_A2NOC_CFG               = 150,
+  ICBID_MASTER_GNOC_CFG                = 151,
+  ICBID_MASTER_GNOC_SNOC               = 152,
+  ICBID_MASTER_CDSP_HCP_TCM            = 153,
+  ICBID_MASTER_CDSP_HCP                = 154,
+  ICBID_MASTER_CDSP_DMA_TCM            = 155,
+  ICBID_MASTER_CDSP_DMA                = 156,
+  ICBID_MASTER_AOSS                    = 157,
+  ICBID_MASTER_CDSP_NOC_CFG            = 158,
+  ICBID_MASTER_MEM_NOC_CFG             = 159,
+  ICBID_MASTER_GEM_NOC_CFG             = 159,
+  ICBID_MASTER_VAPSS_NOC_CFG           = 160,
+  ICBID_MASTER_SHRM                    = 161,
+  ICBID_MASTER_CNOC_DC_NOC             = 162,
+  ICBID_MASTER_CDC_SNOC_GC             = 163,
+  ICBID_MASTER_CDC_SNOC_SF             = 164,
+  ICBID_MASTER_CDSP                    = 165,
+  ICBID_MASTER_LPASS_ANOC              = 166,
+  ICBID_MASTER_MEM_NOC_GNOC            = 167,
+  ICBID_MASTER_MEM_NOC_PCIE_SNOC       = 168,
+  ICBID_MASTER_GEM_NOC_PCIE_SNOC       = 168,
+  ICBID_MASTER_MNOC_SF_MEM_NOC         = 169,
+  ICBID_MASTER_ANOC_PCIE_SNOC          = 170,
+  ICBID_MASTER_ANOC_PCIE_GEM_NOC       = 170,
+  ICBID_MASTER_CAMNOC_HF               = 171,
+  ICBID_MASTER_CAMNOC_HF0              = 171,
+  ICBID_MASTER_CAMNOC_SF               = 172,
+  ICBID_MASTER_CDSP_PROC               = 173,
+  ICBID_MASTER_SP                      = 174,
+  ICBID_MASTER_VAPSS_CDSP_0            = 175,
+  ICBID_MASTER_VAPSS_CDSP_1            = 176,
+  ICBID_MASTER_VIDEO_PROC              = 177,
+  ICBID_MASTER_UFS_MEM                 = 178,
+  ICBID_MASTER_GIC                     = 179,
+  ICBID_MASTER_LLCC                    = 180,
+  ICBID_MASTER_ANOC_IPA                = 181,
+  ICBID_MASTER_IPA_PCIE                = 182,
+  ICBID_MASTER_IPA_CORE                = 183,
+  ICBID_MASTER_CAMNOC_HF1              = 184,
+  ICBID_MASTER_CAMNOC_HF0_UNCOMP       = 185,
+  ICBID_MASTER_CAMNOC_HF1_UNCOMP       = 186,
+  ICBID_MASTER_CAMNOC_SF_UNCOMP        = 187,
+  ICBID_MASTER_LPASS_CORE              = 188,
+  ICBID_MASTER_Q6                      = 189,
+  ICBID_MASTER_SENSORSS_PROC           = 189,
+  ICBID_MASTER_QUPV3                   = 190,
+  ICBID_MASTER_SENSORSS_QUPV3          = 190,
+  ICBID_MASTER_SDC                     = 191,
+  ICBID_MASTER_SNOC_LPASS              = 192,
+  ICBID_MASTER_EMMC                    = 193,
+  ICBID_MASTER_QUP_0                   = 194,
+  ICBID_MASTER_NPU                     = 195,
+  ICBID_MASTER_GPU_TCU                 = 196,
+  ICBID_MASTER_SYS_TCU                 = 197,
+  ICBID_MASTER_COMPUTE_NOC             = 198,
+  ICBID_MASTER_ECC                     = 199,
+  ICBID_MASTER_CNOC_SSC_NOC            = 200,
+  ICBID_MASTER_LPASS_LEC               = 201,
+  ICBID_MASTER_QSPI_1                  = 202,
+  ICBID_MASTER_UFS_GEN4                = 203,
+  ICBID_MASTER_USB3_2                  = 204,
+  ICBID_MASTER_PCIE_3                  = 205,
+  ICBID_MASTER_QMIP_3_CFG              = 206,
+  ICBID_MASTER_LPASS_SDR               = 207,
+  ICBID_MASTER_EMAC_EVB                = 208,
+  ICBID_MASTER_PCIE                    = 209,
+  ICBID_MASTER_USB2                    = 210,
+  ICBID_MASTER_QUP_CORE_1              = 211,
+  ICBID_MASTER_QUP_CORE_2              = 212,
+  ICBID_MASTER_NPU_PROC                = 213,
+  ICBID_MASTER_CNOC_LPASS_AG_NOC       = 214,
+  ICBID_MASTER_CAMNOC_ICP              = 215,
+  ICBID_MASTER_NPU_CDP                 = 216,
+  ICBID_MASTER_NPU_NOC_CFG             = 217,
+  ICBID_MASTER_NPU_SYS                 = 218,
   ICBID_MASTER_CDSP_NOC_A2NOC_COMP_NOC = 219,
   ICBID_MASTER_CAMNOC_NRT = 220,
   ICBID_MASTER_CAMNOC_RT = 221,
@@ -10528,330 +11868,714 @@ enum __anon_ICBId_MasterType {
   ICBID_MASTER_COUNT = 223,
   ICBID_MASTER_NONE = 223,
   ICBID_MASTER_SIZE = 2147483647,
+#endif
 };
 
 typedef enum __anon_ICBId_MasterType ICBId_MasterType;
 
 enum __anon_ICBId_SlaveType {
-  ICBID_SLAVE_EBI1 = 0,
-  ICBID_SLAVE_APPSS_L2 = 1,
-  ICBID_SLAVE_BIMC_SNOC = 2,
-  ICBID_SLAVE_BIMC_SNOC_0 = 2,
-  ICBID_SLAVE_MEM_NOC_SNOC = 2,
-  ICBID_SLAVE_GEM_NOC_SNOC = 2,
-  ICBID_SLAVE_CAMERA_CFG = 3,
-  ICBID_SLAVE_DISPLAY_CFG = 4,
-  ICBID_SLAVE_OCMEM_CFG = 5,
-  ICBID_SLAVE_CPR_CFG = 6,
-  ICBID_SLAVE_CPR_XPU_CFG = 7,
-  ICBID_SLAVE_MISC_CFG = 8,
-  ICBID_SLAVE_MISC_XPU_CFG = 9,
-  ICBID_SLAVE_VENUS_CFG = 10,
-  ICBID_SLAVE_GFX3D_CFG = 11,
-  ICBID_SLAVE_MMSS_CLK_CFG = 12,
-  ICBID_SLAVE_MMSS_CLK_XPU_CFG = 13,
-  ICBID_SLAVE_MNOC_MPU_CFG = 14,
-  ICBID_SLAVE_ONOC_MPU_CFG = 15,
-  ICBID_SLAVE_MNOC_BIMC = 16,
-  ICBID_SLAVE_MNOC_HF_MEM_NOC = 16,
-  ICBID_SLAVE_SERVICE_MNOC = 17,
-  ICBID_SLAVE_OCMEM = 18,
-  ICBID_SLAVE_GMEM = 18,
-  ICBID_SLAVE_SERVICE_ONOC = 19,
-  ICBID_SLAVE_APPSS = 20,
-  ICBID_SLAVE_LPASS = 21,
-  ICBID_SLAVE_USB3 = 22,
-  ICBID_SLAVE_USB3_0 = 22,
-  ICBID_SLAVE_WCSS = 23,
-  ICBID_SLAVE_SNOC_BIMC = 24,
-  ICBID_SLAVE_SNOC_BIMC_0 = 24,
-  ICBID_SLAVE_SNOC_MEM_NOC_GC = 24,
-  ICBID_SLAVE_SNOC_GEM_NOC_GC = 24,
-  ICBID_SLAVE_SNOC_CNOC = 25,
-  ICBID_SLAVE_IMEM = 26,
-  ICBID_SLAVE_OCIMEM = 26,
-  ICBID_SLAVE_SNOC_OVIRT = 27,
-  ICBID_SLAVE_SNOC_GVIRT = 27,
-  ICBID_SLAVE_SNOC_PNOC = 28,
-  ICBID_SLAVE_SNOC_PCNOC = 28,
-  ICBID_SLAVE_SERVICE_SNOC = 29,
-  ICBID_SLAVE_QDSS_STM = 30,
-  ICBID_SLAVE_SDCC_1 = 31,
-  ICBID_SLAVE_SDCC_3 = 32,
-  ICBID_SLAVE_SDCC_2 = 33,
-  ICBID_SLAVE_SDCC_4 = 34,
-  ICBID_SLAVE_TSIF = 35,
-  ICBID_SLAVE_BAM_DMA = 36,
-  ICBID_SLAVE_BLSP_2 = 37,
-  ICBID_SLAVE_QUP_2 = 37,
-  ICBID_SLAVE_USB_HSIC = 38,
-  ICBID_SLAVE_BLSP_1 = 39,
-  ICBID_SLAVE_QUP_1 = 39,
-  ICBID_SLAVE_USB_HS = 40,
-  ICBID_SLAVE_USB_HS1 = 40,
-  ICBID_SLAVE_PDM = 41,
-  ICBID_SLAVE_PERIPH_APU_CFG = 42,
-  ICBID_SLAVE_PNOC_MPU_CFG = 43,
-  ICBID_SLAVE_PRNG = 44,
-  ICBID_SLAVE_PNOC_SNOC = 45,
-  ICBID_SLAVE_PCNOC_SNOC = 45,
-  ICBID_SLAVE_SERVICE_PNOC = 46,
-  ICBID_SLAVE_CLK_CTL = 47,
-  ICBID_SLAVE_CNOC_MSS = 48,
-  ICBID_SLAVE_PCNOC_MSS = 48,
-  ICBID_SLAVE_SECURITY = 49,
-  ICBID_SLAVE_TCSR = 50,
-  ICBID_SLAVE_TLMM = 51,
-  ICBID_SLAVE_CRYPTO_0_CFG = 52,
-  ICBID_SLAVE_CRYPTO_1_CFG = 53,
-  ICBID_SLAVE_IMEM_CFG = 54,
-  ICBID_SLAVE_MESSAGE_RAM = 55,
-  ICBID_SLAVE_BIMC_CFG = 56,
-  ICBID_SLAVE_BOOT_ROM = 57,
-  ICBID_SLAVE_CNOC_MNOC_MMSS_CFG = 58,
-  ICBID_SLAVE_PMIC_ARB = 59,
-  ICBID_SLAVE_SPDM_WRAPPER = 60,
-  ICBID_SLAVE_DEHR_CFG = 61,
-  ICBID_SLAVE_MPM = 62,
-  ICBID_SLAVE_QDSS_CFG = 63,
-  ICBID_SLAVE_RBCPR_CFG = 64,
-  ICBID_SLAVE_RBCPR_CX_CFG = 64,
-  ICBID_SLAVE_RBCPR_QDSS_APU_CFG = 65,
-  ICBID_SLAVE_CNOC_MNOC_CFG = 66,
-  ICBID_SLAVE_SNOC_MPU_CFG = 67,
-  ICBID_SLAVE_CNOC_ONOC_CFG = 68,
-  ICBID_SLAVE_PNOC_CFG = 69,
-  ICBID_SLAVE_SNOC_CFG = 70,
-  ICBID_SLAVE_EBI1_DLL_CFG = 71,
-  ICBID_SLAVE_PHY_APU_CFG = 72,
-  ICBID_SLAVE_EBI1_PHY_CFG = 73,
-  ICBID_SLAVE_RPM = 74,
-  ICBID_SLAVE_CNOC_SNOC = 75,
-  ICBID_SLAVE_SERVICE_CNOC = 76,
-  ICBID_SLAVE_OVIRT_SNOC = 77,
-  ICBID_SLAVE_OVIRT_OCMEM = 78,
-  ICBID_SLAVE_USB_HS2 = 79,
-  ICBID_SLAVE_QPIC = 80,
-  ICBID_SLAVE_IPS_CFG = 81,
-  ICBID_SLAVE_DSI_CFG = 82,
-  ICBID_SLAVE_USB3_1 = 83,
-  ICBID_SLAVE_PCIE_0 = 84,
-  ICBID_SLAVE_PCIE_1 = 85,
-  ICBID_SLAVE_PSS_SMMU_CFG = 86,
-  ICBID_SLAVE_CRYPTO_2_CFG = 87,
-  ICBID_SLAVE_PCIE_0_CFG = 88,
-  ICBID_SLAVE_PCIE_1_CFG = 89,
-  ICBID_SLAVE_SATA_CFG = 90,
-  ICBID_SLAVE_SPSS_GENI_IR = 91,
-  ICBID_SLAVE_UFS_CFG = 92,
-  ICBID_SLAVE_UFS_CARD_CFG = 92,
-  ICBID_SLAVE_AVSYNC_CFG = 93,
-  ICBID_SLAVE_VPU_CFG = 94,
-  ICBID_SLAVE_USB_PHY_CFG = 95,
-  ICBID_SLAVE_RBCPR_MX_CFG = 96,
-  ICBID_SLAVE_PCIE_PARF = 97,
-  ICBID_SLAVE_VCAP_CFG = 98,
-  ICBID_SLAVE_EMAC_CFG = 99,
-  ICBID_SLAVE_BCAST_CFG = 100,
-  ICBID_SLAVE_KLM_CFG = 101,
-  ICBID_SLAVE_DISPLAY_PWM = 102,
-  ICBID_SLAVE_GENI = 103,
-  ICBID_SLAVE_SNOC_BIMC_1 = 104,
-  ICBID_SLAVE_SNOC_MEM_NOC_SF = 104,
-  ICBID_SLAVE_SNOC_GEM_NOC_SF = 104,
-  ICBID_SLAVE_AUDIO = 105,
-  ICBID_SLAVE_CATS_0 = 106,
-  ICBID_SLAVE_CATS_1 = 107,
-  ICBID_SLAVE_MM_INT_0 = 108,
-  ICBID_SLAVE_MM_INT_1 = 109,
-  ICBID_SLAVE_MM_INT_2 = 110,
-  ICBID_SLAVE_MM_INT_BIMC = 111,
-  ICBID_SLAVE_MMU_MODEM_XPU_CFG = 112,
-  ICBID_SLAVE_MSS_INT = 113,
-  ICBID_SLAVE_PCNOC_INT_0 = 114,
-  ICBID_SLAVE_PCNOC_INT_1 = 115,
-  ICBID_SLAVE_PCNOC_M_0 = 116,
-  ICBID_SLAVE_PCNOC_M_1 = 117,
-  ICBID_SLAVE_PCNOC_S_0 = 118,
-  ICBID_SLAVE_PCNOC_S_1 = 119,
-  ICBID_SLAVE_PCNOC_S_2 = 120,
-  ICBID_SLAVE_PCNOC_S_3 = 121,
-  ICBID_SLAVE_PCNOC_S_4 = 122,
-  ICBID_SLAVE_PCNOC_S_6 = 123,
-  ICBID_SLAVE_PCNOC_S_7 = 124,
-  ICBID_SLAVE_PCNOC_S_8 = 125,
-  ICBID_SLAVE_PCNOC_S_9 = 126,
-  ICBID_SLAVE_PRNG_XPU_CFG = 127,
-  ICBID_SLAVE_QDSS_INT = 128,
-  ICBID_SLAVE_RPM_XPU_CFG = 129,
-  ICBID_SLAVE_SNOC_INT_0 = 130,
-  ICBID_SLAVE_SNOC_INT_1 = 131,
-  ICBID_SLAVE_SNOC_INT_BIMC = 132,
-  ICBID_SLAVE_TCU = 133,
-  ICBID_SLAVE_BIMC_INT_0 = 134,
-  ICBID_SLAVE_BIMC_INT_1 = 135,
-  ICBID_SLAVE_RICA_CFG = 136,
-  ICBID_SLAVE_SNOC_BIMC_2 = 137,
-  ICBID_SLAVE_BIMC_SNOC_1 = 138,
-  ICBID_SLAVE_PNOC_A1NOC = 139,
-  ICBID_SLAVE_SNOC_VMEM = 140,
-  ICBID_SLAVE_A0NOC_SNOC = 141,
-  ICBID_SLAVE_ANOC_SNOC = 141,
-  ICBID_SLAVE_A1NOC_SNOC = 142,
-  ICBID_SLAVE_A2NOC_SNOC = 143,
-  ICBID_SLAVE_A0NOC_CFG = 144,
-  ICBID_SLAVE_ANOC_MPU_CFG = 144,
-  ICBID_SLAVE_A0NOC_MPU_CFG = 145,
-  ICBID_SLAVE_A0NOC_SMMU_CFG = 146,
-  ICBID_SLAVE_A1NOC_CFG = 147,
-  ICBID_SLAVE_A1NOC_MPU_CFG = 148,
-  ICBID_SLAVE_A1NOC_SMMU_CFG = 149,
-  ICBID_SLAVE_A2NOC_CFG = 150,
-  ICBID_SLAVE_A2NOC_MPU_CFG = 151,
-  ICBID_SLAVE_A2NOC_SMMU_CFG = 152,
-  ICBID_SLAVE_AHB2PHY = 153,
-  ICBID_SLAVE_CAMERA_THROTTLE_CFG = 154,
-  ICBID_SLAVE_CAMERA_RT_THROTTLE_CFG = 154,
-  ICBID_SLAVE_DCC_CFG = 155,
-  ICBID_SLAVE_DISPLAY_THROTTLE_CFG = 156,
-  ICBID_SLAVE_DSA_CFG = 157,
-  ICBID_SLAVE_DSA_MPU_CFG = 158,
-  ICBID_SLAVE_SSC_MPU_CFG = 159,
-  ICBID_SLAVE_HMSS_L3 = 160,
-  ICBID_SLAVE_LPASS_SMMU_CFG = 161,
-  ICBID_SLAVE_MMAGIC_CFG = 162,
-  ICBID_SLAVE_PCIE20_AHB2PHY = 163,
-  ICBID_SLAVE_PCIE_2 = 164,
-  ICBID_SLAVE_PCIE_2_CFG = 165,
-  ICBID_SLAVE_PIMEM = 166,
-  ICBID_SLAVE_PIMEM_CFG = 167,
-  ICBID_SLAVE_QDSS_RBCPR_APU_CFG = 168,
-  ICBID_SLAVE_RBCPR_CX = 169,
-  ICBID_SLAVE_RBCPR_MX = 170,
-  ICBID_SLAVE_SMMU_CPP_CFG = 171,
-  ICBID_SLAVE_SMMU_JPEG_CFG = 172,
-  ICBID_SLAVE_SMMU_MDP_CFG = 173,
-  ICBID_SLAVE_SMMU_ROTATOR_CFG = 174,
-  ICBID_SLAVE_SMMU_VENUS_CFG = 175,
-  ICBID_SLAVE_SMMU_VFE_CFG = 176,
-  ICBID_SLAVE_SSC_CFG = 177,
-  ICBID_SLAVE_VENUS_THROTTLE_CFG = 178,
-  ICBID_SLAVE_VENUS_CVP_THROTTLE_CFG = 178,
-  ICBID_SLAVE_VMEM = 179,
-  ICBID_SLAVE_VMEM_CFG = 180,
-  ICBID_SLAVE_QDSS_MPU_CFG = 181,
-  ICBID_SLAVE_USB3_PHY_CFG = 182,
-  ICBID_SLAVE_IPA_CFG = 183,
-  ICBID_SLAVE_PCNOC_INT_2 = 184,
-  ICBID_SLAVE_PCNOC_INT_3 = 185,
-  ICBID_SLAVE_PCNOC_INT_4 = 186,
-  ICBID_SLAVE_PCNOC_INT_5 = 187,
-  ICBID_SLAVE_PCNOC_INT_6 = 188,
-  ICBID_SLAVE_PCNOC_S_5 = 189,
-  ICBID_SLAVE_QSPI = 190,
-  ICBID_SLAVE_QSPI_0 = 190,
-  ICBID_SLAVE_A1NOC_MS_MPU_CFG = 191,
-  ICBID_SLAVE_A2NOC_MS_MPU_CFG = 192,
-  ICBID_SLAVE_MODEM_Q6_SMMU_CFG = 193,
-  ICBID_SLAVE_MSS_MPU_CFG = 194,
-  ICBID_SLAVE_MSS_PROC_MS_MPU_CFG = 195,
-  ICBID_SLAVE_SKL = 196,
-  ICBID_SLAVE_SNOC_INT_2 = 197,
-  ICBID_SLAVE_SMMNOC_BIMC = 198,
-  ICBID_SLAVE_CRVIRT_A1NOC = 199,
-  ICBID_SLAVE_SGMII = 200,
-  ICBID_SLAVE_QHS4_APPS = 201,
-  ICBID_SLAVE_BIMC_PCNOC = 202,
-  ICBID_SLAVE_PCNOC_BIMC_1 = 203,
-  ICBID_SLAVE_SPMI_FETCHER = 204,
-  ICBID_SLAVE_MMSS_SMMU_CFG = 205,
-  ICBID_SLAVE_WLAN = 206,
-  ICBID_SLAVE_CRVIRT_A2NOC = 207,
-  ICBID_SLAVE_CNOC_A2NOC = 208,
-  ICBID_SLAVE_GLM = 209,
-  ICBID_SLAVE_GNOC_BIMC = 210,
-  ICBID_SLAVE_GNOC_MEM_NOC = 210,
-  ICBID_SLAVE_GNOC_SNOC = 211,
-  ICBID_SLAVE_QM_CFG = 212,
-  ICBID_SLAVE_TLMM_EAST = 213,
-  ICBID_SLAVE_TLMM_NORTH = 214,
-  ICBID_SLAVE_TLMM_WEST = 215,
-  ICBID_SLAVE_TLMM_SOUTH = 216,
-  ICBID_SLAVE_SPSS_CFG = 217,
-  ICBID_SLAVE_AOP = 218,
-  ICBID_SLAVE_AOSS = 219,
-  ICBID_SLAVE_CDSP_CFG = 220,
-  ICBID_SLAVE_CNOC_DDRSS = 221,
-  ICBID_SLAVE_DDRSS_CFG = 222,
-  ICBID_SLAVE_DDRSS_XPU_CFG = 223,
-  ICBID_SLAVE_LLCC_CFG = 224,
-  ICBID_SLAVE_MC_CFG = 225,
-  ICBID_SLAVE_MCCC = 226,
-  ICBID_SLAVE_MCCC_MASTER = 227,
-  ICBID_SLAVE_MEM_NOC_CFG = 228,
-  ICBID_SLAVE_GEM_NOC_CFG = 228,
-  ICBID_SLAVE_SOUTH_PHY_CFG = 229,
-  ICBID_SLAVE_QM_MPU_CFG = 230,
-  ICBID_SLAVE_QMIP_0_CFG = 231,
-  ICBID_SLAVE_QMIP_1_CFG = 232,
-  ICBID_SLAVE_QMIP_2_CFG = 233,
-  ICBID_SLAVE_SHRM_CFG = 234,
-  ICBID_SLAVE_SHRM_MEM = 235,
-  ICBID_SLAVE_UFS_MEM_CFG = 236,
-  ICBID_SLAVE_UFS_MEM_0_CFG = 236,
-  ICBID_SLAVE_VSENSE_CTRL_CFG = 237,
-  ICBID_SLAVE_MNOC_SF_MEM_NOC = 238,
-  ICBID_SLAVE_MEM_NOC_GNOC = 239,
-  ICBID_SLAVE_CDC_SNOC_GC = 240,
-  ICBID_SLAVE_CDC_SNOC_SF = 241,
-  ICBID_SLAVE_CDC_TCU = 242,
-  ICBID_SLAVE_LLCC = 243,
-  ICBID_SLAVE_LPASS_SNOC = 244,
-  ICBID_SLAVE_MEM_NOC_PCIE_SNOC = 245,
-  ICBID_SLAVE_ANOC_PCIE_SNOC = 246,
-  ICBID_SLAVE_ANOC_PCIE_GEM_NOC = 246,
-  ICBID_SLAVE_CDSP_MEM_NOC = 247,
-  ICBID_SLAVE_CDSP_GEM_NOC = 247,
-  ICBID_SLAVE_BOOT_IMEM = 248,
-  ICBID_SLAVE_CDSP_TCM = 249,
-  ICBID_SLAVE_CDSP_HCP_VAPSS = 250,
-  ICBID_SLAVE_CDSP_DMA_VAPSS = 251,
-  ICBID_SLAVE_SERVICE_A1NOC = 252,
-  ICBID_SLAVE_SERVICE_A2NOC = 253,
-  ICBID_SLAVE_SERVICE_CDSP_NOC = 254,
-  ICBID_SLAVE_SERVICE_VAPSS_NOC = 255,
-  ICBID_SLAVE_SERVICE_DC_NOC = 256,
-  ICBID_SLAVE_SERVICE_GNOC = 257,
-  ICBID_SLAVE_SERVICE_MEM_NOC = 258,
-  ICBID_SLAVE_SERVICE_GEM_NOC = 258,
-  ICBID_SLAVE_ANOC_IPA = 259,
-  ICBID_SLAVE_ECC_CFG = 260,
-  ICBID_SLAVE_MCDMA_MS_MPU_CFG = 261,
-  ICBID_SLAVE_PCNOC_QHS6 = 262,
-  ICBID_SLAVE_SNOC_QHS0 = 263,
-  ICBID_SLAVE_IPA_CORE = 264,
-  ICBID_SLAVE_CAMNOC_UNCOMP = 265,
-  ICBID_SLAVE_ANOC_PCIE_A1NOC_SNOC = 266,
-  ICBID_SLAVE_CCD = 267,
-  ICBID_SLAVE_SENSORSS_CCD = 267,
-  ICBID_SLAVE_LPASS_CORE = 268,
-  ICBID_SLAVE_MCC = 269,
-  ICBID_SLAVE_SENSORSS_MCC = 269,
-  ICBID_SLAVE_PRAM = 270,
-  ICBID_SLAVE_SENSORSS_PRAM = 270,
-  ICBID_SLAVE_Q6 = 271,
-  ICBID_SLAVE_SENSORSS_PROC = 271,
-  ICBID_SLAVE_Q6_MPU_CFG = 272,
-  ICBID_SLAVE_SENSORSS_Q6_MPU_CFG = 272,
-  ICBID_SLAVE_QTIMER = 273,
-  ICBID_SLAVE_SENSORSS_QTIMER = 273,
-  ICBID_SLAVE_QUPV3 = 274,
-  ICBID_SLAVE_SENSORSS_QUPV3 = 274,
-  ICBID_SLAVE_RSCC = 275,
-  ICBID_SLAVE_SENSORSS_RSCC = 275,
-  ICBID_SLAVE_SDC = 276,
-  ICBID_SLAVE_SDC_MPU_CFG = 277,
-  ICBID_SLAVE_VOLTAGE_SENSOR_CX = 278,
+ #if QHYP_SDM855
+  ICBID_SLAVE_EBI1                       = 0,
+  ICBID_SLAVE_APPSS_L2                   = 1,
+  ICBID_SLAVE_BIMC_SNOC                  = 2,
+  ICBID_SLAVE_BIMC_SNOC_0                = 2,
+  ICBID_SLAVE_MEM_NOC_SNOC               = 2,
+  ICBID_SLAVE_GEM_NOC_SNOC               = 2,
+  ICBID_SLAVE_CAMERA_CFG                 = 3,
+  ICBID_SLAVE_DISPLAY_CFG                = 4,
+  ICBID_SLAVE_OCMEM_CFG                  = 5,
+  ICBID_SLAVE_CPR_CFG                    = 6,
+  ICBID_SLAVE_CPR_XPU_CFG                = 7,
+  ICBID_SLAVE_MISC_CFG                   = 8,
+  ICBID_SLAVE_MISC_XPU_CFG               = 9,
+  ICBID_SLAVE_VENUS_CFG                  = 10,
+  ICBID_SLAVE_GFX3D_CFG                  = 11,
+  ICBID_SLAVE_MMSS_CLK_CFG               = 12,
+  ICBID_SLAVE_MMSS_CLK_XPU_CFG           = 13,
+  ICBID_SLAVE_MNOC_MPU_CFG               = 14,
+  ICBID_SLAVE_ONOC_MPU_CFG               = 15,
+  ICBID_SLAVE_MNOC_BIMC                  = 16,
+  ICBID_SLAVE_MNOC_HF_MEM_NOC            = 16,
+  ICBID_SLAVE_SERVICE_MNOC               = 17,
+  ICBID_SLAVE_OCMEM                      = 18,
+  ICBID_SLAVE_GMEM                       = 18,
+  ICBID_SLAVE_SERVICE_ONOC               = 19,
+  ICBID_SLAVE_APPSS                      = 20,
+  ICBID_SLAVE_LPASS                      = 21,
+  ICBID_SLAVE_USB3                       = 22,
+  ICBID_SLAVE_USB3_0                     = 22,
+  ICBID_SLAVE_WCSS                       = 23,
+  ICBID_SLAVE_SNOC_BIMC                  = 24,
+  ICBID_SLAVE_SNOC_BIMC_0                = 24,
+  ICBID_SLAVE_SNOC_MEM_NOC_GC            = 24,
+  ICBID_SLAVE_SNOC_GEM_NOC_GC            = 24,
+  ICBID_SLAVE_SNOC_CNOC                  = 25,
+  ICBID_SLAVE_IMEM                       = 26,
+  ICBID_SLAVE_OCIMEM                     = 26,
+  ICBID_SLAVE_SNOC_OVIRT                 = 27,
+  ICBID_SLAVE_SNOC_GVIRT                 = 27,
+  ICBID_SLAVE_SNOC_PNOC                  = 28,
+  ICBID_SLAVE_SNOC_PCNOC                 = 28,
+  ICBID_SLAVE_SERVICE_SNOC               = 29,
+  ICBID_SLAVE_QDSS_STM                   = 30,
+  ICBID_SLAVE_SDCC_1                     = 31,
+  ICBID_SLAVE_SDCC_3                     = 32,
+  ICBID_SLAVE_SDCC_2                     = 33,
+  ICBID_SLAVE_SDCC_4                     = 34,
+  ICBID_SLAVE_TSIF                       = 35,
+  ICBID_SLAVE_BAM_DMA                    = 36,
+  ICBID_SLAVE_BLSP_2                     = 37,
+  ICBID_SLAVE_QUP_2                      = 37,
+  ICBID_SLAVE_USB_HSIC                   = 38,
+  ICBID_SLAVE_BLSP_1                     = 39,
+  ICBID_SLAVE_QUP_1                      = 39,
+  ICBID_SLAVE_USB_HS                     = 40,
+  ICBID_SLAVE_USB_HS1                    = 40,
+  ICBID_SLAVE_PDM                        = 41,
+  ICBID_SLAVE_PERIPH_APU_CFG             = 42,
+  ICBID_SLAVE_PNOC_MPU_CFG               = 43,
+  ICBID_SLAVE_PRNG                       = 44,
+  ICBID_SLAVE_PNOC_SNOC                  = 45,
+  ICBID_SLAVE_PCNOC_SNOC                 = 45,
+  ICBID_SLAVE_SERVICE_PNOC               = 46,
+  ICBID_SLAVE_CLK_CTL                    = 47,
+  ICBID_SLAVE_CNOC_MSS                   = 48,
+  ICBID_SLAVE_PCNOC_MSS                  = 48,
+  ICBID_SLAVE_SECURITY                   = 49,
+  ICBID_SLAVE_TCSR                       = 50,
+  ICBID_SLAVE_TLMM                       = 51,
+  ICBID_SLAVE_CRYPTO_0_CFG               = 52,
+  ICBID_SLAVE_CRYPTO_1_CFG               = 53,
+  ICBID_SLAVE_IMEM_CFG                   = 54,
+  ICBID_SLAVE_MESSAGE_RAM                = 55,
+  ICBID_SLAVE_BIMC_CFG                   = 56,
+  ICBID_SLAVE_BOOT_ROM                   = 57,
+  ICBID_SLAVE_CNOC_MNOC_MMSS_CFG         = 58,
+  ICBID_SLAVE_PMIC_ARB                   = 59,
+  ICBID_SLAVE_SPDM_WRAPPER               = 60,
+  ICBID_SLAVE_DEHR_CFG                   = 61,
+  ICBID_SLAVE_MPM                        = 62,
+  ICBID_SLAVE_QDSS_CFG                   = 63,
+  ICBID_SLAVE_RBCPR_CFG                  = 64,
+  ICBID_SLAVE_RBCPR_CX_CFG               = 64,
+  ICBID_SLAVE_RBCPR_QDSS_APU_CFG         = 65,
+  ICBID_SLAVE_CNOC_MNOC_CFG              = 66,
+  ICBID_SLAVE_SNOC_MPU_CFG               = 67,
+  ICBID_SLAVE_CNOC_ONOC_CFG              = 68,
+  ICBID_SLAVE_PNOC_CFG                   = 69,
+  ICBID_SLAVE_SNOC_CFG                   = 70,
+  ICBID_SLAVE_EBI1_DLL_CFG               = 71,
+  ICBID_SLAVE_PHY_APU_CFG                = 72,
+  ICBID_SLAVE_EBI1_PHY_CFG               = 73,
+  ICBID_SLAVE_RPM                        = 74,
+  ICBID_SLAVE_CNOC_SNOC                  = 75,
+  ICBID_SLAVE_SERVICE_CNOC               = 76,
+  ICBID_SLAVE_OVIRT_SNOC                 = 77,
+  ICBID_SLAVE_OVIRT_OCMEM                = 78,
+  ICBID_SLAVE_USB_HS2                    = 79,
+  ICBID_SLAVE_QPIC                       = 80,
+  ICBID_SLAVE_IPS_CFG                    = 81,
+  ICBID_SLAVE_DSI_CFG                    = 82,
+  ICBID_SLAVE_USB3_1                     = 83,
+  ICBID_SLAVE_PCIE_0                     = 84,
+  ICBID_SLAVE_PCIE_1                     = 85,
+  ICBID_SLAVE_PSS_SMMU_CFG               = 86,
+  ICBID_SLAVE_CRYPTO_2_CFG               = 87,
+  ICBID_SLAVE_PCIE_0_CFG                 = 88,
+  ICBID_SLAVE_PCIE_1_CFG                 = 89,
+  ICBID_SLAVE_SATA_CFG                   = 90,
+  ICBID_SLAVE_SPSS_GENI_IR               = 91,
+  ICBID_SLAVE_UFS_CFG                    = 92,
+  ICBID_SLAVE_UFS_CARD_CFG               = 92,
+  ICBID_SLAVE_AVSYNC_CFG                 = 93,
+  ICBID_SLAVE_VPU_CFG                    = 94,
+  ICBID_SLAVE_USB_PHY_CFG                = 95,
+  ICBID_SLAVE_RBCPR_MX_CFG               = 96,
+  ICBID_SLAVE_PCIE_PARF                  = 97,
+  ICBID_SLAVE_VCAP_CFG                   = 98,
+  ICBID_SLAVE_EMAC_CFG                   = 99,
+  ICBID_SLAVE_BCAST_CFG                  = 100,
+  ICBID_SLAVE_KLM_CFG                    = 101,
+  ICBID_SLAVE_DISPLAY_PWM                = 102,
+  ICBID_SLAVE_GENI                       = 103,
+  ICBID_SLAVE_SNOC_BIMC_1                = 104,
+  ICBID_SLAVE_SNOC_MEM_NOC_SF            = 104,
+  ICBID_SLAVE_SNOC_GEM_NOC_SF            = 104,
+  ICBID_SLAVE_AUDIO                      = 105,
+  ICBID_SLAVE_CATS_0                     = 106,
+  ICBID_SLAVE_CATS_1                     = 107,
+  ICBID_SLAVE_MM_INT_0                   = 108,
+  ICBID_SLAVE_MM_INT_1                   = 109,
+  ICBID_SLAVE_MM_INT_2                   = 110,
+  ICBID_SLAVE_MM_INT_BIMC                = 111,
+  ICBID_SLAVE_MMU_MODEM_XPU_CFG          = 112,
+  ICBID_SLAVE_MSS_INT                    = 113,
+  ICBID_SLAVE_PCNOC_INT_0                = 114,
+  ICBID_SLAVE_PCNOC_INT_1                = 115,
+  ICBID_SLAVE_PCNOC_M_0                  = 116,
+  ICBID_SLAVE_PCNOC_M_1                  = 117,
+  ICBID_SLAVE_PCNOC_S_0                  = 118,
+  ICBID_SLAVE_PCNOC_S_1                  = 119,
+  ICBID_SLAVE_PCNOC_S_2                  = 120,
+  ICBID_SLAVE_PCNOC_S_3                  = 121,
+  ICBID_SLAVE_PCNOC_S_4                  = 122,
+  ICBID_SLAVE_PCNOC_S_6                  = 123,
+  ICBID_SLAVE_PCNOC_S_7                  = 124,
+  ICBID_SLAVE_PCNOC_S_8                  = 125,
+  ICBID_SLAVE_PCNOC_S_9                  = 126,
+  ICBID_SLAVE_PRNG_XPU_CFG               = 127,
+  ICBID_SLAVE_QDSS_INT                   = 128,
+  ICBID_SLAVE_RPM_XPU_CFG                = 129,
+  ICBID_SLAVE_SNOC_INT_0                 = 130,
+  ICBID_SLAVE_SNOC_INT_1                 = 131,
+  ICBID_SLAVE_SNOC_INT_BIMC              = 132,
+  ICBID_SLAVE_TCU                        = 133,
+  ICBID_SLAVE_BIMC_INT_0                 = 134,
+  ICBID_SLAVE_BIMC_INT_1                 = 135,
+  ICBID_SLAVE_RICA_CFG                   = 136,
+  ICBID_SLAVE_SNOC_BIMC_2                = 137,
+  ICBID_SLAVE_BIMC_SNOC_1                = 138,
+  ICBID_SLAVE_PNOC_A1NOC                 = 139,
+  ICBID_SLAVE_SNOC_VMEM                  = 140,
+  ICBID_SLAVE_A0NOC_SNOC                 = 141,
+  ICBID_SLAVE_ANOC_SNOC                  = 141,
+  ICBID_SLAVE_A1NOC_SNOC                 = 142,
+  ICBID_SLAVE_A2NOC_SNOC                 = 143,
+  ICBID_SLAVE_A0NOC_CFG                  = 144,
+  ICBID_SLAVE_ANOC_MPU_CFG               = 144,
+  ICBID_SLAVE_A0NOC_MPU_CFG              = 145,
+  ICBID_SLAVE_A0NOC_SMMU_CFG             = 146,
+  ICBID_SLAVE_A1NOC_CFG                  = 147,
+  ICBID_SLAVE_A1NOC_MPU_CFG              = 148,
+  ICBID_SLAVE_A1NOC_SMMU_CFG             = 149,
+  ICBID_SLAVE_A2NOC_CFG                  = 150,
+  ICBID_SLAVE_A2NOC_MPU_CFG              = 151,
+  ICBID_SLAVE_A2NOC_SMMU_CFG             = 152,
+  ICBID_SLAVE_AHB2PHY                    = 153,
+  ICBID_SLAVE_CAMERA_THROTTLE_CFG        = 154,
+  ICBID_SLAVE_CAMERA_RT_THROTTLE_CFG     = 154,
+  ICBID_SLAVE_DCC_CFG                    = 155,
+  ICBID_SLAVE_DISPLAY_THROTTLE_CFG       = 156,
+  ICBID_SLAVE_DSA_CFG                    = 157,
+  ICBID_SLAVE_DSA_MPU_CFG                = 158,
+  ICBID_SLAVE_SSC_MPU_CFG                = 159,
+  ICBID_SLAVE_HMSS_L3                    = 160,
+  ICBID_SLAVE_LPASS_SMMU_CFG             = 161,
+  ICBID_SLAVE_MMAGIC_CFG                 = 162,
+  ICBID_SLAVE_PCIE20_AHB2PHY             = 163,
+  ICBID_SLAVE_PCIE_2                     = 164,
+  ICBID_SLAVE_PCIE_2_CFG                 = 165,
+  ICBID_SLAVE_PIMEM                      = 166,
+  ICBID_SLAVE_PIMEM_CFG                  = 167,
+  ICBID_SLAVE_QDSS_RBCPR_APU_CFG         = 168,
+  ICBID_SLAVE_RBCPR_CX                   = 169,
+  ICBID_SLAVE_RBCPR_MX                   = 170,
+  ICBID_SLAVE_SMMU_CPP_CFG               = 171,
+  ICBID_SLAVE_SMMU_JPEG_CFG              = 172,
+  ICBID_SLAVE_SMMU_MDP_CFG               = 173,
+  ICBID_SLAVE_SMMU_ROTATOR_CFG           = 174,
+  ICBID_SLAVE_SMMU_VENUS_CFG             = 175,
+  ICBID_SLAVE_SMMU_VFE_CFG               = 176,
+  ICBID_SLAVE_SSC_CFG                    = 177,
+  ICBID_SLAVE_VENUS_THROTTLE_CFG         = 178,
+  ICBID_SLAVE_VENUS_CVP_THROTTLE_CFG     = 178,
+  ICBID_SLAVE_VMEM                       = 179,
+  ICBID_SLAVE_VMEM_CFG                   = 180,
+  ICBID_SLAVE_QDSS_MPU_CFG               = 181,
+  ICBID_SLAVE_USB3_PHY_CFG               = 182,
+  ICBID_SLAVE_IPA_CFG                    = 183,
+  ICBID_SLAVE_PCNOC_INT_2                = 184,
+  ICBID_SLAVE_PCNOC_INT_3                = 185,
+  ICBID_SLAVE_PCNOC_INT_4                = 186,
+  ICBID_SLAVE_PCNOC_INT_5                = 187,
+  ICBID_SLAVE_PCNOC_INT_6                = 188,
+  ICBID_SLAVE_PCNOC_S_5                  = 189,
+  ICBID_SLAVE_QSPI                       = 190,
+  ICBID_SLAVE_QSPI_0                     = 190,
+  ICBID_SLAVE_A1NOC_MS_MPU_CFG           = 191,
+  ICBID_SLAVE_A2NOC_MS_MPU_CFG           = 192,
+  ICBID_SLAVE_MODEM_Q6_SMMU_CFG          = 193,
+  ICBID_SLAVE_MSS_MPU_CFG                = 194,
+  ICBID_SLAVE_MSS_PROC_MS_MPU_CFG        = 195,
+  ICBID_SLAVE_SKL                        = 196,
+  ICBID_SLAVE_SNOC_INT_2                 = 197,
+  ICBID_SLAVE_SMMNOC_BIMC                = 198,
+  ICBID_SLAVE_CRVIRT_A1NOC               = 199,
+  ICBID_SLAVE_SGMII                      = 200,
+  ICBID_SLAVE_QHS4_APPS                  = 201,
+  ICBID_SLAVE_BIMC_PCNOC                 = 202,
+  ICBID_SLAVE_PCNOC_BIMC_1               = 203,
+  ICBID_SLAVE_SPMI_FETCHER               = 204,
+  ICBID_SLAVE_MMSS_SMMU_CFG              = 205,
+  ICBID_SLAVE_WLAN                       = 206,
+  ICBID_SLAVE_CRVIRT_A2NOC               = 207,
+  ICBID_SLAVE_CNOC_A2NOC                 = 208,
+  ICBID_SLAVE_GLM                        = 209,
+  ICBID_SLAVE_GNOC_BIMC                  = 210,
+  ICBID_SLAVE_GNOC_MEM_NOC               = 210,
+  ICBID_SLAVE_GNOC_SNOC                  = 211,
+  ICBID_SLAVE_QM_CFG                     = 212,
+  ICBID_SLAVE_TLMM_EAST                  = 213,
+  ICBID_SLAVE_TLMM_NORTH                 = 214,
+  ICBID_SLAVE_TLMM_WEST                  = 215,
+  ICBID_SLAVE_TLMM_SOUTH                 = 216,
+  ICBID_SLAVE_SPSS_CFG                   = 217,
+  ICBID_SLAVE_AOP                        = 218,
+  ICBID_SLAVE_AOSS                       = 219,
+  ICBID_SLAVE_CDSP_CFG                   = 220,
+  ICBID_SLAVE_CNOC_DDRSS                 = 221,
+  ICBID_SLAVE_DDRSS_CFG                  = 222,
+  ICBID_SLAVE_DDRSS_XPU_CFG              = 223,
+  ICBID_SLAVE_LLCC_CFG                   = 224,
+  ICBID_SLAVE_MC_CFG                     = 225,
+  ICBID_SLAVE_MCCC                       = 226,
+  ICBID_SLAVE_MCCC_MASTER                = 227,
+  ICBID_SLAVE_MEM_NOC_CFG                = 228,
+  ICBID_SLAVE_GEM_NOC_CFG                = 228,
+  ICBID_SLAVE_SOUTH_PHY_CFG              = 229,
+  ICBID_SLAVE_QM_MPU_CFG                 = 230,
+  ICBID_SLAVE_QMIP_0_CFG                 = 231,
+  ICBID_SLAVE_QMIP_1_CFG                 = 232,
+  ICBID_SLAVE_QMIP_2_CFG                 = 233,
+  ICBID_SLAVE_SHRM_CFG                   = 234,
+  ICBID_SLAVE_SHRM_MEM                   = 235,
+  ICBID_SLAVE_UFS_MEM_CFG                = 236,
+  ICBID_SLAVE_UFS_MEM_0_CFG              = 236,
+  ICBID_SLAVE_VSENSE_CTRL_CFG            = 237,
+  ICBID_SLAVE_MNOC_SF_MEM_NOC            = 238,
+  ICBID_SLAVE_MEM_NOC_GNOC               = 239,
+  ICBID_SLAVE_CDC_SNOC_GC                = 240,
+  ICBID_SLAVE_CDC_SNOC_SF                = 241,
+  ICBID_SLAVE_CDC_TCU                    = 242,
+  ICBID_SLAVE_LLCC                       = 243,
+  ICBID_SLAVE_LPASS_SNOC                 = 244,
+  ICBID_SLAVE_MEM_NOC_PCIE_SNOC          = 245,
+  ICBID_SLAVE_ANOC_PCIE_SNOC             = 246,
+  ICBID_SLAVE_ANOC_PCIE_GEM_NOC          = 246,
+  ICBID_SLAVE_CDSP_MEM_NOC               = 247,
+  ICBID_SLAVE_BOOT_IMEM                  = 248,
+  ICBID_SLAVE_CDSP_TCM                   = 249,
+  ICBID_SLAVE_CDSP_HCP_VAPSS             = 250,
+  ICBID_SLAVE_CDSP_DMA_VAPSS             = 251,
+  ICBID_SLAVE_SERVICE_A1NOC              = 252,
+  ICBID_SLAVE_SERVICE_A2NOC              = 253,
+  ICBID_SLAVE_SERVICE_CDSP_NOC           = 254,
+  ICBID_SLAVE_SERVICE_VAPSS_NOC          = 255,
+  ICBID_SLAVE_SERVICE_DC_NOC             = 256,
+  ICBID_SLAVE_SERVICE_GNOC               = 257,
+  ICBID_SLAVE_SERVICE_MEM_NOC            = 258,
+  ICBID_SLAVE_SERVICE_GEM_NOC            = 258,
+  ICBID_SLAVE_ANOC_IPA                   = 259,
+  ICBID_SLAVE_ECC_CFG                    = 260,
+  ICBID_SLAVE_MCDMA_MS_MPU_CFG           = 261,
+  ICBID_SLAVE_PCNOC_QHS6                 = 262,
+  ICBID_SLAVE_SNOC_QHS0                  = 263,
+  ICBID_SLAVE_IPA_CORE                   = 264,
+  ICBID_SLAVE_CAMNOC_UNCOMP              = 265,
+  ICBID_SLAVE_ANOC_PCIE_A1NOC_SNOC       = 266,
+  ICBID_SLAVE_CCD                        = 267,
+  ICBID_SLAVE_SENSORSS_CCD               = 267,
+  ICBID_SLAVE_LPASS_CORE                 = 268,
+  ICBID_SLAVE_MCC                        = 269,
+  ICBID_SLAVE_SENSORSS_MCC               = 269,
+  ICBID_SLAVE_PRAM                       = 270,
+  ICBID_SLAVE_SENSORSS_PRAM              = 270,
+  ICBID_SLAVE_Q6                         = 271,
+  ICBID_SLAVE_SENSORSS_PROC              = 271,
+  ICBID_SLAVE_Q6_MPU_CFG                 = 272,
+  ICBID_SLAVE_SENSORSS_Q6_MPU_CFG        = 272,
+  ICBID_SLAVE_QTIMER                     = 273,
+  ICBID_SLAVE_SENSORSS_QTIMER            = 273,
+  ICBID_SLAVE_QUPV3                      = 274,
+  ICBID_SLAVE_SENSORSS_QUPV3             = 274,
+  ICBID_SLAVE_RSCC                       = 275,
+  ICBID_SLAVE_SENSORSS_RSCC              = 275,
+  ICBID_SLAVE_SDC                        = 276,
+  ICBID_SLAVE_SDC_MPU_CFG                = 277,
+  ICBID_SLAVE_VOLTAGE_SENSOR_CX          = 278,
+  ICBID_SLAVE_SENSORSS_VOLTAGE_SENSOR_CX = 278,
+  ICBID_SLAVE_VOLTAGE_SENSOR_MX = 279,
+  ICBID_SLAVE_SENSORSS_VOLTAGE_SENSOR_MX = 279,
+  ICBID_SLAVE_LPASS_ANOC                 = 280,
+  ICBID_SLAVE_SERVIC_SSC_NOC             = 281,
+  ICBID_SLAVE_SERVICE_SSC_NOC            = 281,
+  ICBID_SLAVE_SERVIC_SSC_LPASS_CORE      = 282,
+  ICBID_SLAVE_SERVICE_SSC_LPASS_CORE     = 282,
+  ICBID_SLAVE_DEBUG                      = 283,
+  ICBID_SLAVE_SENSORSS_DEBUG             = 283,
+  ICBID_SLAVE_AHB2PHY_SOUTH              = 284,
+  ICBID_SLAVE_CAMERA_NRT_THROTTLE_CFG    = 285,
+  ICBID_SLAVE_RBCPR_MMCX_CFG             = 286,
+  ICBID_SLAVE_NPU_CFG                    = 287,
+  ICBID_SLAVE_NORTH_PHY_CFG              = 288,
+  ICBID_SLAVE_VENUS_VCODEC_THROTTLE_CFG  = 289,
+  ICBID_SLAVE_SHRM_MPU_CFG               = 290,
+  ICBID_SLAVE_ECC                        = 291,
+  ICBID_SLAVE_SSC_NOC_ANOC               = 292,
+  ICBID_SLAVE_QUP_0                      = 293,
+  ICBID_SLAVE_EMMC_CFG                   = 294,
+  ICBID_SLAVE_SERVICE_GEM_NOC_1          = 295,
+  ICBID_SLAVE_PCIE_3                     = 296,
+  ICBID_SLAVE_PCIE_3_CFG                 = 297,
+  ICBID_SLAVE_AHB2PHY_CENTER             = 298,
+  ICBID_SLAVE_AHB2PHY_EAST               = 299,
+  ICBID_SLAVE_AHB2PHY_WEST               = 300,
+  ICBID_SLAVE_QSPI_1                     = 301,
+  ICBID_SLAVE_UFS_MEM_1_CFG              = 302,
+  ICBID_SLAVE_USB3_2                     = 303,
+  ICBID_SLAVE_DC_NOC_GEMNOC              = 304,
+  ICBID_SLAVE_ANOC_IPA_MS_MPU_CFG        = 305,
+  ICBID_SLAVE_ANOC_MS_MPU_CFG            = 306,
+  ICBID_SLAVE_SPMI_VGI_COEX              = 307,
+  ICBID_SLAVE_PCNOC_QHS4                 = 308,
+  ICBID_SLAVE_EMAC_AVB_CFG               = 309,
+  ICBID_SLAVE_PCIE_CFG                   = 310,
+  ICBID_SLAVE_USB2                       = 311,
+  ICBID_SLAVE_QUP_CORE_1                 = 312,
+  ICBID_SLAVE_QUP_CORE_2                 = 313,
+  ICBID_SLAVE_SERVICE_GEM_NOC_2          = 314,
+  ICBID_SLAVE_LPASS_MPU_CFG              = 315,
+  ICBID_SLAVE_LPASS_CORE_CFG             = 316,
+  ICBID_SLAVE_LPASS_LPI_CFG              = 317,
+  ICBID_SLAVE_LPASS_TOP_CFG              = 318,
+  ICBID_SLAVE_SERVICE_LPASS_AG_NOC       = 319,
+  ICBID_SLAVE_AHB2PHY_NORTH              = 320,
+  ICBID_SLAVE_ANOC_PCIE_GEM_NOC_1        = 321,
+  ICBID_SLAVE_CX_RDPM                    = 322,
+  ICBID_SLAVE_IPC_ROUTER_CFG             = 323,
+  ICBID_SLAVE_ISENSE_CFG                 = 324,
+  ICBID_SLAVE_NPU_CAL_DP0                = 325,
+  ICBID_SLAVE_NPU_CAL_DP1                = 326,
+  ICBID_SLAVE_NPU_COMPUTE_NOC            = 327,
+  ICBID_SLAVE_NPU_CP                     = 328,
+  ICBID_SLAVE_NPU_DPM                    = 329,
+  ICBID_SLAVE_NPU_INT_DMA_BWMON_CFG      = 330,
+  ICBID_SLAVE_NPU_LLM_CFG                = 331,
+  ICBID_SLAVE_NPU_TCM                    = 332,
+  ICBID_SLAVE_SERVICE_NPU_NOC            = 333,
+  ICBID_SLAVE_COUNT                      = 334,
+  ICBID_SLAVE_NONE                       = 334,
+  ICBID_SLAVE_SIZE                       = 2147483647,
+ #else
+  ICBID_SLAVE_EBI1                       = 0,
+  ICBID_SLAVE_APPSS_L2                   = 1,
+  ICBID_SLAVE_BIMC_SNOC                  = 2,
+  ICBID_SLAVE_BIMC_SNOC_0                = 2,
+  ICBID_SLAVE_MEM_NOC_SNOC               = 2,
+  ICBID_SLAVE_GEM_NOC_SNOC               = 2,
+  ICBID_SLAVE_CAMERA_CFG                 = 3,
+  ICBID_SLAVE_DISPLAY_CFG                = 4,
+  ICBID_SLAVE_OCMEM_CFG                  = 5,
+  ICBID_SLAVE_CPR_CFG                    = 6,
+  ICBID_SLAVE_CPR_XPU_CFG                = 7,
+  ICBID_SLAVE_MISC_CFG                   = 8,
+  ICBID_SLAVE_MISC_XPU_CFG               = 9,
+  ICBID_SLAVE_VENUS_CFG                  = 10,
+  ICBID_SLAVE_GFX3D_CFG                  = 11,
+  ICBID_SLAVE_MMSS_CLK_CFG               = 12,
+  ICBID_SLAVE_MMSS_CLK_XPU_CFG           = 13,
+  ICBID_SLAVE_MNOC_MPU_CFG               = 14,
+  ICBID_SLAVE_ONOC_MPU_CFG               = 15,
+  ICBID_SLAVE_MNOC_BIMC                  = 16,
+  ICBID_SLAVE_MNOC_HF_MEM_NOC            = 16,
+  ICBID_SLAVE_SERVICE_MNOC               = 17,
+  ICBID_SLAVE_OCMEM                      = 18,
+  ICBID_SLAVE_GMEM                       = 18,
+  ICBID_SLAVE_SERVICE_ONOC               = 19,
+  ICBID_SLAVE_APPSS                      = 20,
+  ICBID_SLAVE_LPASS                      = 21,
+  ICBID_SLAVE_USB3                       = 22,
+  ICBID_SLAVE_USB3_0                     = 22,
+  ICBID_SLAVE_WCSS                       = 23,
+  ICBID_SLAVE_SNOC_BIMC                  = 24,
+  ICBID_SLAVE_SNOC_BIMC_0                = 24,
+  ICBID_SLAVE_SNOC_MEM_NOC_GC            = 24,
+  ICBID_SLAVE_SNOC_GEM_NOC_GC            = 24,
+  ICBID_SLAVE_SNOC_CNOC                  = 25,
+  ICBID_SLAVE_IMEM                       = 26,
+  ICBID_SLAVE_OCIMEM                     = 26,
+  ICBID_SLAVE_SNOC_OVIRT                 = 27,
+  ICBID_SLAVE_SNOC_GVIRT                 = 27,
+  ICBID_SLAVE_SNOC_PNOC                  = 28,
+  ICBID_SLAVE_SNOC_PCNOC                 = 28,
+  ICBID_SLAVE_SERVICE_SNOC               = 29,
+  ICBID_SLAVE_QDSS_STM                   = 30,
+  ICBID_SLAVE_SDCC_1                     = 31,
+  ICBID_SLAVE_SDCC_3                     = 32,
+  ICBID_SLAVE_SDCC_2                     = 33,
+  ICBID_SLAVE_SDCC_4                     = 34,
+  ICBID_SLAVE_TSIF                       = 35,
+  ICBID_SLAVE_BAM_DMA                    = 36,
+  ICBID_SLAVE_BLSP_2                     = 37,
+  ICBID_SLAVE_QUP_2                      = 37,
+  ICBID_SLAVE_USB_HSIC                   = 38,
+  ICBID_SLAVE_BLSP_1                     = 39,
+  ICBID_SLAVE_QUP_1                      = 39,
+  ICBID_SLAVE_USB_HS                     = 40,
+  ICBID_SLAVE_USB_HS1                    = 40,
+  ICBID_SLAVE_PDM                        = 41,
+  ICBID_SLAVE_PERIPH_APU_CFG             = 42,
+  ICBID_SLAVE_PNOC_MPU_CFG               = 43,
+  ICBID_SLAVE_PRNG                       = 44,
+  ICBID_SLAVE_PNOC_SNOC                  = 45,
+  ICBID_SLAVE_PCNOC_SNOC                 = 45,
+  ICBID_SLAVE_SERVICE_PNOC               = 46,
+  ICBID_SLAVE_CLK_CTL                    = 47,
+  ICBID_SLAVE_CNOC_MSS                   = 48,
+  ICBID_SLAVE_PCNOC_MSS                  = 48,
+  ICBID_SLAVE_SECURITY                   = 49,
+  ICBID_SLAVE_TCSR                       = 50,
+  ICBID_SLAVE_TLMM                       = 51,
+  ICBID_SLAVE_CRYPTO_0_CFG               = 52,
+  ICBID_SLAVE_CRYPTO_1_CFG               = 53,
+  ICBID_SLAVE_IMEM_CFG                   = 54,
+  ICBID_SLAVE_MESSAGE_RAM                = 55,
+  ICBID_SLAVE_BIMC_CFG                   = 56,
+  ICBID_SLAVE_BOOT_ROM                   = 57,
+  ICBID_SLAVE_CNOC_MNOC_MMSS_CFG         = 58,
+  ICBID_SLAVE_PMIC_ARB                   = 59,
+  ICBID_SLAVE_SPDM_WRAPPER               = 60,
+  ICBID_SLAVE_DEHR_CFG                   = 61,
+  ICBID_SLAVE_MPM                        = 62,
+  ICBID_SLAVE_QDSS_CFG                   = 63,
+  ICBID_SLAVE_RBCPR_CFG                  = 64,
+  ICBID_SLAVE_RBCPR_CX_CFG               = 64,
+  ICBID_SLAVE_RBCPR_QDSS_APU_CFG         = 65,
+  ICBID_SLAVE_CNOC_MNOC_CFG              = 66,
+  ICBID_SLAVE_SNOC_MPU_CFG               = 67,
+  ICBID_SLAVE_CNOC_ONOC_CFG              = 68,
+  ICBID_SLAVE_PNOC_CFG                   = 69,
+  ICBID_SLAVE_SNOC_CFG                   = 70,
+  ICBID_SLAVE_EBI1_DLL_CFG               = 71,
+  ICBID_SLAVE_PHY_APU_CFG                = 72,
+  ICBID_SLAVE_EBI1_PHY_CFG               = 73,
+  ICBID_SLAVE_RPM                        = 74,
+  ICBID_SLAVE_CNOC_SNOC                  = 75,
+  ICBID_SLAVE_SERVICE_CNOC               = 76,
+  ICBID_SLAVE_OVIRT_SNOC                 = 77,
+  ICBID_SLAVE_OVIRT_OCMEM                = 78,
+  ICBID_SLAVE_USB_HS2                    = 79,
+  ICBID_SLAVE_QPIC                       = 80,
+  ICBID_SLAVE_IPS_CFG                    = 81,
+  ICBID_SLAVE_DSI_CFG                    = 82,
+  ICBID_SLAVE_USB3_1                     = 83,
+  ICBID_SLAVE_PCIE_0                     = 84,
+  ICBID_SLAVE_PCIE_1                     = 85,
+  ICBID_SLAVE_PSS_SMMU_CFG               = 86,
+  ICBID_SLAVE_CRYPTO_2_CFG               = 87,
+  ICBID_SLAVE_PCIE_0_CFG                 = 88,
+  ICBID_SLAVE_PCIE_1_CFG                 = 89,
+  ICBID_SLAVE_SATA_CFG                   = 90,
+  ICBID_SLAVE_SPSS_GENI_IR               = 91,
+  ICBID_SLAVE_UFS_CFG                    = 92,
+  ICBID_SLAVE_UFS_CARD_CFG               = 92,
+  ICBID_SLAVE_AVSYNC_CFG                 = 93,
+  ICBID_SLAVE_VPU_CFG                    = 94,
+  ICBID_SLAVE_USB_PHY_CFG                = 95,
+  ICBID_SLAVE_RBCPR_MX_CFG               = 96,
+  ICBID_SLAVE_PCIE_PARF                  = 97,
+  ICBID_SLAVE_VCAP_CFG                   = 98,
+  ICBID_SLAVE_EMAC_CFG                   = 99,
+  ICBID_SLAVE_BCAST_CFG                  = 100,
+  ICBID_SLAVE_KLM_CFG                    = 101,
+  ICBID_SLAVE_DISPLAY_PWM                = 102,
+  ICBID_SLAVE_GENI                       = 103,
+  ICBID_SLAVE_SNOC_BIMC_1                = 104,
+  ICBID_SLAVE_SNOC_MEM_NOC_SF            = 104,
+  ICBID_SLAVE_SNOC_GEM_NOC_SF            = 104,
+  ICBID_SLAVE_AUDIO                      = 105,
+  ICBID_SLAVE_CATS_0                     = 106,
+  ICBID_SLAVE_CATS_1                     = 107,
+  ICBID_SLAVE_MM_INT_0                   = 108,
+  ICBID_SLAVE_MM_INT_1                   = 109,
+  ICBID_SLAVE_MM_INT_2                   = 110,
+  ICBID_SLAVE_MM_INT_BIMC                = 111,
+  ICBID_SLAVE_MMU_MODEM_XPU_CFG          = 112,
+  ICBID_SLAVE_MSS_INT                    = 113,
+  ICBID_SLAVE_PCNOC_INT_0                = 114,
+  ICBID_SLAVE_PCNOC_INT_1                = 115,
+  ICBID_SLAVE_PCNOC_M_0                  = 116,
+  ICBID_SLAVE_PCNOC_M_1                  = 117,
+  ICBID_SLAVE_PCNOC_S_0                  = 118,
+  ICBID_SLAVE_PCNOC_S_1                  = 119,
+  ICBID_SLAVE_PCNOC_S_2                  = 120,
+  ICBID_SLAVE_PCNOC_S_3                  = 121,
+  ICBID_SLAVE_PCNOC_S_4                  = 122,
+  ICBID_SLAVE_PCNOC_S_6                  = 123,
+  ICBID_SLAVE_PCNOC_S_7                  = 124,
+  ICBID_SLAVE_PCNOC_S_8                  = 125,
+  ICBID_SLAVE_PCNOC_S_9                  = 126,
+  ICBID_SLAVE_PRNG_XPU_CFG               = 127,
+  ICBID_SLAVE_QDSS_INT                   = 128,
+  ICBID_SLAVE_RPM_XPU_CFG                = 129,
+  ICBID_SLAVE_SNOC_INT_0                 = 130,
+  ICBID_SLAVE_SNOC_INT_1                 = 131,
+  ICBID_SLAVE_SNOC_INT_BIMC              = 132,
+  ICBID_SLAVE_TCU                        = 133,
+  ICBID_SLAVE_BIMC_INT_0                 = 134,
+  ICBID_SLAVE_BIMC_INT_1                 = 135,
+  ICBID_SLAVE_RICA_CFG                   = 136,
+  ICBID_SLAVE_SNOC_BIMC_2                = 137,
+  ICBID_SLAVE_BIMC_SNOC_1                = 138,
+  ICBID_SLAVE_PNOC_A1NOC                 = 139,
+  ICBID_SLAVE_SNOC_VMEM                  = 140,
+  ICBID_SLAVE_A0NOC_SNOC                 = 141,
+  ICBID_SLAVE_ANOC_SNOC                  = 141,
+  ICBID_SLAVE_A1NOC_SNOC                 = 142,
+  ICBID_SLAVE_A2NOC_SNOC                 = 143,
+  ICBID_SLAVE_A0NOC_CFG                  = 144,
+  ICBID_SLAVE_ANOC_MPU_CFG               = 144,
+  ICBID_SLAVE_A0NOC_MPU_CFG              = 145,
+  ICBID_SLAVE_A0NOC_SMMU_CFG             = 146,
+  ICBID_SLAVE_A1NOC_CFG                  = 147,
+  ICBID_SLAVE_A1NOC_MPU_CFG              = 148,
+  ICBID_SLAVE_A1NOC_SMMU_CFG             = 149,
+  ICBID_SLAVE_A2NOC_CFG                  = 150,
+  ICBID_SLAVE_A2NOC_MPU_CFG              = 151,
+  ICBID_SLAVE_A2NOC_SMMU_CFG             = 152,
+  ICBID_SLAVE_AHB2PHY                    = 153,
+  ICBID_SLAVE_CAMERA_THROTTLE_CFG        = 154,
+  ICBID_SLAVE_CAMERA_RT_THROTTLE_CFG     = 154,
+  ICBID_SLAVE_DCC_CFG                    = 155,
+  ICBID_SLAVE_DISPLAY_THROTTLE_CFG       = 156,
+  ICBID_SLAVE_DSA_CFG                    = 157,
+  ICBID_SLAVE_DSA_MPU_CFG                = 158,
+  ICBID_SLAVE_SSC_MPU_CFG                = 159,
+  ICBID_SLAVE_HMSS_L3                    = 160,
+  ICBID_SLAVE_LPASS_SMMU_CFG             = 161,
+  ICBID_SLAVE_MMAGIC_CFG                 = 162,
+  ICBID_SLAVE_PCIE20_AHB2PHY             = 163,
+  ICBID_SLAVE_PCIE_2                     = 164,
+  ICBID_SLAVE_PCIE_2_CFG                 = 165,
+  ICBID_SLAVE_PIMEM                      = 166,
+  ICBID_SLAVE_PIMEM_CFG                  = 167,
+  ICBID_SLAVE_QDSS_RBCPR_APU_CFG         = 168,
+  ICBID_SLAVE_RBCPR_CX                   = 169,
+  ICBID_SLAVE_RBCPR_MX                   = 170,
+  ICBID_SLAVE_SMMU_CPP_CFG               = 171,
+  ICBID_SLAVE_SMMU_JPEG_CFG              = 172,
+  ICBID_SLAVE_SMMU_MDP_CFG               = 173,
+  ICBID_SLAVE_SMMU_ROTATOR_CFG           = 174,
+  ICBID_SLAVE_SMMU_VENUS_CFG             = 175,
+  ICBID_SLAVE_SMMU_VFE_CFG               = 176,
+  ICBID_SLAVE_SSC_CFG                    = 177,
+  ICBID_SLAVE_VENUS_THROTTLE_CFG         = 178,
+  ICBID_SLAVE_VENUS_CVP_THROTTLE_CFG     = 178,
+  ICBID_SLAVE_VMEM                       = 179,
+  ICBID_SLAVE_VMEM_CFG                   = 180,
+  ICBID_SLAVE_QDSS_MPU_CFG               = 181,
+  ICBID_SLAVE_USB3_PHY_CFG               = 182,
+  ICBID_SLAVE_IPA_CFG                    = 183,
+  ICBID_SLAVE_PCNOC_INT_2                = 184,
+  ICBID_SLAVE_PCNOC_INT_3                = 185,
+  ICBID_SLAVE_PCNOC_INT_4                = 186,
+  ICBID_SLAVE_PCNOC_INT_5                = 187,
+  ICBID_SLAVE_PCNOC_INT_6                = 188,
+  ICBID_SLAVE_PCNOC_S_5                  = 189,
+  ICBID_SLAVE_QSPI                       = 190,
+  ICBID_SLAVE_QSPI_0                     = 190,
+  ICBID_SLAVE_A1NOC_MS_MPU_CFG           = 191,
+  ICBID_SLAVE_A2NOC_MS_MPU_CFG           = 192,
+  ICBID_SLAVE_MODEM_Q6_SMMU_CFG          = 193,
+  ICBID_SLAVE_MSS_MPU_CFG                = 194,
+  ICBID_SLAVE_MSS_PROC_MS_MPU_CFG        = 195,
+  ICBID_SLAVE_SKL                        = 196,
+  ICBID_SLAVE_SNOC_INT_2                 = 197,
+  ICBID_SLAVE_SMMNOC_BIMC                = 198,
+  ICBID_SLAVE_CRVIRT_A1NOC               = 199,
+  ICBID_SLAVE_SGMII                      = 200,
+  ICBID_SLAVE_QHS4_APPS                  = 201,
+  ICBID_SLAVE_BIMC_PCNOC                 = 202,
+  ICBID_SLAVE_PCNOC_BIMC_1               = 203,
+  ICBID_SLAVE_SPMI_FETCHER               = 204,
+  ICBID_SLAVE_MMSS_SMMU_CFG              = 205,
+  ICBID_SLAVE_WLAN                       = 206,
+  ICBID_SLAVE_CRVIRT_A2NOC               = 207,
+  ICBID_SLAVE_CNOC_A2NOC                 = 208,
+  ICBID_SLAVE_GLM                        = 209,
+  ICBID_SLAVE_GNOC_BIMC                  = 210,
+  ICBID_SLAVE_GNOC_MEM_NOC               = 210,
+  ICBID_SLAVE_GNOC_SNOC                  = 211,
+  ICBID_SLAVE_QM_CFG                     = 212,
+  ICBID_SLAVE_TLMM_EAST                  = 213,
+  ICBID_SLAVE_TLMM_NORTH                 = 214,
+  ICBID_SLAVE_TLMM_WEST                  = 215,
+  ICBID_SLAVE_TLMM_SOUTH                 = 216,
+  ICBID_SLAVE_SPSS_CFG                   = 217,
+  ICBID_SLAVE_AOP                        = 218,
+  ICBID_SLAVE_AOSS                       = 219,
+  ICBID_SLAVE_CDSP_CFG                   = 220,
+  ICBID_SLAVE_CNOC_DDRSS                 = 221,
+  ICBID_SLAVE_DDRSS_CFG                  = 222,
+  ICBID_SLAVE_DDRSS_XPU_CFG              = 223,
+  ICBID_SLAVE_LLCC_CFG                   = 224,
+  ICBID_SLAVE_MC_CFG                     = 225,
+  ICBID_SLAVE_MCCC                       = 226,
+  ICBID_SLAVE_MCCC_MASTER                = 227,
+  ICBID_SLAVE_MEM_NOC_CFG                = 228,
+  ICBID_SLAVE_GEM_NOC_CFG                = 228,
+  ICBID_SLAVE_SOUTH_PHY_CFG              = 229,
+  ICBID_SLAVE_QM_MPU_CFG                 = 230,
+  ICBID_SLAVE_QMIP_0_CFG                 = 231,
+  ICBID_SLAVE_QMIP_1_CFG                 = 232,
+  ICBID_SLAVE_QMIP_2_CFG                 = 233,
+  ICBID_SLAVE_SHRM_CFG                   = 234,
+  ICBID_SLAVE_SHRM_MEM                   = 235,
+  ICBID_SLAVE_UFS_MEM_CFG                = 236,
+  ICBID_SLAVE_UFS_MEM_0_CFG              = 236,
+  ICBID_SLAVE_VSENSE_CTRL_CFG            = 237,
+  ICBID_SLAVE_MNOC_SF_MEM_NOC            = 238,
+  ICBID_SLAVE_MEM_NOC_GNOC               = 239,
+  ICBID_SLAVE_CDC_SNOC_GC                = 240,
+  ICBID_SLAVE_CDC_SNOC_SF                = 241,
+  ICBID_SLAVE_CDC_TCU                    = 242,
+  ICBID_SLAVE_LLCC                       = 243,
+  ICBID_SLAVE_LPASS_SNOC                 = 244,
+  ICBID_SLAVE_MEM_NOC_PCIE_SNOC          = 245,
+  ICBID_SLAVE_ANOC_PCIE_SNOC             = 246,
+  ICBID_SLAVE_ANOC_PCIE_GEM_NOC          = 246,
+  ICBID_SLAVE_CDSP_MEM_NOC               = 247,
+  ICBID_SLAVE_CDSP_GEM_NOC               = 247,
+  ICBID_SLAVE_BOOT_IMEM                  = 248,
+  ICBID_SLAVE_CDSP_TCM                   = 249,
+  ICBID_SLAVE_CDSP_HCP_VAPSS             = 250,
+  ICBID_SLAVE_CDSP_DMA_VAPSS             = 251,
+  ICBID_SLAVE_SERVICE_A1NOC              = 252,
+  ICBID_SLAVE_SERVICE_A2NOC              = 253,
+  ICBID_SLAVE_SERVICE_CDSP_NOC           = 254,
+  ICBID_SLAVE_SERVICE_VAPSS_NOC          = 255,
+  ICBID_SLAVE_SERVICE_DC_NOC             = 256,
+  ICBID_SLAVE_SERVICE_GNOC               = 257,
+  ICBID_SLAVE_SERVICE_MEM_NOC            = 258,
+  ICBID_SLAVE_SERVICE_GEM_NOC            = 258,
+  ICBID_SLAVE_ANOC_IPA                   = 259,
+  ICBID_SLAVE_ECC_CFG                    = 260,
+  ICBID_SLAVE_MCDMA_MS_MPU_CFG           = 261,
+  ICBID_SLAVE_PCNOC_QHS6                 = 262,
+  ICBID_SLAVE_SNOC_QHS0                  = 263,
+  ICBID_SLAVE_IPA_CORE                   = 264,
+  ICBID_SLAVE_CAMNOC_UNCOMP              = 265,
+  ICBID_SLAVE_ANOC_PCIE_A1NOC_SNOC       = 266,
+  ICBID_SLAVE_CCD                        = 267,
+  ICBID_SLAVE_SENSORSS_CCD               = 267,
+  ICBID_SLAVE_LPASS_CORE                 = 268,
+  ICBID_SLAVE_MCC                        = 269,
+  ICBID_SLAVE_SENSORSS_MCC               = 269,
+  ICBID_SLAVE_PRAM                       = 270,
+  ICBID_SLAVE_SENSORSS_PRAM              = 270,
+  ICBID_SLAVE_Q6                         = 271,
+  ICBID_SLAVE_SENSORSS_PROC              = 271,
+  ICBID_SLAVE_Q6_MPU_CFG                 = 272,
+  ICBID_SLAVE_SENSORSS_Q6_MPU_CFG        = 272,
+  ICBID_SLAVE_QTIMER                     = 273,
+  ICBID_SLAVE_SENSORSS_QTIMER            = 273,
+  ICBID_SLAVE_QUPV3                      = 274,
+  ICBID_SLAVE_SENSORSS_QUPV3             = 274,
+  ICBID_SLAVE_RSCC                       = 275,
+  ICBID_SLAVE_SENSORSS_RSCC              = 275,
+  ICBID_SLAVE_SDC                        = 276,
+  ICBID_SLAVE_SDC_MPU_CFG                = 277,
+  ICBID_SLAVE_VOLTAGE_SENSOR_CX          = 278,
   ICBID_SLAVE_SENSORSS_VOLTAGE_SENSOR_CX = 278,
   ICBID_SLAVE_VOLTAGE_SENSOR_MX = 279,
   ICBID_SLAVE_SENSORSS_VOLTAGE_SENSOR_MX = 279,
@@ -10918,6 +12642,7 @@ enum __anon_ICBId_SlaveType {
   ICBID_SLAVE_COUNT = 337,
   ICBID_SLAVE_NONE = 337,
   ICBID_SLAVE_SIZE = 2147483647,
+#endif
 };
 
 typedef enum __anon_ICBId_SlaveType ICBId_SlaveType;
@@ -11269,9 +12994,20 @@ _Static_assert(__builtin_offsetof(struct __anon_PlatformInfoKVPSType, nKey) == 0
 _Static_assert(__builtin_offsetof(struct __anon_PlatformInfoKVPSType, nValue) == 0x4, "__anon_PlatformInfoKVPSType.nValue");
 
 enum __anon_DalPlatformInfoKeyType {
-  DALPLATFORMINFO_KEY_UNKNOWN = 0,
-  DALPLATFORMINFO_KEY_DDR_FREQ = 1,
-  DALPLATFORMINFO_KEY_GFX_FREQ = 2,
+ #if QHYP_SDM855
+  DALPLATFORMINFO_KEY_UNKNOWN     = 0,
+  DALPLATFORMINFO_KEY_DDR_FREQ    = 1,
+  DALPLATFORMINFO_KEY_GFX_FREQ    = 2,
+  DALPLATFORMINFO_KEY_CAMERA_FREQ = 3,
+  DALPLATFORMINFO_KEY_FUSION      = 4,
+  DALPLATFORMINFO_KEY_CUST        = 5,
+  DALPLATFORMINFO_KEY_NAND_SCRUB  = 6,
+  DALPLATFORMINFO_NUM_KEYS        = 7,
+  DALPLATFORMINFO_KEY_32BITS      = 2147483647,
+ #else
+  DALPLATFORMINFO_KEY_UNKNOWN     = 0,
+  DALPLATFORMINFO_KEY_DDR_FREQ    = 1,
+  DALPLATFORMINFO_KEY_GFX_FREQ    = 2,
   DALPLATFORMINFO_KEY_CAMERA_FREQ = 3,
   DALPLATFORMINFO_KEY_FUSION = 4,
   DALPLATFORMINFO_KEY_CUST = 5,
@@ -11280,6 +13016,7 @@ enum __anon_DalPlatformInfoKeyType {
   DALPLATFORMINFO_KEY_PMIC = 8,
   DALPLATFORMINFO_NUM_KEYS = 9,
   DALPLATFORMINFO_KEY_32BITS = 2147483647,
+#endif
 };
 
 struct _DAL_LOCK {
@@ -11833,9 +13570,13 @@ _Static_assert(__builtin_offsetof(struct __anon_ElfRange, end) == 0x8, "__anon_E
 typedef struct __anon_ElfRange ElfRange;
 
 struct __anon_ElfRelInfo {
-  char *ptr;
-  _Bool isRela;
-  size_t symIndex;
+ #if QHYP_SDM855
+  void      *ptr;
+ #else
+  char      *ptr;
+ #endif
+  _Bool     isRela;
+  size_t    symIndex;
 };
 
 _Static_assert(sizeof(struct __anon_ElfRelInfo) == 0x18, "__anon_ElfRelInfo");
@@ -12378,7 +14119,19 @@ typedef struct __anon_DEVCFG_TARGET_INFO DEVCFG_TARGET_INFO;
 
 typedef long long int int64;
 
+#if QHYP_SDM855
+typedef uint64 (*hypxSMCHandler)(
+  uint64,
+  uint64,
+  uint64,
+  uint64,
+  uint64,
+  uint64,
+  uint64
+  );
+#else
 typedef uint64 (*hypxSMCHandler)(uint64, uint64, uint64, uint64, uint64, uint64, uint64, uint64 *, uint64 *, uint64 *);
+#endif
 
 typedef uint64 (*hypxTVMHandler)(uint64);
 
@@ -12927,5 +14680,486 @@ typedef struct _DALGLB_HEADER _DALGLB_HEADER;
 typedef struct _DAL_LOCK _DAL_LOCK;
 typedef struct ACTZSubsysChannel ACTZSubsysChannel;
 typedef struct _ACMemoryVmInfo _ACMemoryVmInfo;
+
+//
+// Types only present in the SDM855 (SM8150) build.
+//
+#if QHYP_SDM855
+
+struct qhee_dload_dump_shared_imem_cookie_type;
+struct npu_sid_tuple_t;
+struct npu_sid_table_t;
+struct __anon_ACOEMConfigRegion;
+struct __anon_kp_perm_fault_t;
+struct __anon_RTICDTBType;
+struct __anon_EL2ReportRegionInfoType;
+struct __anon_el2_report_header_t;
+struct __anon_el2_report_debug_info_t;
+struct __anon_el2_report_mp_hash_t;
+struct __anon_el2_actor_report_t;
+struct __anon_el2_actor_data_t;
+struct __anon_rtic_mp_data_t;
+struct __anon_mp_hlos_kernel_specs_t;
+struct __anon_mp_feature_locator_t;
+struct __anon_mp_feature_discovery_t;
+struct __anon_mp_rtic_header_t;
+struct __anon_mp_section_t;
+struct __anon_mp_attestation_ro_section_t;
+struct __anon_mp_authorized_writers_t;
+struct __anon_mp_attestation_write_once_t;
+struct __anon_mp_attestation_black_listed_t;
+struct __anon_mp_kernel_task_struct_offsets_t;
+struct __anon_rtic_mp_monitor_t;
+struct kp_temp_unprotection_region;
+
+typedef struct __anon_el2_report_header_t              el2_report_header_t;
+typedef struct __anon_el2_report_debug_info_t          el2_report_debug_info_t;
+typedef struct __anon_el2_report_mp_hash_t             el2_report_mp_hash_t;
+typedef struct __anon_el2_actor_report_t               el2_actor_report_t;
+typedef struct __anon_mp_rtic_header_t                 mp_rtic_header_t;
+typedef struct __anon_mp_attestation_ro_section_t      mp_attestation_ro_section_t;
+typedef struct __anon_mp_attestation_write_once_t      mp_attestation_write_once_t;
+typedef struct __anon_mp_attestation_black_listed_t    mp_attestation_black_listed_t;
+typedef struct __anon_mp_kernel_task_struct_offsets_t  mp_kernel_task_struct_offsets_t;
+typedef struct __anon_rtic_mp_monitor_t                rtic_mp_monitor_t;
+typedef struct __anon_mp_hlos_kernel_specs_t           mp_hlos_kernel_specs_t;
+typedef struct __anon_mp_feature_locator_t             mp_feature_locator_t;
+typedef struct __anon_mp_feature_discovery_t           mp_feature_discovery_t;
+typedef struct __anon_mp_section_t                     mp_section_t;
+typedef struct __anon_mp_authorized_writers_t          mp_authorized_writers_t;
+typedef struct qhee_dload_dump_shared_imem_cookie_type qhee_dload_dump_shared_imem_cookie_type_t;
+typedef struct __anon_ACOEMConfigRegion                ACOEMConfigRegion;
+typedef struct ACTZSubsysChannel                       ACTZSubsysMSAChannel;
+typedef struct __anon_kp_perm_fault_t                  kp_perm_fault_t;
+typedef struct __anon_RTICDTBType                      RTICDTBType;
+typedef struct __anon_EL2ReportRegionInfoType          EL2ReportRegionInfoType;
+typedef struct __anon_el2_actor_data_t                 el2_actor_data_t;
+typedef enum __anon_PFCounters_t                       PFCounters_t;
+typedef struct __anon_rtic_mp_data_t                   rtic_mp_data_t;
+typedef struct kp_temp_unprotection_region             kp_temp_unprotection_region_t;
+typedef uint32_t                                       u32;
+typedef uint64_t                                       u64;
+typedef struct qhee_dload_dump_shared_imem_cookie_type qhee_dload_dump_shared_imem_cookie_type;
+typedef struct npu_sid_table_t                         npu_sid_table_t;
+typedef struct npu_sid_tuple_t                         npu_sid_tuple_t;
+typedef struct kp_temp_unprotection_region             kp_temp_unprotection_region;
+
+struct qhee_dload_dump_shared_imem_cookie_type {
+  uint32    magic_num;
+  uint64    src_addr;
+};
+
+_Static_assert (sizeof (struct qhee_dload_dump_shared_imem_cookie_type) == 0x10, "qhee_dload_dump_shared_imem_cookie_type");
+_Static_assert (__builtin_offsetof (struct qhee_dload_dump_shared_imem_cookie_type, magic_num) == 0x0, "qhee_dload_dump_shared_imem_cookie_type.magic_num");
+_Static_assert (__builtin_offsetof (struct qhee_dload_dump_shared_imem_cookie_type, src_addr) == 0x8, "qhee_dload_dump_shared_imem_cookie_type.src_addr");
+
+struct npu_sid_tuple_t {
+  uint32_t    index;
+  uint32_t    sidDma0;
+  uint32_t    sidDma1;
+  uint32_t    sidDma2;
+  uint32_t    sidDma3;
+  uint32_t    sidDma4;
+};
+
+_Static_assert (sizeof (struct npu_sid_tuple_t) == 0x18, "npu_sid_tuple_t");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, index) == 0x0, "npu_sid_tuple_t.index");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, sidDma0) == 0x4, "npu_sid_tuple_t.sidDma0");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, sidDma1) == 0x8, "npu_sid_tuple_t.sidDma1");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, sidDma2) == 0xc, "npu_sid_tuple_t.sidDma2");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, sidDma3) == 0x10, "npu_sid_tuple_t.sidDma3");
+_Static_assert (__builtin_offsetof (struct npu_sid_tuple_t, sidDma4) == 0x14, "npu_sid_tuple_t.sidDma4");
+
+struct npu_sid_table_t {
+  uint32_t                  numEntries;
+  uint32_t                  indexPreFwLoad;
+  uint32_t                  indexPostFwLoad;
+  struct npu_sid_tuple_t    table[4];
+};
+
+_Static_assert (sizeof (struct npu_sid_table_t) == 0x6c, "npu_sid_table_t");
+_Static_assert (__builtin_offsetof (struct npu_sid_table_t, numEntries) == 0x0, "npu_sid_table_t.numEntries");
+_Static_assert (__builtin_offsetof (struct npu_sid_table_t, indexPreFwLoad) == 0x4, "npu_sid_table_t.indexPreFwLoad");
+_Static_assert (__builtin_offsetof (struct npu_sid_table_t, indexPostFwLoad) == 0x8, "npu_sid_table_t.indexPostFwLoad");
+_Static_assert (__builtin_offsetof (struct npu_sid_table_t, table) == 0xc, "npu_sid_table_t.table");
+
+struct __anon_ACOEMConfigRegion {
+  int    rgId;
+  int    xpuId;
+};
+
+_Static_assert (sizeof (struct __anon_ACOEMConfigRegion) == 0x8, "__anon_ACOEMConfigRegion");
+_Static_assert (__builtin_offsetof (struct __anon_ACOEMConfigRegion, rgId) == 0x0, "__anon_ACOEMConfigRegion.rgId");
+_Static_assert (__builtin_offsetof (struct __anon_ACOEMConfigRegion, xpuId) == 0x4, "__anon_ACOEMConfigRegion.xpuId");
+
+struct __anon_kp_perm_fault_t {
+  uintptr_t    kp_perm_fault_addr;
+  uintptr_t    kp_perm_fault_virtaddr;
+  uint32_t     kp_perm_fault_core_data;
+  uint8_t      kp_perm_fault_isv_data;
+};
+
+_Static_assert (sizeof (struct __anon_kp_perm_fault_t) == 0x18, "__anon_kp_perm_fault_t");
+_Static_assert (__builtin_offsetof (struct __anon_kp_perm_fault_t, kp_perm_fault_addr) == 0x0, "__anon_kp_perm_fault_t.kp_perm_fault_addr");
+_Static_assert (__builtin_offsetof (struct __anon_kp_perm_fault_t, kp_perm_fault_virtaddr) == 0x8, "__anon_kp_perm_fault_t.kp_perm_fault_virtaddr");
+_Static_assert (__builtin_offsetof (struct __anon_kp_perm_fault_t, kp_perm_fault_core_data) == 0x10, "__anon_kp_perm_fault_t.kp_perm_fault_core_data");
+_Static_assert (__builtin_offsetof (struct __anon_kp_perm_fault_t, kp_perm_fault_isv_data) == 0x14, "__anon_kp_perm_fault_t.kp_perm_fault_isv_data");
+
+struct __anon_RTICDTBType {
+  uintptr_t    MPCompileVirtAddr;
+  size_t       MPDataOffset;
+  uint32_t     MPDataSize;
+  uint8_t      sha256[32];
+} __attribute__ ((packed, aligned (4)));
+
+_Static_assert (sizeof (struct __anon_RTICDTBType) == 0x34, "__anon_RTICDTBType");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPCompileVirtAddr) == 0x0, "__anon_RTICDTBType.MPCompileVirtAddr");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPDataOffset) == 0x8, "__anon_RTICDTBType.MPDataOffset");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPDataSize) == 0x10, "__anon_RTICDTBType.MPDataSize");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, sha256) == 0x14, "__anon_RTICDTBType.sha256");
+
+enum __anon_5a675 {
+  KP_SUCCESS                      = 0,
+  KP_ERR_SYSCALL_REISSUED         = 1,
+  KP_ERR_FEATURE_CFG_DISABLED     = 2,
+  KP_ERR_FEATURE_DISABLED         = 3,
+  KP_ERR_INVAL_ARGS_NULL          = 4,
+  KP_ERR_INVAL_ARGS_OVERFLOW      = 5,
+  KP_ERR_INSUFFICIENT_REGION_SIZE = 6,
+  KP_ERR_INVAL_REGION             = 7,
+  KP_ERR_FAILED_PROTECT_REGION    = 8,
+  KP_ERR_FAILED_MAP_REGION        = 9,
+  KP_ERR_FAILED_UNMAP_REGION      = 10,
+  KP_ERR_FAILED_PROCESS_MP        = 11,
+  KP_INVAL_DATA                   = 12,
+  KP_INVAL_DTB_DATA               = 13,
+};
+
+_Static_assert (sizeof (struct __anon_RTICDTBType) == 0x34, "__anon_RTICDTBType");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPCompileVirtAddr) == 0x0, "__anon_RTICDTBType.MPCompileVirtAddr");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPDataOffset) == 0x8, "__anon_RTICDTBType.MPDataOffset");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, MPDataSize) == 0x10, "__anon_RTICDTBType.MPDataSize");
+_Static_assert (__builtin_offsetof (struct __anon_RTICDTBType, sha256) == 0x14, "__anon_RTICDTBType.sha256");
+
+struct __anon_EL2ReportRegionInfoType {
+  el2_report_header_t        *reportHeaderPtr;
+  el2_report_debug_info_t    *debugInfoPtr;
+  el2_report_mp_hash_t       *MPHashPtr;
+  uintptr_t                  reportBufferStartAddress;
+  uintptr_t                  reportBufferEndAddress;
+  el2_actor_report_t         *reportWritePtr;
+  el2_actor_report_t         *reportReadPtr;
+  unsigned char              __pad0[72];
+  hyp_mutex_t                reportMutex;
+  uint64_t                   writeSequenceNumber;
+  uint64_t                   readSequenceNumber;
+  uint8_t                    reportRegionReady;
+  unsigned char              __pad1[111];
+};
+
+_Static_assert (sizeof (struct __anon_EL2ReportRegionInfoType) == 0x180, "__anon_EL2ReportRegionInfoType");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportHeaderPtr) == 0x0, "__anon_EL2ReportRegionInfoType.reportHeaderPtr");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, debugInfoPtr) == 0x8, "__anon_EL2ReportRegionInfoType.debugInfoPtr");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, MPHashPtr) == 0x10, "__anon_EL2ReportRegionInfoType.MPHashPtr");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportBufferStartAddress) == 0x18, "__anon_EL2ReportRegionInfoType.reportBufferStartAddress");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportBufferEndAddress) == 0x20, "__anon_EL2ReportRegionInfoType.reportBufferEndAddress");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportWritePtr) == 0x28, "__anon_EL2ReportRegionInfoType.reportWritePtr");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportReadPtr) == 0x30, "__anon_EL2ReportRegionInfoType.reportReadPtr");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportMutex) == 0x80, "__anon_EL2ReportRegionInfoType.reportMutex");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, writeSequenceNumber) == 0x100, "__anon_EL2ReportRegionInfoType.writeSequenceNumber");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, readSequenceNumber) == 0x108, "__anon_EL2ReportRegionInfoType.readSequenceNumber");
+_Static_assert (__builtin_offsetof (struct __anon_EL2ReportRegionInfoType, reportRegionReady) == 0x110, "__anon_EL2ReportRegionInfoType.reportRegionReady");
+
+struct __anon_el2_report_header_t {
+  uint64_t    reportVersion;
+  uint64_t    mpCatalogVersion;
+  uint64_t    numIncidents;
+  uint8_t     protectionEnabled;
+  uint8_t     pad1;
+  uint8_t     pad2;
+  uint8_t     pad3;
+  uint32_t    pad4;
+};
+
+_Static_assert (sizeof (struct __anon_el2_report_header_t) == 0x20, "__anon_el2_report_header_t");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, reportVersion) == 0x0, "__anon_el2_report_header_t.reportVersion");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, mpCatalogVersion) == 0x8, "__anon_el2_report_header_t.mpCatalogVersion");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, numIncidents) == 0x10, "__anon_el2_report_header_t.numIncidents");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, protectionEnabled) == 0x18, "__anon_el2_report_header_t.protectionEnabled");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, pad1) == 0x19, "__anon_el2_report_header_t.pad1");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, pad2) == 0x1a, "__anon_el2_report_header_t.pad2");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, pad3) == 0x1b, "__anon_el2_report_header_t.pad3");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_header_t, pad4) == 0x1c, "__anon_el2_report_header_t.pad4");
+
+struct __anon_el2_report_debug_info_t {
+  uint32_t    PFCounters[10];
+};
+
+_Static_assert (sizeof (struct __anon_el2_report_debug_info_t) == 0x28, "__anon_el2_report_debug_info_t");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_debug_info_t, PFCounters) == 0x0, "__anon_el2_report_debug_info_t.PFCounters");
+
+struct __anon_el2_report_mp_hash_t {
+  uint8_t    MPHash[32];
+};
+
+_Static_assert (sizeof (struct __anon_el2_report_mp_hash_t) == 0x20, "__anon_el2_report_mp_hash_t");
+_Static_assert (__builtin_offsetof (struct __anon_el2_report_mp_hash_t, MPHash) == 0x0, "__anon_el2_report_mp_hash_t.MPHash");
+
+struct __anon_el2_actor_report_t {
+  unsigned int              mpgen_interface_ver;
+  long long unsigned int    num_incidents;
+  unsigned char             protection_enabled;
+  long long unsigned int    spare;
+  long long unsigned int    timestamp;
+  unsigned char             report_type;
+  unsigned char             asset_category;
+  char                      asset_name[24];
+  unsigned char             response;
+  unsigned int              actor_count;
+};
+
+_Static_assert (sizeof (struct __anon_el2_actor_report_t) == 0x48, "__anon_el2_actor_report_t");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, mpgen_interface_ver) == 0x0, "__anon_el2_actor_report_t.mpgen_interface_ver");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, num_incidents) == 0x8, "__anon_el2_actor_report_t.num_incidents");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, protection_enabled) == 0x10, "__anon_el2_actor_report_t.protection_enabled");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, spare) == 0x18, "__anon_el2_actor_report_t.spare");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, timestamp) == 0x20, "__anon_el2_actor_report_t.timestamp");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, report_type) == 0x28, "__anon_el2_actor_report_t.report_type");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, asset_category) == 0x29, "__anon_el2_actor_report_t.asset_category");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, asset_name) == 0x2a, "__anon_el2_actor_report_t.asset_name");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, response) == 0x42, "__anon_el2_actor_report_t.response");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_report_t, actor_count) == 0x44, "__anon_el2_actor_report_t.actor_count");
+
+enum __anon_PFCounters_t {
+  PF_COUNTER             = 0,
+  PF_COUNTER_ASSET       = 1,
+  PF_COUNTER_NON_ASSET   = 2,
+  PF_COUNTER_RO          = 3,
+  PF_COUNTER_WN          = 4,
+  PF_COUNTER_WU          = 5,
+  PF_COUNTER_AW          = 6,
+  PF_COUNTER_ENFORCE     = 7,
+  PF_COUNTER_WRITER      = 8,
+  PF_COUNTER_ISV_INVALID = 9,
+  PF_COUNTER_END         = 10,
+};
+
+struct __anon_el2_actor_data_t {
+  int          pid;
+  long long    state;
+  char         name[16];
+};
+
+_Static_assert (sizeof (struct __anon_el2_actor_data_t) == 0x20, "__anon_el2_actor_data_t");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_data_t, pid) == 0x0, "__anon_el2_actor_data_t.pid");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_data_t, state) == 0x8, "__anon_el2_actor_data_t.state");
+_Static_assert (__builtin_offsetof (struct __anon_el2_actor_data_t, name) == 0x10, "__anon_el2_actor_data_t.name");
+
+struct __anon_rtic_mp_data_t {
+  mp_rtic_header_t                   *mp_header;
+  mp_attestation_ro_section_t        *mp_read_only_addr;
+  mp_attestation_write_once_t        *mp_wo_known_addr;
+  mp_attestation_write_once_t        *mp_wo_unknown_addr;
+  mp_attestation_black_listed_t      *mp_black_listed_addr;
+  mp_kernel_task_struct_offsets_t    *mp_kernel_task_struct_offsets;
+  rtic_mp_monitor_t                  *mp_monitor;
+  size_t                             mp_read_only_size;
+  size_t                             mp_wo_known_size;
+  size_t                             mp_wo_unknown_size;
+  size_t                             mp_black_listed_size;
+  size_t                             mp_monitor_len;
+  uintptr_t                          kernel_text_compile_VA_start;
+  uintptr_t                          kernel_text_compile_VA_end;
+  uintptr_t                          linux_entry_task_va;
+  uintptr_t                          linux_per_cpu_offset_va;
+  uintptr_t                          kernel_modules_VA_start;
+  uintptr_t                          kernel_modules_VA_end;
+};
+
+_Static_assert (sizeof (struct __anon_rtic_mp_data_t) == 0x90, "__anon_rtic_mp_data_t");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_header) == 0x0, "__anon_rtic_mp_data_t.mp_header");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_read_only_addr) == 0x8, "__anon_rtic_mp_data_t.mp_read_only_addr");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_wo_known_addr) == 0x10, "__anon_rtic_mp_data_t.mp_wo_known_addr");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_wo_unknown_addr) == 0x18, "__anon_rtic_mp_data_t.mp_wo_unknown_addr");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_black_listed_addr) == 0x20, "__anon_rtic_mp_data_t.mp_black_listed_addr");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_kernel_task_struct_offsets) == 0x28, "__anon_rtic_mp_data_t.mp_kernel_task_struct_offsets");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_monitor) == 0x30, "__anon_rtic_mp_data_t.mp_monitor");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_read_only_size) == 0x38, "__anon_rtic_mp_data_t.mp_read_only_size");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_wo_known_size) == 0x40, "__anon_rtic_mp_data_t.mp_wo_known_size");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_wo_unknown_size) == 0x48, "__anon_rtic_mp_data_t.mp_wo_unknown_size");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_black_listed_size) == 0x50, "__anon_rtic_mp_data_t.mp_black_listed_size");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, mp_monitor_len) == 0x58, "__anon_rtic_mp_data_t.mp_monitor_len");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_text_compile_VA_start) == 0x60, "__anon_rtic_mp_data_t.kernel_text_compile_VA_start");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_text_compile_VA_end) == 0x68, "__anon_rtic_mp_data_t.kernel_text_compile_VA_end");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, linux_entry_task_va) == 0x70, "__anon_rtic_mp_data_t.linux_entry_task_va");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, linux_per_cpu_offset_va) == 0x78, "__anon_rtic_mp_data_t.linux_per_cpu_offset_va");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_modules_VA_start) == 0x80, "__anon_rtic_mp_data_t.kernel_modules_VA_start");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_data_t, kernel_modules_VA_end) == 0x88, "__anon_rtic_mp_data_t.kernel_modules_VA_end");
+
+struct __anon_mp_hlos_kernel_specs_t {
+  const char                      linux_banner_content[256];
+  const long long unsigned int    linux_banner_el1_va;
+  const long long unsigned int    linux_banner_size;
+  const long long unsigned int    linux_kernel_module_base_va;
+  const long long unsigned int    linux_kernel_module_size;
+  const long long unsigned int    vectors_el1_va;
+  const long long unsigned int    kernel_offset_le;
+  const long long unsigned int    kernel_size_le;
+  const unsigned char             is_checkable_kernel;
+  const unsigned char             mpgen_message[239];
+  const long long unsigned int    linux_entry_task_va;
+  const long long unsigned int    linux_per_cpu_offset_va;
+};
+
+_Static_assert (sizeof (struct __anon_mp_hlos_kernel_specs_t) == 0x238, "__anon_mp_hlos_kernel_specs_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_content) == 0x0, "__anon_mp_hlos_kernel_specs_t.linux_banner_content");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_el1_va) == 0x100, "__anon_mp_hlos_kernel_specs_t.linux_banner_el1_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_banner_size) == 0x108, "__anon_mp_hlos_kernel_specs_t.linux_banner_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_base_va) == 0x110, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_base_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_kernel_module_size) == 0x118, "__anon_mp_hlos_kernel_specs_t.linux_kernel_module_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, vectors_el1_va) == 0x120, "__anon_mp_hlos_kernel_specs_t.vectors_el1_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_offset_le) == 0x128, "__anon_mp_hlos_kernel_specs_t.kernel_offset_le");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, kernel_size_le) == 0x130, "__anon_mp_hlos_kernel_specs_t.kernel_size_le");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, is_checkable_kernel) == 0x138, "__anon_mp_hlos_kernel_specs_t.is_checkable_kernel");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, mpgen_message) == 0x139, "__anon_mp_hlos_kernel_specs_t.mpgen_message");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_entry_task_va) == 0x228, "__anon_mp_hlos_kernel_specs_t.linux_entry_task_va");
+_Static_assert (__builtin_offsetof (struct __anon_mp_hlos_kernel_specs_t, linux_per_cpu_offset_va) == 0x230, "__anon_mp_hlos_kernel_specs_t.linux_per_cpu_offset_va");
+
+struct __anon_mp_feature_locator_t {
+  const unsigned int    offset;
+  const unsigned int    size;
+};
+
+_Static_assert (sizeof (struct __anon_mp_feature_locator_t) == 0x8, "__anon_mp_feature_locator_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_feature_locator_t, offset) == 0x0, "__anon_mp_feature_locator_t.offset");
+_Static_assert (__builtin_offsetof (struct __anon_mp_feature_locator_t, size) == 0x4, "__anon_mp_feature_locator_t.size");
+
+struct __anon_mp_feature_discovery_t {
+  const char            name[32];
+  const unsigned int    offset;
+  const unsigned int    size;
+};
+
+_Static_assert (sizeof (struct __anon_mp_feature_discovery_t) == 0x28, "__anon_mp_feature_discovery_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_feature_discovery_t, name) == 0x0, "__anon_mp_feature_discovery_t.name");
+_Static_assert (__builtin_offsetof (struct __anon_mp_feature_discovery_t, offset) == 0x20, "__anon_mp_feature_discovery_t.offset");
+_Static_assert (__builtin_offsetof (struct __anon_mp_feature_discovery_t, size) == 0x24, "__anon_mp_feature_discovery_t.size");
+
+struct __anon_mp_rtic_header_t {
+  const unsigned char             marker_str[24];
+  const unsigned int              mpgen_interface_ver;
+  const unsigned char             mpgen_ver[16];
+  const unsigned int              whole_rtic_size;
+  const long long unsigned int    created_tmstmp;
+  const mp_hlos_kernel_specs_t    hks;
+  mp_feature_locator_t            features[7];
+  const unsigned int              num_discovery_items;
+  const unsigned int              featture_discovery_size;
+  mp_feature_discovery_t          feature_discovery[];
+};
+
+_Static_assert (sizeof (struct __anon_mp_rtic_header_t) == 0x2b0, "__anon_mp_rtic_header_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, marker_str) == 0x0, "__anon_mp_rtic_header_t.marker_str");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, mpgen_interface_ver) == 0x18, "__anon_mp_rtic_header_t.mpgen_interface_ver");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, mpgen_ver) == 0x1c, "__anon_mp_rtic_header_t.mpgen_ver");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, whole_rtic_size) == 0x2c, "__anon_mp_rtic_header_t.whole_rtic_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, created_tmstmp) == 0x30, "__anon_mp_rtic_header_t.created_tmstmp");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, hks) == 0x38, "__anon_mp_rtic_header_t.hks");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, features) == 0x270, "__anon_mp_rtic_header_t.features");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, num_discovery_items) == 0x2a8, "__anon_mp_rtic_header_t.num_discovery_items");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, featture_discovery_size) == 0x2ac, "__anon_mp_rtic_header_t.featture_discovery_size");
+_Static_assert (__builtin_offsetof (struct __anon_mp_rtic_header_t, feature_discovery) == 0x2b0, "__anon_mp_rtic_header_t.feature_discovery");
+
+struct __anon_mp_section_t {
+  const unsigned char             name[24];
+  const long long unsigned int    start_addr;
+  const unsigned int              length;
+  const unsigned int              attributes;
+};
+
+_Static_assert (sizeof (struct __anon_mp_section_t) == 0x28, "__anon_mp_section_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_section_t, name) == 0x0, "__anon_mp_section_t.name");
+_Static_assert (__builtin_offsetof (struct __anon_mp_section_t, start_addr) == 0x18, "__anon_mp_section_t.start_addr");
+_Static_assert (__builtin_offsetof (struct __anon_mp_section_t, length) == 0x20, "__anon_mp_section_t.length");
+_Static_assert (__builtin_offsetof (struct __anon_mp_section_t, attributes) == 0x24, "__anon_mp_section_t.attributes");
+
+struct __anon_mp_attestation_ro_section_t {
+  const mp_section_t     section;
+  const unsigned char    sha256[32];
+};
+
+_Static_assert (sizeof (struct __anon_mp_attestation_ro_section_t) == 0x48, "__anon_mp_attestation_ro_section_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_ro_section_t, section) == 0x0, "__anon_mp_attestation_ro_section_t.section");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_ro_section_t, sha256) == 0x28, "__anon_mp_attestation_ro_section_t.sha256");
+
+struct __anon_mp_authorized_writers_t {
+  const long long unsigned int    start_addr;
+  const long long unsigned int    length;
+};
+
+_Static_assert (sizeof (struct __anon_mp_authorized_writers_t) == 0x10, "__anon_mp_authorized_writers_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_authorized_writers_t, start_addr) == 0x0, "__anon_mp_authorized_writers_t.start_addr");
+_Static_assert (__builtin_offsetof (struct __anon_mp_authorized_writers_t, length) == 0x8, "__anon_mp_authorized_writers_t.length");
+
+struct __anon_mp_attestation_write_once_t {
+  const mp_section_t               section;
+  unsigned char                    sha256[32];
+  const mp_authorized_writers_t    writers[2];
+};
+
+_Static_assert (sizeof (struct __anon_mp_attestation_write_once_t) == 0x68, "__anon_mp_attestation_write_once_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_write_once_t, section) == 0x0, "__anon_mp_attestation_write_once_t.section");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_write_once_t, sha256) == 0x28, "__anon_mp_attestation_write_once_t.sha256");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_write_once_t, writers) == 0x48, "__anon_mp_attestation_write_once_t.writers");
+
+struct __anon_mp_attestation_black_listed_t {
+  const mp_section_t               section;
+  const mp_authorized_writers_t    writers[2];
+};
+
+_Static_assert (sizeof (struct __anon_mp_attestation_black_listed_t) == 0x48, "__anon_mp_attestation_black_listed_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_black_listed_t, section) == 0x0, "__anon_mp_attestation_black_listed_t.section");
+_Static_assert (__builtin_offsetof (struct __anon_mp_attestation_black_listed_t, writers) == 0x28, "__anon_mp_attestation_black_listed_t.writers");
+
+struct __anon_mp_kernel_task_struct_offsets_t {
+  const int    offset_state;
+  const int    offset_pid;
+  const int    offset_parent;
+  const int    offset_comm;
+};
+
+_Static_assert (sizeof (struct __anon_mp_kernel_task_struct_offsets_t) == 0x10, "__anon_mp_kernel_task_struct_offsets_t");
+_Static_assert (__builtin_offsetof (struct __anon_mp_kernel_task_struct_offsets_t, offset_state) == 0x0, "__anon_mp_kernel_task_struct_offsets_t.offset_state");
+_Static_assert (__builtin_offsetof (struct __anon_mp_kernel_task_struct_offsets_t, offset_pid) == 0x4, "__anon_mp_kernel_task_struct_offsets_t.offset_pid");
+_Static_assert (__builtin_offsetof (struct __anon_mp_kernel_task_struct_offsets_t, offset_parent) == 0x8, "__anon_mp_kernel_task_struct_offsets_t.offset_parent");
+_Static_assert (__builtin_offsetof (struct __anon_mp_kernel_task_struct_offsets_t, offset_comm) == 0xc, "__anon_mp_kernel_task_struct_offsets_t.offset_comm");
+
+struct __anon_rtic_mp_monitor_t {
+  uintptr_t        mp_start_addr;
+  unsigned char    mp_category;
+  _Bool            writes_permitted;
+};
+
+_Static_assert (sizeof (struct __anon_rtic_mp_monitor_t) == 0x10, "__anon_rtic_mp_monitor_t");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_monitor_t, mp_start_addr) == 0x0, "__anon_rtic_mp_monitor_t.mp_start_addr");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_monitor_t, mp_category) == 0x8, "__anon_rtic_mp_monitor_t.mp_category");
+_Static_assert (__builtin_offsetof (struct __anon_rtic_mp_monitor_t, writes_permitted) == 0x9, "__anon_rtic_mp_monitor_t.writes_permitted");
+
+struct kp_temp_unprotection_region {
+  uintptr_t                             addr;
+  uint32_t                              perm;
+  _Bool                                 protected_asset;
+  uintptr_t                             backed_up_asset_ptr;
+  struct kp_temp_unprotection_region    *next;
+};
+
+_Static_assert (sizeof (struct kp_temp_unprotection_region) == 0x20, "kp_temp_unprotection_region");
+_Static_assert (__builtin_offsetof (struct kp_temp_unprotection_region, addr) == 0x0, "kp_temp_unprotection_region.addr");
+_Static_assert (__builtin_offsetof (struct kp_temp_unprotection_region, perm) == 0x8, "kp_temp_unprotection_region.perm");
+_Static_assert (__builtin_offsetof (struct kp_temp_unprotection_region, protected_asset) == 0xc, "kp_temp_unprotection_region.protected_asset");
+_Static_assert (__builtin_offsetof (struct kp_temp_unprotection_region, backed_up_asset_ptr) == 0x10, "kp_temp_unprotection_region.backed_up_asset_ptr");
+_Static_assert (__builtin_offsetof (struct kp_temp_unprotection_region, next) == 0x18, "kp_temp_unprotection_region.next");
+
+#endif // QHYP_SDM855
 
 #endif

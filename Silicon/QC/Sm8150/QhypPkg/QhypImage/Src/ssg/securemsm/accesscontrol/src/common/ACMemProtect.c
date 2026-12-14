@@ -10,6 +10,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Not part of the SDM855 build. */
+#if !QHYP_SDM855
+
 //
 // IAccessControl_vmidPermission.perm values (stock names not in the DWARF).
 //
@@ -495,3 +498,5 @@ ACLockedRegionsModificationAllowed (
 
   return eRetVal;
 }
+
+#endif

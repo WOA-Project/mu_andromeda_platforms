@@ -15,6 +15,8 @@
 
 #include <Qhyp/QhypLayout.h>
 
+#if !QHYP_SDM855
+
   .text
   .p2align 12
   .globl _ModuleEntryPoint
@@ -2833,3 +2835,5 @@ hyp_el2_execute_image_failed:
   b        hyp_el2_execute_image_failed
 
   .ltorg
+
+#endif

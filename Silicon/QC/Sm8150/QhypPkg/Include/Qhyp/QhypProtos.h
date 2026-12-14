@@ -13,23 +13,35 @@ IxErrnoType HMM_Map(const HMM_attr_t *p_map_attr, int check_disabled);
 uint64 hypPTPhysAddrStartGet(void);
 int64 hypPTPhysOffsetGet(void);
 void initHypPT(uint64_t image_data_start_addr, uint64_t image_data_end_addr);
+#if !QHYP_SDM855
 unsigned int hypx_get_secure_state(void);
+#endif
+#if !QHYP_SDM855
 int hypx_map_memory_el2(uint64 ipa, uint64 size, boolean map);
+#endif
 int DalConfigChkHypX(void);
 IxErrnoType map_HLOS_for_Hypx(void);
 uint32 check_region_overlap(uint64 exclude_region_base, uint64 part_base, uint64 exclude_region_end, uint64 part_end);
 IxErrnoType hypExcludeRegionFromRamPartition(uint64 exclude_region_base, uint32 exclude_size, uint32 index, struct ram_part_export_table_entry *ddrMapTable, uint32 ddrMapTableMaxCount, uint32 *emptyPtIndex);
+#if !QHYP_SDM855
 IxErrnoType get_HLOS_ddrMap(struct ram_part_export_table_entry *ddrMapTable, uint32 *ramPartCount, uint32 ddrMapTableMaxCount);
+#endif
 IxErrnoType hypGetRamPartitionTable(struct ram_part_export_table_entry *out_rampttable, uint32 rampttable_max_len, uint32 *out_rampttable_count);
 boolean check_region_within(uint64 exclude_region_base, uint64 part_base, uint64 exclude_region_end, uint64 part_end);
 IxErrnoType isHypMemory(uint64_t inputAddr, uint64_t size, boolean *isHyp);
 void map_ADSP_Secure_Table(void);
 IxErrnoType remap_region(ACVirtualMachineId vmid, VMMapAttr_t *pMapAttr);
 void clean_evict_rw_workaround(void);
+#if !QHYP_SDM855
 void protect_oem_ranges(void);
+#endif
+#if !QHYP_SDM855
 void map_oem_debug_ranges(void);
+#endif
 void hyp_global_consts_init(void);
+#if !QHYP_SDM855
 void hyp_config_el1_sp_table_addr(el1_register_saving_foramt_version format);
+#endif
 void hyp_mm_cold_init(uint64_t image_data_start_addr, uint64_t image_data_end_addr);
 void hypPTAddrStartInit(void);
 void hyp_mm_cold_init_test_wrapper(uint64_t image_data_start_addr, uint64_t image_data_end_addr);
@@ -48,8 +60,12 @@ void char_out(char c);
 void hyp_trigger_sec_wdog_bite(void);
 void hyp_log(uint32 pri, const char *fmt, ...);
 void hyp_vprintf(const char *fmt, va_list *plistp);
+#if !QHYP_SDM855
 void hyp_append(const char *fmt, va_list *pList);
+#endif
+#if !QHYP_SDM855
 void hyp_log_append(const char *fmt, ...);
+#endif
 void hyp_put_log_into_buffer(const char *fmt, va_list *pList);
 void Hypx_log_fatal_wrapper(void);
 void Hypx_log_func_wrapper(const char *fmt, ...);
@@ -123,7 +139,9 @@ void hyp_tzComm_release_DataLock(void);
 uint64 hyp_return_dynamic_stack(uint64 cpu_id, uint64 sp, uint64 sp_base);
 void hyp_free_dynamic_stack(uint64 cpu_id);
 int hyp_tzComm_is_resume(uint64 smc_id, uint64 session_id);
+#if !QHYP_SDM855
 void hyp_smc_set_el1_spinfo(uint64 cpu_id, uint64 sp_percore);
+#endif
 void hyp_smc_set_ctx_sp(uint64 cpu_id, ctx_reg_t *ctx_p, uint64 sp_percore, uint64 int_handler);
 uint64 hyp_isLockSyscall(uint64 smc_id);
 uint64 hyp_tzComm_wrapper(uint32 smc_id, uint64 x1, uint64 x2, uint64 x3, uint64 x4, uint64 x5, uint64 x6, hyp_msg_tracker_t *tracker, hyp_smc_rsp_t *rsp);
@@ -141,7 +159,15 @@ boolean hyp_md_init_subsystem_toc(md_subsys_type ss);
 md_ss_toc_type *hyp_md_get_subsystem_toc(md_subsys_type ss);
 int hyp_mini_dump_init(void);
 uint32 hyp_prng_getdata(uint8 *out, uint32 out_len);
+#if QHYP_SDM855
+void *
+hyp_malloc (
+  uint32  dwSize
+  );
+
+#else
 void *hyp_malloc(size_t dwSize);
+#endif
 void hyp_free(void *pmem);
 void generate_random_canary(void);
 void __init_stack_chk_guard(void);
@@ -152,8 +178,12 @@ uint32 hyp_virtualization(uint64 *reg_array, uint64 ipa_addr, uint64 size_of_acc
 uint64 *hyp_alloc_buffer_aligned(uint64 size, VMPerm_t perm, VMShare_t share, VMCache_t cache);
 uint64 *hyp_alloc_buffer_aligned_def(uint64 size);
 void hyp_free_buffer_aligned(uint64 *buffer, uint64 size);
+#if !QHYP_SDM855
 uint64 *hyp_alloc_buffer_shm_bridge(uint64 size);
+#endif
+#if !QHYP_SDM855
 void hyp_free_buffer_shm_bridge(uint64 *buffer, uint64 size);
+#endif
 void hyp_buff_region_init(void);
 uint64 hyp_allocate_pages_aligned(unsigned int len);
 int hyp_free_pages_aligned(uint64 addr, unsigned int len);
@@ -192,7 +222,9 @@ IxErrnoType LPAE_Map(ACVirtualMachineId pt_name, const LPAE_map_attr_t *p_attr);
 uint64_t PT_PA2VA(uint64_t paddr);
 IxErrnoType LPAE_Unmap(ACVirtualMachineId pt_name, const LPAE_map_attr_t *p_attr);
 IxErrnoType LPAE_IsMapped(ACVirtualMachineId vmid, uint64_t input_addr, uint64_t size, VMMapStatus_t *p_map_status);
+#if !QHYP_SDM855
 IxErrnoType LPAE_IsMappedExt(ACVirtualMachineId vmid, uint64_t input_addr, uint64_t size, VMMapPermInfo_t *p_map_perm_info);
+#endif
 void update_vm_map_status(VMMapStatus_t *map_status, boolean is_idempotent, boolean is_unmapped_pte);
 void populate_new_pte(ipa_table **output_table, VMMapStatus_t *map_status, uint64_t physical_addr, uint64_t start_ipa_addr, uint32 contig_size);
 IxErrnoType get_output_addr(uint64_t start_ipa_addr, uint64_t end_addr, pt_entry_t *pt_base, pt_level_t pt_level, ipa_table **output_table, VMMapStatus_t *map_status);
@@ -218,7 +250,9 @@ IxErrnoType VMUnmapRange(ACVirtualMachineId vmid, uint64_t *inputAddrvar, uint64
 IxErrnoType VMUnmap_NoCommit(ACVirtualMachineId vmid, uint64_t inputAddrvar, uint64_t sizevar);
 IxErrnoType VMUnmap(ACVirtualMachineId vmid, uint64_t inputAddrvar, uint64_t sizevar);
 IxErrnoType VMIsMapped(ACVirtualMachineId vmid, uint64_t inputAddr, uint64_t size, VMMapStatus_t *pMapStatus);
+#if !QHYP_SDM855
 IxErrnoType VMIsMappedExt(ACVirtualMachineId vmid, uint64_t inputAddr, uint64_t size, VMMapPermInfo_t *pMapPermInfo);
+#endif
 ac_vmid_classifier_t vm_classify_ac_vmid(ACVirtualMachineId acvm);
 void add_hyp_dynamic_entry(SMMUDeviceId_t smmuDeviceId, boolean is_program, const uint32 sid, uint32 cb, ACVirtualMachineId dest_vmid, uint32 smr_index);
 IxErrnoType remove_ns_entries(const uint32 *sid_list, uint32 num_entries, SMMUAddr_t baseVirtAddr, ACVirtualMachineId dest_vmid, SMMUDeviceId_t smmuDeviceId);
@@ -236,7 +270,9 @@ int lpass_bring_up(PILSubsys *subsys);
 int lpass_tear_down(PILSubsys *subsys);
 int pil_lpass_mem_assign(PILSubsys *me, pil_mem_owner_t to);
 void lpass_program_boot_addr(uint64_t addr);
+#if !QHYP_SDM855
 int video_prescan_seg_info(const ElfFile *pEf, video_seg_info_t *vidseginfo, size_t segCount);
+#endif
 int pil_video_mem_assign(PILSubsys *me, pil_mem_owner_t to);
 int video_tear_down(PILSubsys *subsys);
 int video_bring_up(PILSubsys *subsys);
@@ -255,7 +291,9 @@ void pil_video_enable_clocks(void);
 void pil_video_enable(void);
 int cdsp_bring_up(PILSubsys *subsys);
 int cdsp_tear_down(PILSubsys *subsys);
+#if !QHYP_SDM855
 int pil_acpi_map_memory(const ACVirtualMachineId *srcVM, int num_src_vm, const ACVirtualMachineId *destVM, int num_dest_vm, uint64_t inputAddr, uint64_t outputAddr, uint64_t size, unsigned int permissions, uintptr_t *vaddr);
+#endif
 int hyp_get_xsdt_table_info(XSDT_INFORMATION **xsdt_information);
 int acpi_bring_up(PILSubsys *subsys);
 int acpi_tear_down(PILSubsys *subsys);
@@ -274,7 +312,9 @@ unsigned int mem_get_buffer_size(void *ptr);
 void copyBuffersToHyp(const hyp_memprot_ipa_info_t *IPAinfo, uint32 IPAinfolistsize, hyp_memprot_ipa_info_t **IPAinfo_hyp, const uint32 *sourceVMlist, uint32 srcVMlistsize, uint32 **srcVMlist_hyp, const hyp_memprot_dstVM_perm_info_t *destVMlist, uint32 dstVMlistsize, hyp_memprot_dstVM_perm_info_t **destVMlist_hyp);
 uint64 hyp_assign(const hyp_memprot_ipa_info_t *IPAinfo, uint32 IPAinfolistsize, const uint32 *sourceVMlist, uint32 srcVMlistsize, const hyp_memprot_dstVM_perm_info_t *destVMlist, uint32 dstVMlistsize, uint64 spare, hyp_smc_rsp_t *rsp);
 uint64 ACAllowAccessToSmmuProtectedRegions(const uint32 *VMlist, uint32 VMlistsize, const hyp_memprot_ipa_info_t *IPAinfo, uint32 IPAinfolistsize, uint64 spare, hyp_smc_rsp_t *rsp);
+#if !QHYP_SDM855
 bool32 ACIsSHMBridgeEnabled(void);
+#endif
 uint64 ACHypCreateSHMBridge(uint64 uPFNAndNSPermFlags, uint64 uIPFNAndSecurePermFlags, uint64 uSizeAndFlags, uint64 uNSVmids, ACVirtualMachineId eCallerVmId, uintnt *pHandle, bool32 bExternalFlag);
 AC_ERROR_CODE ACCreateSHMBridge(ACMapAddrType *pMappings, const hyp_memprot_dstVM_perm_info_t *destVMlist_hyp, uint32 uNumDestinations, uint32 uSecurePermissions, bool32 bExternalFlag, uintnt *pHandle);
 uint32 ACDeleteSHMBridge(uintnt uHandle, ACVirtualMachineId eCallerVmId);
@@ -308,7 +348,26 @@ int PILSubsys_init(void);
 void pil_env_state_vars_dtor(pil_env_state_t *env_state);
 int PIL_authImage(_PIL *subsys, const void *image_buf, const void *buf, size_t sz);
 int PIL_verifySegments(_PIL *me);
+#if QHYP_SDM855
+int
+pil_map_memory (
+  const ACVirtualMachineId  *srcVM,
+  int                       num_src_vm,
+  const ACVirtualMachineId  *destVM,
+  int                       num_dest_vm,
+  uint64_t                  inputAddr,
+  uint64_t                  outputAddr,
+  uint64_t                  size,
+  unsigned int              permissions
+  );
+
+/* Trailing pil_map_memory argument for callers that want no address back. */
+#define PIL_MAP_NO_VADDR
+#else
 int pil_map_memory(const ACVirtualMachineId *srcVM, int num_src_vm, const ACVirtualMachineId *destVM, int num_dest_vm, uint64_t inputAddr, uint64_t outputAddr, uint64_t size, unsigned int permissions, uintptr_t *vaddr);
+/* Trailing pil_map_memory argument for callers that want no address back. */
+#define PIL_MAP_NO_VADDR  , NULL
+#endif
 int PILMetadataProtector_ctor(PILMemProtector *me, uintptr_t fw_metadata_base, const pil_subsys_cfg_t *cfg);
 int PILMetadataProtector_dtor(PILMemProtector *me);
 int PILSubsys_envCtor(PILSubsys *me);
@@ -537,8 +596,12 @@ SMMUResult_t SMMUHAL_SetRegDynClkCtrl(uint32 baseVirtAddr, SMMU_HAL_REG_DYNCLK_C
 SMMUResult_t SMMUHAL_GetRegDynClkCtrl(uint32 baseVirtAddr, SMMU_HAL_REG_DYNCLK_CTRL_t *dynClkCtrl);
 SMMUResult_t SMMUHAL_SetMicroMMUCtrl(uint32 baseVirtAddr, SMMU_HAL_MICRO_MMU_CTRL_t uMMUCtrl);
 SMMUResult_t SMMUHAL_GetMicroMMUCtrl(uint32 baseVirtAddr, SMMU_HAL_MICRO_MMU_CTRL_t *uMMUCtrl);
+#if !QHYP_SDM855
 SMMUResult_t SMMUHAL_GetTbuPwrStatus(uint32 baseVirtAddr, uint32 *value);
+#endif
+#if !QHYP_SDM855
 SMMUResult_t SMMUHAL_GetStatsSyncInvTbuAck(uint32 baseVirtAddr, uint32 *value);
+#endif
 SMMUDeviceConfigEntry_t *SMMU_GetDeviceConfigEntry(SMMUDeviceId_t smmuDeviceID);
 int smmu_tz_dyn_gpu_aper_reg_syscall(uint32_t reg_cb_pair_1, uint32_t reg_cb_pair_2, uint32_t reg_cb_pair_3, uint32_t reg_cb_pair_4);
 int SMMU_Program_GPU_PRR(void);
@@ -741,8 +804,12 @@ void PlatformInfo_DriverInit(void);
 DalPlatformInfoPlatformType PlatformInfo_GetPlatform(void);
 DALResult PlatformInfo_GetPlatformInfo(DalPlatformInfoPlatformInfoType *pInfo);
 DALResult PlatformInfo_GetKeyValue(DalPlatformInfoKeyType eKey, uint32 *nValue);
+#if !QHYP_SDM855
 uint32 ACRWMutexUnlockCommon(void);
+#endif
+#if !QHYP_SDM855
 uint32 ACRWMutexLockCommon(void);
+#endif
 int ACSubsysChannelCreation(uint32 src_vm, struct ACTZSubsysChannel *subsysptr, uint32 ch_size, uint32 *rsp_idx);
 void ACFreeMemory(void *pNode, uint64 uSize);
 int ACMapMemoryRangeExt(ACDestinationVmAndMemAttrType *pACDestinationVmAndMemAttrList, uint32 uNumDestinationVmAndMemAttr, ACVirtualMachineId *pSourceVmList, uint32 uNumSourceVm, ACMapAddrType *pMappings, uint32 uNumMappings);
@@ -763,8 +830,12 @@ int ACUnmapIoRange(ACVirtualMachineId eVm, const ACUnmapAttributesType *pUnmapAt
 int ACMapIoRange(ACVirtualMachineId eVm, const ACMapAttributesType *pAttr, uint32 uNumMappings);
 int ACIODeviceAssignMultipleDest(const char *sDeviceName, ACVirtualMachineId *pSourceVmList, uint32 uNumSource, hyp_memprot_dstVM_perm_info_t *pDestVMlist, uint32 uNumDestinations);
 int ACIODeviceAssign(const char *sDeviceName, ACVirtualMachineId uSourceVm, ACVirtualMachineId uDestinationVm);
+#if !QHYP_SDM855
 uint32 ACGetMemoryPermCommon(uint64 uStart, uint64 uSize, ACMemoryVmInfo *pVMInfo, uint32 uVMInfoSize, bool32 checkTzMemoryList);
+#endif
+#if !QHYP_SDM855
 int ACResetSharedChannel(ACVirtualMachineId uChannelVm);
+#endif
 AC_ERROR_CODE ACAssignCompareWithRule(ACRulesInfo *pCurrent, uint64 uSourceVMMask, uint64 uDestVMMask, const hyp_memprot_dstVM_perm_info_t *destVMlist, uint32 uNumDestVM, bool32 bExternalFlag);
 AC_ERROR_CODE ACSHMCompareWithRule(ACRulesInfo *pCurrent, uint64 uDestVMMask, const hyp_memprot_dstVM_perm_info_t *destVMlist, uint32 uNumDestVM, bool32 bExternalFlag);
 int64 ACGetKeyAssign(uint64 uSourceVMMask, uint64 uDestVMMask);
@@ -786,7 +857,9 @@ int ACSmmuMapMemoryRange(hyp_memprot_dstVM_perm_info_t *pDestinationVMList, uint
 AC_ERROR_CODE ACSmmuHlosMapMemoryRange(ACMapAddrType *pMappings, uint32 uNumMappings, uint32 uPerm);
 int ACSmmuAddToSharedMemoryTable(hyp_memprot_dstVM_perm_info_t *pDestinationVMList, uint32 uNumDestinationVm, ACMapAddrType *pMappings, uint64 uHandle, ACVirtualMachineId eCallerVmId);
 int ACSmmuRemoveVMOwnershipFromSharedMemoryTable(uint64 uHandle, ACVirtualMachineId eCallerVmId, ACVirtualMachineId uVMToBeRemoved);
+#if !QHYP_SDM855
 uint32 ACHypGetMemoryPerm(uint64 uStart, uint64 uSize, ACMemoryVmInfo *pVMInfo, uint32 uVMInfoSize);
+#endif
 void AcSmmuTargetApertureUpdate(void **p_aperture_groups, uint32 *uStatic_aperture_size);
 int ACSmmuTargetSpecificApertureConfiguration(void);
 uint32 ACRemapCPZVmList(uint32 *srcVMlist, uint64 srcVMlistcnt, hyp_memprot_dstVM_perm_info_t *dstVMlist, uint64 dstVMlistcnt);
@@ -804,7 +877,9 @@ uint32 ACTypeIs(ACVirtualMachineId eVm, ACVMTypeId eType);
 uint64 ACConvertVmlistToMask(ACVirtualMachineId *pSourceVmList, uint32 uNumSourceVm);
 uint64 ACConvertVmlistToReadMask(const hyp_memprot_dstVM_perm_info_t *pVMList, uint32 VMlistcnt);
 uint64 ACConvertVmlistToWriteMask(const hyp_memprot_dstVM_perm_info_t *pVMList, uint32 VMlistcnt);
+#if !QHYP_SDM855
 uint32 ACValidateParams(uint64 uStart, uint64 uSize, uint32 eVm);
+#endif
 void ACFillNode(ACMemoryInfoType *pNode, uint64 uMemoryStart, uint64 uSize, uint64 uSharedVmMask, uint64 uReadVmMask, uint64 uWriteVmMask, uint32 uInUse, ACVirtualMachineId eCallerVmId, uint64 uHandle, uint32 uTzPerm);
 void ACFreeMemoryList(ACMemoryInfoType *pMemoryListHead);
 ACMemoryInfoType *ACCheckMemoryInMemoryList(ACMemoryInfoType *pMemoryListHead, uint64 uAddress, uint64 uSize, ACStatusTypeId *pRetVal);
@@ -871,5 +946,443 @@ uint32 ChipInfo_GetRawDeviceNumber(void);
 ChipInfoQFPROMChipIdType ChipInfo_GetQFPROMChipId(void);
 DALResult ChipInfo_GetDefectivePart(ChipInfoPartType ePart, uint32 *pnMask);
 DALResult ChipInfo_GetDefectiveCPUs(uint32 nCPUCluster, uint32 *pnMask);
+
+//
+// SDM855 only
+//
+#if QHYP_SDM855
+boolean
+hyp_config_download_mode_backup (
+  uint64_t  src_start,
+  uint64_t  src_end
+  );
+
+int
+SMMU_Config_Ext_DSP (
+  boolean  secure
+  );
+
+int
+npu_bring_up (
+  PILSubsys  *subsys
+  );
+
+int
+npu_tear_down (
+  PILSubsys  *subsys
+  );
+
+int
+npu_set_state (
+  PILSubsys  *subsys,
+  uint32_t   state
+  );
+
+int
+pil_npu_mem_assign (
+  PILSubsys        *me,
+  pil_mem_owner_t  to
+  );
+
+int
+ext_dsp_bring_up (
+  PILSubsys  *subsys
+  );
+
+int
+ext_dsp_tear_down (
+  PILSubsys  *subsys
+  );
+
+int
+ext_dsp_set_state (
+  PILSubsys  *subsys,
+  uint32_t   state
+  );
+
+int
+pil_is_subsystem_supported_api_ns (
+  unsigned int  proc
+  );
+
+int
+pil_is_subsystem_mandated_api_ns (
+  unsigned int  proc
+  );
+
+void
+ACHypMutexLock (
+  void
+  );
+
+void
+ACHypMutexUnlock (
+  void
+  );
+
+int
+ACMapIPADataBuffersForModem (
+  void
+  );
+
+uint64
+KPTVMHandler (
+  uint64  write_val
+  );
+
+void
+kp_enable_tvm (
+  void
+  );
+
+void
+kp_disable_tvm (
+  void
+  );
+
+void
+kp_add_perm_fault_info (
+  uintptr_t  addr,
+  uintptr_t  vaddr,
+  _Bool      isv_valid
+  );
+
+uint64_t
+KPPFHandler (
+  uintptr_t  faddr,
+  uint64_t   write_val,
+  size_t     size,
+  _Bool      InD
+  );
+
+int
+kp_read_dev_cfg_property (
+  uint32_t  *proValue
+  );
+
+void
+kp_share_report_region_with_qsee (
+  void
+  );
+
+uint64
+hyp_notify_rtic_dtb_location (
+  uint64_t         KernelPhysBase,
+  const uintptr_t  DTBAddress,
+  size_t           DTBSize,
+  hyp_smc_rsp_t    *rsp
+  );
+
+uint64
+hyp_share_el2_report_mem_hlos (
+  const uintptr_t  EL2ReportMemAddress,
+  size_t           EL2ReportMemSize,
+  hyp_smc_rsp_t    *rsp
+  );
+
+uint64
+hyp_enable_hlos_mem_protection (
+  hyp_smc_rsp_t  *rsp
+  );
+
+uint64
+hyp_invalidate_el2_report_mem_hlos (
+  hyp_smc_rsp_t  *rsp
+  );
+
+void
+kp_populate_report_region_struct (
+  uintptr_t                base_address,
+  size_t                   region_size,
+  EL2ReportRegionInfoType  *report_region_info
+  );
+
+void
+kp_set_reportRegionReady (
+  EL2ReportRegionInfoType  *report_region_info,
+  boolean                  report_region_ready
+  );
+
+void
+kp_populate_report_header (
+  EL2ReportRegionInfoType  *report_region_info
+  );
+
+void
+kp_report_pf_counter (
+  PFCounters_t  counterType
+  );
+
+void
+kp_update_report_header (
+  EL2ReportRegionInfoType  *report_region_info
+  );
+
+void
+kp_write_report_to_qsee (
+  EL2ReportRegionInfoType  *report_region_info,
+  el2_actor_report_t       *report
+  );
+
+void
+kp_write_report_to_hlos (
+  EL2ReportRegionInfoType  *report_region_info,
+  el2_actor_report_t       *report
+  );
+
+void
+kp_write_report (
+  EL2ReportRegionInfoType  *report_region_info,
+  el2_actor_report_t       *report
+  );
+
+int
+kp_kernel_compile_va_to_pa (
+  uintptr_t  va,
+  uintptr_t  *pa
+  );
+
+int
+kp_validate_mp_header (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_process_ro_section (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_process_wo_known_section (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_process_wo_unknown_section (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_process_bl_section (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_process_dynamic_section (
+  uintptr_t            mp_addr,
+  size_t               mp_size,
+  const unsigned int   _start_index,
+  const char *const    _id,
+  size_t               _structure_size,
+  unsigned int *const  _found_index
+  );
+
+int
+kp_populate_mp_monitor (
+  void
+  );
+
+int
+kp_process_mp_data (
+  uintptr_t  mp_addr,
+  size_t     mp_size
+  );
+
+int
+kp_protect_hlos_region (
+  uintptr_t  addr,
+  size_t     size,
+  uint32_t   permissions,
+  uint32_t   attributes
+  );
+
+int
+kp_protect_ro_assets (
+  void
+  );
+
+int
+kp_protect_wo_known_assets (
+  void
+  );
+
+int
+kp_protect_wo_unknown_assets (
+  void
+  );
+
+int
+kp_protect_bl_assets (
+  void
+  );
+
+int
+kp_protect_kernel_assets (
+  void
+  );
+
+uintptr_t
+kp_kernel_compileVA_to_runtimeVA (
+  uintptr_t  compileVA
+  );
+
+uintptr_t
+kp_kernel_PA_to_compileVA (
+  uintptr_t  pa
+  );
+
+void
+kp_calc_update_kaslr_offset (
+  uintptr_t  vbar_el1
+  );
+
+uintptr_t
+kp_kernel_runtimeVA_to_PA (
+  uintptr_t  runtime_va
+  );
+
+_Bool
+kp_check_unprotected_asset (
+  uint32_t   attributes,
+  uint64_t   asset_start_addr,
+  uint32_t   asset_length,
+  uintptr_t  asset_page_addr,
+  uintptr_t  backed_up_asset_ptr
+  );
+
+void
+kp_validate_unprotected_asset_update (
+  uintptr_t  page_addr,
+  uintptr_t  backed_up_asset_ptr
+  );
+
+int
+kp_reprotect_unprotected_addrs (
+  uint32_t  *unprotected_asset_found
+  );
+
+int
+kp_add_unprotected_addr (
+  uintptr_t  addr,
+  uint32_t   perm,
+  _Bool      protected_asset
+  );
+
+int
+kp_handle_tvm_fault (
+  void
+  );
+
+uint64_t
+kp_get_incident_actor (
+  void
+  );
+
+int
+kp_handle_isv_invalid_fault (
+  uintptr_t  addr,
+  _Bool      code,
+  _Bool      protected_asset
+  );
+
+int
+kp_emulate_write_access (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid,
+  _Bool      code,
+  _Bool      protected_asset
+  );
+
+_Bool
+kp_is_write_allowed_by_monitor (
+  const mp_section_t   mp_section,
+  const unsigned char  mp_category
+  );
+
+uintptr_t
+kp_kernel_runtimeVA_to_compileVA (
+  uintptr_t  runtimeVA
+  );
+
+_Bool
+kp_is_current_writer_authorized (
+  const mp_section_t             mp_section,
+  const unsigned char            mp_category,
+  const mp_authorized_writers_t  *writers,
+  _Bool                          el1_mmu_enabled
+  );
+
+int
+kp_scan_ro_assets (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid
+  );
+
+int
+kp_scan_wo_known_assets (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid
+  );
+
+int
+kp_scan_wo_unknown_assets (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid
+  );
+
+int
+kp_scan_bl_assets (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid
+  );
+
+int
+kp_validate_access_and_emulate (
+  uintptr_t  phys_fault_addr,
+  size_t     size,
+  uint64_t   write_val,
+  _Bool      isv_valid
+  );
+
+int
+check_kernel_task_struct_sanity (
+  void
+  );
+
+uint8_t
+kp_get_incident_actor_data (
+  uint64_t          process_task_va,
+  el2_actor_data_t  *actor_data,
+  size_t            actor_data_size
+  );
+
+uint64_t
+CameraSS_DynamicPHYProtect (
+  uint32_t  protect,
+  uint32_t  phy_id
+  );
+
+int32_t
+CameraSS_DynamicPHYProtectLanes (
+  uintptr_t  protect,
+  uintptr_t  phy_id_mask
+  );
+
+#endif
 
 #endif

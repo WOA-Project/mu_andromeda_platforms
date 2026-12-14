@@ -264,7 +264,7 @@ mapBuffersToHyp (
   //
   ret = isHypMemory ((uint64_t)IPAinfo, IPAinfolistsize, &isHypMem);
   if ((ret != E_SUCCESS) || (isHypMem == TRUE)) {
-    hyp_log (HYP_LOG_ERROR, "HLOS attempted to pass Hypervisor memory as IPAinfo ptr - EC: %d isHypMem: %d", ret, isHypMem);
+    HYP_LOGN (HYP_LOG_ERROR, "HLOS attempted to pass Hypervisor memory as IPAinfo ptr - EC: %d isHypMem: %d", ret, isHypMem);
     goto cleanup;
   }
 
@@ -689,13 +689,13 @@ ACAllowAccessToSmmuProtectedRegions (
     bool32  bIsNonSecureDevice;
 
     if (ACSmmuIsDeviceNonSecure (&bIsNonSecureDevice) != AC_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "Cannot determine device is secure or non-secure");
+      HYP_LOGN (HYP_LOG_ERROR, "Cannot determine device is secure or non-secure");
       final_res = AC_ERR_INCORRECT_DEVICE;
       goto exit;
     }
 
     if (!bIsNonSecureDevice) {
-      hyp_log (HYP_LOG_ERROR, "Cannot use this feature on secure devices");
+      HYP_LOGN (HYP_LOG_ERROR, "Cannot use this feature on secure devices");
       final_res = AC_ERR_ITS_A_SECURE_DEVICE;
       goto exit;
     }
@@ -703,7 +703,7 @@ ACAllowAccessToSmmuProtectedRegions (
     uErr = validate_IPAlistBuffer (IPAinfo, IPAinfolistsize);
     if (uErr != hyp_smc_ac_success) {
       final_res = uErr;
-      hyp_log (HYP_LOG_ERROR, "validate_IPAlist failed");
+      HYP_LOGN (HYP_LOG_ERROR, "validate_IPAlist failed");
       goto exit;
     }
 
@@ -734,7 +734,7 @@ ACAllowAccessToSmmuProtectedRegions (
   uNumVMList = VMlistsize / sizeof (uint32);
   for (i = 0; i < uNumVMList; i++) {
     if (srcVMlist_hyp[i] >= AC_VM_LAST) {
-      hyp_log (HYP_LOG_ERROR, "Invalid Source");
+      HYP_LOGN (HYP_LOG_ERROR, "Invalid Source");
       final_res = AC_ERR_INCORRECT_VM;
       goto exit;
     }
@@ -758,7 +758,7 @@ ACAllowAccessToSmmuProtectedRegions (
                &pRetVal
                );
       if (eRet != AC_SUCCESS) {
-        hyp_log (HYP_LOG_ERROR, "ACIsWithinRange failed");
+        HYP_LOGN (HYP_LOG_ERROR, "ACIsWithinRange failed");
         final_res = AC_ERR_API_FAILED;
         break;
       }
@@ -778,7 +778,7 @@ ACAllowAccessToSmmuProtectedRegions (
   }
 
   if (!bIsWithinWhiteList) {
-    hyp_log (HYP_LOG_ERROR, "Not Allowed to open up the given ranges");
+    HYP_LOGN (HYP_LOG_ERROR, "Not Allowed to open up the given ranges");
     final_res = AC_ERR_NOT_IN_WHITELIST;
     goto exit;
   }

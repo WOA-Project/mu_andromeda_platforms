@@ -266,7 +266,7 @@ encodeStage1PTAttr (
   switch (pInMapAttr->perm & (VM_PERM_R | VM_PERM_W)) {
     case VM_PERM_RW:
       if (pInMapAttr->perm & VM_PERM_X) {
-        hyp_log (HYP_LOG_ERROR, "DEP violated");
+        HYP_LOGN (HYP_LOG_ERROR, "DEP violated");
         return E_NOT_ALLOWED;
       }
 
@@ -488,7 +488,7 @@ VMMap (
 
   ret = VMMap_NoCommit (vmid, pMapAttrvar);
   if (ret != E_SUCCESS) {
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_ERROR,
       "VMMap_NoCommit failed inside of VMMap 0x%x 0x%x 0x%x 0x%x",
       ret,
@@ -519,7 +519,7 @@ VMMapExt (
 
   ret = VMMapExt_NoCommit (vmid, pMapAttrvar);
   if (ret != E_SUCCESS) {
-    hyp_log (
+    HYP_LOGN (
       HYP_LOG_ERROR,
       "VMMapExt_NoCommit failed inside of VMMapExt 0x%x 0x%x 0x%x 0x%x",
       ret,
@@ -558,7 +558,7 @@ VMMapRange (
   for (i = 0; i < numMappings; i++) {
     ret = VMMap_NoCommit (vmid, pMapAttrvar[i]);
     if (ret != E_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "VMMap_NoCommit failed inside of VMMapRange");
+      HYP_LOGN (HYP_LOG_ERROR, "VMMap_NoCommit failed inside of VMMapRange");
       VMCommitMappings (vmid);
       return ret;
     }
@@ -591,7 +591,7 @@ VMUnmap_NoCommit_Forced (
 
   /* As in stock, an overflowing range is only logged. */
   if ((inputAddrvar + sizevar) < inputAddrvar) {
-    hyp_log (HYP_LOG_FATAL, "Bad size given to VMUnmap which causes overflow!");
+    HYP_LOGN (HYP_LOG_FATAL, "Bad size given to VMUnmap which causes overflow!");
   }
 
   end_addr = inputAddrvar + sizevar;
@@ -632,7 +632,7 @@ VMUnmapRange (
   for (i = 0; i < numMappings; i++) {
     ret = VMUnmap_NoCommit (vmid, inputAddrvar[i], sizevar);
     if (ret != E_SUCCESS) {
-      hyp_log (HYP_LOG_ERROR, "VMUnmap_NoCommit failed inside of VMUnmapRange");
+      HYP_LOGN (HYP_LOG_ERROR, "VMUnmap_NoCommit failed inside of VMUnmapRange");
       VMCommitMappings (vmid);
       return ret;
     }
@@ -680,7 +680,7 @@ VMUnmap (
 
   ret = VMUnmap_NoCommit (vmid, inputAddrvar, sizevar);
   if (ret != E_SUCCESS) {
-    hyp_log (HYP_LOG_ERROR, "VMUnmap_NoCommit failed inside of VMUnmap");
+    HYP_LOGN (HYP_LOG_ERROR, "VMUnmap_NoCommit failed inside of VMUnmap");
     VMCommitMappings (vmid);
   } else {
     ret = VMCommitMappings_With_Boost (vmid);
@@ -708,6 +708,8 @@ VMIsMapped (
   return LPAE_IsMapped (vmid, inputAddr, size, pMapStatus);
 }
 
+#if !QHYP_SDM855
+
 /**
   As VMIsMapped, also returning the permissions of the mapping.
 
@@ -726,6 +728,8 @@ VMIsMappedExt (
 
   return LPAE_IsMappedExt (vmid, inputAddr, size, pMapPermInfo);
 }
+
+#endif
 
 /**
   Classifies an AC VM by how the hypervisor translates it.
