@@ -3,7 +3,6 @@
 **/
 
 #include <Uefi.h>
-#include <Library/PcdLib.h>
 #include <Library/IoLib.h>
 #include <Library/CacheMaintenanceLib.h>
 
@@ -63,8 +62,13 @@
 /**
    Macros used to create the Parameter ID associated with the syscall
  */
+#define TZ_SYSCALL_CREATE_PARAM_ID_1(p1)                                       \
+  _TZ_SYSCALL_CREATE_PARAM_ID (1, p1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 #define TZ_SYSCALL_CREATE_PARAM_ID_3(p1, p2, p3)                               \
   _TZ_SYSCALL_CREATE_PARAM_ID (3, p1, p2, p3, 0, 0, 0, 0, 0, 0, 0)
+
+/** SIP service call groups */
+#define TZ_SVC_INFO 6                       /* Misc. information services.    */
 
 /** SIP service call ID */
 #define TZ_OWNER_SIP 2
@@ -80,10 +84,82 @@
 /** A parameter of type buffer read-only */
 #define TZ_SYSCALL_PARAM_TYPE_BUF_RO 0x1
 
-#define RTIC_NOTIFY_DTB_ADDRESS           TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, 25, 0x1)
-#define RTIC_NOTIFY_DTB_ADDRESS_PARAM_ID  TZ_SYSCALL_CREATE_PARAM_ID_3 (TZ_SYSCALL_PARAM_TYPE_VAL, TZ_SYSCALL_PARAM_TYPE_BUF_RO, TZ_SYSCALL_PARAM_TYPE_VAL)
+/**
+   @ingroup is_svc_avail
 
-#define RTIC_PROTECT_HLOS_MEM             TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, 25, 0x4)
+   Checks if a system call is available.
+
+   @smc_id
+     0x02000601
+
+   @param_id
+     0x00000001
+
+   @sys_call_req_params{tz_info_is_svc_available_req_s}
+     @table{weak__tz__info__is__svc__available__req__s}
+
+   @sys_call_rsp_params{tz_info_is_svc_available_rsp_s}
+     @table{weak__tz__info__is__svc__available__rsp__s}
+
+   @return
+     E_SUCCESS on success; an error code otherwise.
+*/
+#define TZ_INFO_IS_SVC_AVAILABLE_ID                                            \
+  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, TZ_SVC_INFO, 0x01)
+
+#define TZ_INFO_IS_SVC_AVAILABLE_ID_PARAM_ID                                   \
+  TZ_SYSCALL_CREATE_PARAM_ID_1 (TZ_SYSCALL_PARAM_TYPE_VAL)
+
+
+/**
+   @ingroup ...
+
+   ...
+
+   @smc_id
+     ...
+
+   @param_id
+     ...
+
+   @sys_call_req_params{...}
+     @table{...}
+
+   @sys_call_rsp_params{...}
+     @table{...}
+
+   @return
+     E_SUCCESS on success; an error code otherwise.
+*/
+#define RTIC_NOTIFY_DTB_ADDRESS                                   \
+  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, 25, 0x1)
+
+#define RTIC_NOTIFY_DTB_ADDRESS_PARAM_ID                                   \
+  TZ_SYSCALL_CREATE_PARAM_ID_3 (TZ_SYSCALL_PARAM_TYPE_VAL, TZ_SYSCALL_PARAM_TYPE_BUF_RO, TZ_SYSCALL_PARAM_TYPE_VAL)
+
+
+/**
+   @ingroup ...
+
+   ...
+
+   @smc_id
+     ...
+
+   @param_id
+     ...
+
+   @sys_call_req_params{...}
+     @table{...}
+
+   @sys_call_rsp_params{...}
+     @table{...}
+
+   @return
+     E_SUCCESS on success; an error code otherwise.
+*/
+#define RTIC_PROTECT_HLOS_MEM                                   \
+  TZ_SYSCALL_CREATE_SMC_ID (TZ_OWNER_SIP, 25, 0x4)
 
 #define RTIC_NOTIFY_ARG            0x40ULL
 
@@ -145,10 +221,6 @@ __asm__ (
   "  str   x17, [x16]\n"
   "  dsb   sy\n"
 
-  // Pass the boot configuration to PrePi's entry point in x0 and x1.
-  "  ldr   x0, HypPayloadConfigAddress\n"
-  "  ldr   x1, HypPayloadConfigSize\n"
-
   // Enter the EL2 setup block, which then enters PrePi's entry point.
   "  ldr   x16, HypPayloadSetup\n"
   "  br    x16\n"
@@ -163,12 +235,6 @@ __asm__ (
   "  .quad 0\n"
   ".globl HypPayloadHandlerBefore\n"
   "HypPayloadHandlerBefore:\n"
-  "  .quad 0\n"
-  ".globl HypPayloadConfigAddress\n"
-  "HypPayloadConfigAddress:\n"
-  "  .quad 0\n"
-  ".globl HypPayloadConfigSize\n"
-  "HypPayloadConfigSize:\n"
   "  .quad 0\n"
   ".globl HypPayloadSetup\n"
   "HypPayloadSetup:\n"
@@ -442,7 +508,7 @@ BuildRticMpBlob (
 }
 
 /**
-  Implements JumpToEL2(). See EL2HandoffLib.h for the contract.
+  Implements JumpToEL2().
 **/
 EFI_STATUS
 EFIAPI
@@ -527,8 +593,6 @@ JumpToEL2 (
 
   // PrePi's entry point reads the boot configuration from x0/x1 on every
   // entry, so the EL2 re-entry must carry the configuration published by EL1.
-  SetPayloadLiteral (HypPayloadConfigAddress, (UINT64)(UINTN)gAndromedaBootConfigBuffer);
-  SetPayloadLiteral (HypPayloadConfigSize, (UINT64)gAndromedaBootConfigBufferSize);
   SetPayloadLiteral (HypPayloadSetup, (UINT64)(UINTN)HypEl2Setup);
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
@@ -540,7 +604,7 @@ JumpToEL2 (
 
   // Stage0 turns off the EL2 MMU, so EL2 reads DRAM directly. Push our image
   // and stack out of the caches first.
-  FlushRangeAndIcache (FixedPcdGet64 (PcdFdBaseAddress), FixedPcdGet32 (PcdFdSize));
+  FlushRangeAndIcache (0x9FC01000, 0x002EF000); // Hardcoded
 
   FlushRangeAndIcache (StackBase, StackSize);
 
