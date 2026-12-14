@@ -81,12 +81,12 @@ BootShimMain (
 
   BootConfigSize = LoadUefi (ShimBase);
 
- #ifdef ENABLE_HYP
+ /*#ifdef ENABLE_HYP
   //
   // UEFI at EL1 under Qhyp. Returns only if not running at EL2.
   //
   StartHypervisor (ShimBase, BootConfigSize);
- #endif
+ #endif*/
 
   StartUefi (BootConfigSize);
 }
