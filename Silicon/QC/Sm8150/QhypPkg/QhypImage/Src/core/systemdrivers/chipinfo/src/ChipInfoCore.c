@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/systemdrivers/chipinfo/src/ChipInfoCore.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  ChipInfo initialization: fills the ChipInfo context from SMEM socinfo.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -103,5 +105,6 @@ ChipInfo_Init (
   }
 
   ChipInfoCtxt.bInitComplete = TRUE;
+
   return DAL_SUCCESS;
 }

@@ -206,6 +206,7 @@ kp_process_ro_section (
 
   rtic_mp_data.mp_read_only_addr = (mp_attestation_ro_section_t *)start;
   rtic_mp_data.mp_read_only_size = size;
+
   if (!((start < mp_addr + mp_size) && (end <= mp_addr + mp_size))) {
     HYP_LOGN (HYP_LOG_ERROR, "MP RO Data region is outside of MP Data");
     return -1;
@@ -265,6 +266,7 @@ kp_process_wo_known_section (
   if (start < mp_addr) {
     /* As in stock, this check reports the RO string. */
     HYP_LOGN (HYP_LOG_ERROR, "MP RO Data offset/size invalid");
+
     return -1;
   }
 
@@ -282,6 +284,7 @@ kp_process_wo_known_section (
 
   rtic_mp_data.mp_wo_known_addr = (mp_attestation_write_once_t *)start;
   rtic_mp_data.mp_wo_known_size = size;
+
   if (!((start < mp_addr + mp_size) && (end <= mp_addr + mp_size))) {
     HYP_LOGN (HYP_LOG_ERROR, "MP WO Known Data region is outside of MP Data");
     return -1;
@@ -333,6 +336,7 @@ kp_process_wo_unknown_section (
   if (start < mp_addr) {
     /* As in stock, this check reports the RO string. */
     HYP_LOGN (HYP_LOG_ERROR, "MP RO Data offset/size invalid");
+
     return -1;
   }
 
@@ -350,6 +354,7 @@ kp_process_wo_unknown_section (
 
   rtic_mp_data.mp_wo_unknown_addr = (mp_attestation_write_once_t *)start;
   rtic_mp_data.mp_wo_unknown_size = size;
+
   if (!((start < mp_addr + mp_size) && (end <= mp_addr + mp_size))) {
     HYP_LOGN (HYP_LOG_ERROR, "MP WO Unknown Data region is outside of MP Data");
     return -1;
@@ -401,6 +406,7 @@ kp_process_bl_section (
   if (start < mp_addr) {
     /* As in stock, this check reports the RO string. */
     HYP_LOGN (HYP_LOG_ERROR, "MP RO Data offset/size invalid");
+
     return -1;
   }
 
@@ -418,6 +424,7 @@ kp_process_bl_section (
 
   rtic_mp_data.mp_black_listed_addr = (mp_attestation_black_listed_t *)start;
   rtic_mp_data.mp_black_listed_size = size;
+
   if (!((start < mp_addr + mp_size) && (end <= mp_addr + mp_size))) {
     HYP_LOGN (HYP_LOG_ERROR, "MP Black Listed Data region is outside of MP Data");
     return -1;
@@ -492,6 +499,7 @@ kp_process_dynamic_section (
     }
 
     rtic_mp_data.mp_kernel_task_struct_offsets = (mp_kernel_task_struct_offsets_t *)addr;
+
     if (_found_index != NULL) {
       *_found_index = i;
     }

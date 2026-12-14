@@ -39,9 +39,11 @@ QhypGetRwBase (
   Sec         = Base + PeOffset + 24 + OptSize;
 
   RwRva = SizeOfImage;
+
   for (i = 0; i < NumSections; i++, Sec += 40) {
     uint32  Va    = *(const volatile uint32 *)(Sec + 12);
     uint32  Flags = *(const volatile uint32 *)(Sec + 36);
+
     if (((Flags & PE_SCN_MEM_WRITE) != 0) && (Va < RwRva)) {
       RwRva = Va;
     }

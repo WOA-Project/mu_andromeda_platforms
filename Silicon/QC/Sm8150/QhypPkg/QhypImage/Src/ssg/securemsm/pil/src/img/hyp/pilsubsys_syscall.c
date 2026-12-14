@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/pil/src/img/hyp/pilsubsys_syscall.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  Syscall table entries for the PIL subsystem services.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

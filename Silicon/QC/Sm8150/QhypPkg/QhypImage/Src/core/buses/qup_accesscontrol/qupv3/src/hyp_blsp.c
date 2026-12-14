@@ -19,15 +19,15 @@
 #define DALPROP_ATTR_TYPE_UINT32  0x02
 
 /* Return codes of the QUPv3 access-control entry points */
-#define QUPV3_AC_SUCCESS       0
-#define QUPV3_AC_ERR_DEVCFG    19
-#define QUPV3_AC_ERR_ASSIGN    119
-#define QUPV3_AC_ERR_NOT_OWNER 4
+#define QUPV3_AC_SUCCESS        0
+#define QUPV3_AC_ERR_DEVCFG     19
+#define QUPV3_AC_ERR_ASSIGN     119
+#define QUPV3_AC_ERR_NOT_OWNER  4
 
-#define QUPV3_AC_VM_SHARED  19 /* AC id owned jointly by AC 3 and AC 6 */
-#define QUPV3_AC_HLOS       3
-#define QUPV3_AC_SHARED_2ND 6
-#define QUPV3_AC_MAP_SIZE   20
+#define QUPV3_AC_VM_SHARED   19/* AC id owned jointly by AC 3 and AC 6 */
+#define QUPV3_AC_HLOS        3
+#define QUPV3_AC_SHARED_2ND  6
+#define QUPV3_AC_MAP_SIZE    20
 
 /* Peripheral id ranges (QUPV3_PERIPHID) */
 #define QUPV3_SE_LAST         0x1Fu /* SEs 0..31, 24..31 are the SSC QUP */
@@ -285,6 +285,7 @@ QUPV3_ACIOCommonAssign (
   // later wrapper, so it sees anything a third destination wrote there.
   //
   ret = 0;
+
   for (i = 0; i < *pCommonHwSize; i++) {
     if (i == 0) {
       uMask = uMask0;
@@ -379,6 +380,7 @@ Exit:
      || (frame.word[QUPV3_FRAME_GUARD + 1] != (uint32)(__stack_chk_guard[0] >> 32)))
   {
     __stack_chk_fail ();
+
     for ( ; ;) {
     }
   }
@@ -551,6 +553,7 @@ hyp_blsp_private_resource_config (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "QUP Private Resource assignment success !!!");
+
   return QUPV3_AC_SUCCESS;
 }
 
@@ -674,6 +677,7 @@ hyp_blsp_initaccess (
       (prop_var.dwType == DALPROP_ATTR_TYPE_UINT32))
   {
     bUseGpioMsmVer = prop_var.Val.dwVal;
+
     if ((DALSYS_GetPropertyValue (hProp, "qupv3_tcsr_soc_hw_ver_addr", 0, &prop_var) != DAL_SUCCESS) ||
         (prop_var.dwType != DALPROP_ATTR_TYPE_UINT32))
     {
@@ -773,11 +777,11 @@ hyp_ssc_blsp_initaccess (
   uint32                                *pSscSeHwSize;
   QUPv3_common_resource_type            *pSscCommonHw;
   uint32                                *pSscCommonHwSize;
-  DalPlatformInfoPlatformInfoType       plat                 = { 0 };
-  QUPv3_gpii_security_permissions_type  *pSscGpiiPerm        = NULL;
-  QUPv3_se_security_permissions_type    *pSscQupPerm         = NULL;
-  uint32                                *pSscQupPermSize     = NULL;
-  uint32                                *pSscGpiiPermSize    = NULL;
+  DalPlatformInfoPlatformInfoType       plat              = { 0 };
+  QUPv3_gpii_security_permissions_type  *pSscGpiiPerm     = NULL;
+  QUPv3_se_security_permissions_type    *pSscQupPerm      = NULL;
+  uint32                                *pSscQupPermSize  = NULL;
+  uint32                                *pSscGpiiPermSize = NULL;
   uint32                                i;
 
   memcpy (qup_dev_name_str, "/dev/buses/qupac/xx/yy", sizeof (qup_dev_name_str));
@@ -954,6 +958,7 @@ hyp_blsp_modify_ownership (
   // uninitialised peripheral id there, which its compiler folded to this).
   //
   blsp_periph_num = (QUPV3_PERIPHID)QUPV3_GPII_FIRST;
+
   if (qup_id <= QUPV3_SE_LAST) {
     blsp_periph_num = qup_periphid_map[qup_id];
   }

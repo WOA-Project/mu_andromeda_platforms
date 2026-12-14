@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/common/src/hyp/SMMUVirtBuffer.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Shadow copies of the SMMU stage 1 context bank attribute registers (CBARn)
+  used while the SMMU is virtualized.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -92,6 +95,7 @@ SMMU_HYP_GetVirtBuffer (
   SMMU_mutex_lock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, devId, 0, 0);
   *puVirtBuffVal = paSMMU_VS1CBARn[devId][n].raw;
   SMMU_mutex_unlock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, devId, 0, 0);
+
   return SMMU_ERR_OK;
 }
 
@@ -111,5 +115,6 @@ SMMU_HYP_SetVirtBuffer (
   SMMU_mutex_lock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, devId, 0, 0);
   paSMMU_VS1CBARn[devId][n].raw = uVirtBuffVal;
   SMMU_mutex_unlock (SMMU_MUTEX_TYPE_VIRTUAL_BUFFERS, devId, 0, 0);
+
   return SMMU_ERR_OK;
 }

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_smc_util.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Secure physical timer helpers: QTimer counter reads and uptime in
+  microseconds and seconds.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

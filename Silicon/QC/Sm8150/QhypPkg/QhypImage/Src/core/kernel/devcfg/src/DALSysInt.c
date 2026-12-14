@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/devcfg/src/DALSysInt.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Device configuration lookup: reads the SoC number from TCSR, picks the in-
+  image SoC property table and the OEM devcfg segment, and serves the DAL
+  property directory queries.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

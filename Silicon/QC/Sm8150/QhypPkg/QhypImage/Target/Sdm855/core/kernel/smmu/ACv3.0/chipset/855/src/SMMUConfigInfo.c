@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfigInfo.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  SMMU configuration access: device config entry lookup by SoC version, GPU
+  aperture and PRR programming, TLB and interrupt info tables, and TZ / SMMU
+  device ID mapping.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -286,6 +290,7 @@ SMMU_Program_GPU_PRR (
   *prr_cfg_reg_addr_lo = prr_base_addr_phys_hi;
 
   SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
+
   for (i = 0; i < idr1Val.formatted.NUMCB; i++) {
     SMMUHAL_GetACTLR (baseVirtAddr, i, &actlr);
     actlr.formatted.PRR_ENABLE = 1;

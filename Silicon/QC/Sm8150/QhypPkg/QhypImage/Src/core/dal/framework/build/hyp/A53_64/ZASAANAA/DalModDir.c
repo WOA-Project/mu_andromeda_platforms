@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/dal/framework/build/hyp/A53_64/ZASAANAA/DalModDir.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  DAL module directory: the list of DAL drivers built into the hypervisor
+  (only the DAL system driver) that DALSYS walks to attach devices.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

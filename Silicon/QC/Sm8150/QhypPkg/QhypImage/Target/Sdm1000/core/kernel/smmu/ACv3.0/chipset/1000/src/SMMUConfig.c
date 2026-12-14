@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/1000/src/SMMUConfig.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  SMMU instance configuration: per-device context bank layout, master SID
+  assignments and device config tables (V1 and V2 silicon).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -54,9 +57,9 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
           0xffffffff
         }
       },
-      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs   = { 0x80000480, 0x800005e0, 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
+      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs     = { 0x80000480, 0x800005e0, 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -516,7 +519,7 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
         .eCBType        = SMMU_CB_S1_CTX_S2_BYPASS,
         .uIPABitWidth   = 0x24
       },
-      { .clientVMID = AC_VM_NONE,.eCBType     = SMMU_CB_S1_CTX_S2_BYPASS, .uIPABitWidth = 0x24},
+      { .clientVMID = AC_VM_NONE,.eCBType       = SMMU_CB_S1_CTX_S2_BYPASS, .uIPABitWidth = 0x24},
       {
         .clientVMID     = AC_VM_NONE,
         .interruptIndex = 0x3b,
@@ -1009,10 +1012,10 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
     .numIRPTOverride       = 0xff,
     .secureMastersList     = { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff },
     .BPAttrCtrlConfigEntry ={
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } }
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -1855,9 +1858,9 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
           0xffffffff
         }
       },
-      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs   = { 0x80000480, 0x800005e0, 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
+      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs     = { 0x80000480, 0x800005e0, 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -2315,7 +2318,7 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
         .eCBType        = SMMU_CB_S1_CTX_S2_BYPASS,
         .uIPABitWidth   = 0x24
       },
-      { .clientVMID = AC_VM_NONE,.eCBType     = SMMU_CB_S1_CTX_S2_BYPASS,.uIPABitWidth = 0x24 },
+      { .clientVMID = AC_VM_NONE,.eCBType       = SMMU_CB_S1_CTX_S2_BYPASS,.uIPABitWidth = 0x24 },
       {
         .clientVMID     = AC_VM_NONE,
         .interruptIndex = 0x3b,
@@ -2808,10 +2811,10 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
     .numIRPTOverride       = 0xff,
     .secureMastersList     = { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff },
     .BPAttrCtrlConfigEntry ={
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } }
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -3619,11 +3622,11 @@ SMMUConfig_t  smmuConfigInfoV2[1] = {
 /* 0x85771730 HYP_RW */
 smmu_dev_cb_info_t  smmu_dev_cb_info[2] = {
   { .cb_info = {
-                                                   { .cb_idx  = 0x80 }
-                                                 }
-  },                                           { .cb_info = {
-                                                   { .cb_idx  = 0x80 }
-                                                 }
+             { .cb_idx  = 0x80 }
+           }
+  },     { .cb_info = {
+             { .cb_idx  = 0x80 }
+           }
   }
 };
 

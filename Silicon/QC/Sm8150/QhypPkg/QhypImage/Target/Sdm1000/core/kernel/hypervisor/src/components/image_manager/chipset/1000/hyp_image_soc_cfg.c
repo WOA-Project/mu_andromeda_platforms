@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/components/image_manager/chipset/1000/hyp_image_soc_cfg.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SoC specific image manager setup: programs the GPU SMMU PRR registers.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

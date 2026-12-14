@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/libstd/src/secure_memset_dword.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Word-wise memset that the compiler may not optimize away, for device memory.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

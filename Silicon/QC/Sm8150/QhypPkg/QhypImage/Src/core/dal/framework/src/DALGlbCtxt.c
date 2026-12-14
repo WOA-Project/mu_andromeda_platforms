@@ -11,38 +11,38 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define DAL_SUCCESS                       0
-#define DAL_ERROR                         (-1)
+#define DAL_SUCCESS  0
+#define DAL_ERROR    (-1)
 
-#define DALSYS_SYNC_ATTR_RESOURCE         0x10
-#define DALSYS_EVENT_ATTR_TIMEOUT_EVENT   0x40
+#define DALSYS_SYNC_ATTR_RESOURCE        0x10
+#define DALSYS_EVENT_ATTR_TIMEOUT_EVENT  0x40
 
-#define DALSYS_LOGEVENT_FATAL_ERROR       1
-#define DALSYS_LOGEVENT_ERROR             2
+#define DALSYS_LOGEVENT_FATAL_ERROR  1
+#define DALSYS_LOGEVENT_ERROR        2
 
 //
 // SMEM_DAL_AREA allocation, and the page-aligned context area in it.
 //
-#define DALGLB_SMEM_SIZE                  0x2000
-#define DALGLB_CTXT_AREA_SIZE             0x1000
-#define DALGLB_PAGE_MASK                  0xFFF
+#define DALGLB_SMEM_SIZE       0x2000
+#define DALGLB_CTXT_AREA_SIZE  0x1000
+#define DALGLB_PAGE_MASK       0xFFF
 
-#define DALGLB_SPINLOCK_NAME              "dalspinlock"
+#define DALGLB_SPINLOCK_NAME  "dalspinlock"
 
-#define DALGLB_MIN(a, b)                  (((a) < (b)) ? (a) : (b))
+#define DALGLB_MIN(a, b)  (((a) < (b)) ? (a) : (b))
 
 //
 // TCSR hardware mutex: writing the processor ID takes it if it is free.
 //
-#define HWIO_TCSR_MUTEX_REG_n_ADDR(n)     (0x01F40000u + ((n) << 12))
-#define HWIO_TCSR_MUTEX_REG_n_BMSK        0xFF
-#define HWIO_TCSR_MUTEX_REG_n_IN(n)       (*(volatile uint32 *)(uintptr_t)HWIO_TCSR_MUTEX_REG_n_ADDR (n))
-#define HWIO_TCSR_MUTEX_REG_n_OUT(n, v)   (*(volatile uint32 *)(uintptr_t)HWIO_TCSR_MUTEX_REG_n_ADDR (n) = (v))
+#define HWIO_TCSR_MUTEX_REG_n_ADDR(n)  (0x01F40000u + ((n) << 12))
+#define HWIO_TCSR_MUTEX_REG_n_BMSK  0xFF
+#define HWIO_TCSR_MUTEX_REG_n_IN(n)      (*(volatile uint32 *)(uintptr_t)HWIO_TCSR_MUTEX_REG_n_ADDR (n))
+#define HWIO_TCSR_MUTEX_REG_n_OUT(n, v)  (*(volatile uint32 *)(uintptr_t)HWIO_TCSR_MUTEX_REG_n_ADDR (n) = (v))
 
-#define DALGLB_HWMUTEX_PID                8
-#define DALGLB_HWMUTEX_UNLOCKED           0
-#define DALGLB_HWMUTEX_MAX_RETRIES        500
-#define DALGLB_HWMUTEX_YIELD_US           1000
+#define DALGLB_HWMUTEX_PID          8
+#define DALGLB_HWMUTEX_UNLOCKED     0
+#define DALGLB_HWMUTEX_MAX_RETRIES  500
+#define DALGLB_HWMUTEX_YIELD_US     1000
 
 //
 // Local functions
@@ -71,8 +71,12 @@ InterProcHWSpinLock (
 // Set by InterProcSpinInit; stock folds the calls through them into
 // direct calls (stored once, so no symbols).
 //
-static DALResult (*InterProcSpinLock)(void);
-static void (*InterProcSpinUnLock)(void);
+static DALResult  (*InterProcSpinLock)(
+  void
+  );
+static void  (*InterProcSpinUnLock)(
+  void
+  );
 
 /* 0x858bf1f0 HYP_ZI */
 static DALSYSSyncHandle  hGlbCtxtSync;
@@ -437,6 +441,7 @@ DALGLBCTXT_FindCtxt (
 
   if (GlbCtxtLock () == DAL_SUCCESS) {
     _hdr = _FindOrAllocHeader (name, 0);
+
     if (ctxt != NULL) {
       *ctxt = _hdr;
     }

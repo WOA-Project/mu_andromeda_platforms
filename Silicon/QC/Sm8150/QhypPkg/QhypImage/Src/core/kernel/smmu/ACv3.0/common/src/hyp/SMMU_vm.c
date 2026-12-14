@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/common/src/hyp/SMMU_vm.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMMU driver entry points for the VM layer: driver init, attaching a VM to
+  its SMMU context banks, and enabling translation.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -49,6 +52,7 @@ SMMUDriverInit (
   SMMUDeviceConfigEntry_t  *pSMMUDeviceConfigEntry;
 
   ret = E_SUCCESS;
+
   if ((primaryCpuColdBoot != TRUE) || (bBUBypassSMMU == TRUE)) {
     return ret;
   }
@@ -65,6 +69,7 @@ SMMUDriverInit (
   maxDev = SMMU_MMSS_OXILI;
   for (devId = SMMU_APPS_TCU; devId <= maxDev; devId++) {
     pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+
     if (SMMU_enable_clock ((SMMUDeviceId_t)devId)) {
       return E_FAILURE;
     }
@@ -81,6 +86,7 @@ SMMUDriverInit (
   }
 
   bDriverInit = 1;
+
   return E_SUCCESS;
 }
 
@@ -99,6 +105,7 @@ SMMU_IS_SOC_ISTARI_POST_VER (
   soc_hw_version_type  socHWInfo;
 
   socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+
   return (socHWInfo.formatted.uPlatformId == 3)
          && ((socHWInfo.formatted.uChipId | 4) == 4)
          && (socHWInfo.raw > uSOCVersion);
@@ -126,6 +133,7 @@ SMMU_IS_SOC (
   uDevice       = (uSOCVersion >> 16) & 0xFFF;
   uMajor        = (uSOCVersion >> 8) & 0xFF;
   uMinor        = uSOCVersion & 0xFF;
+
   return (socHWInfo.formatted.uPlatformId == uFamily)
          && (socHWInfo.formatted.uChipId == uDevice)
          && (socHWInfo.formatted.uMajorVersion == uMajor)
@@ -165,6 +173,7 @@ SMMUAttach (
 
   ret             = E_SUCCESS;
   bClkPwrDomainOn = FALSE;
+
   if (bBUBypassSMMU == TRUE) {
     return ret;
   }
@@ -179,6 +188,7 @@ SMMUAttach (
 
   if (!(bDriverInit & 1)) {
     ret = E_FAILURE;
+
     if (SMMUDriverInit (TRUE) != E_SUCCESS) {
       return ret;
     }
@@ -190,6 +200,7 @@ SMMUAttach (
     }
 
     HYP_LOGN (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
+
     return E_NOT_SUPPORTED;
   }
 
@@ -197,6 +208,7 @@ SMMUAttach (
     cb                     = aSMMU_MMUContext[vmid].aCtxtList[i];
     devId                  = cb >> 16;
     pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
+
     if (  SMMU_IsClockPowerDomainOn ((SMMUDeviceId_t)devId, &bClkPwrDomainOn)
        || SMMU_enable_clock ((SMMUDeviceId_t)devId))
     {
@@ -211,6 +223,7 @@ SMMUAttach (
     if (!pt_attr.pt_base) {
       SMMU_disable_clock ((SMMUDeviceId_t)devId);
       HYP_LOGN (HYP_LOG_ERROR, "SMMU: Pagetable for VMID %d not set up", vmid);
+
       return E_FAILURE;
     }
 
@@ -257,6 +270,7 @@ SMMUSetTranslationStatus (
   ret          = E_SUCCESS;
   ttbr0Val     = 0;
   sctlrVal.raw = 0;
+
   if (bBUBypassSMMU == TRUE) {
     return ret;
   }
@@ -271,6 +285,7 @@ SMMUSetTranslationStatus (
 
   if (!(bDriverInit & 1)) {
     ret = E_FAILURE;
+
     if (SMMUDriverInit (TRUE) != E_SUCCESS) {
       return ret;
     }
@@ -282,6 +297,7 @@ SMMUSetTranslationStatus (
     }
 
     HYP_LOGN (HYP_LOG_ERROR, "SMMU Info: VMID %d not support", vmid);
+
     return E_NOT_SUPPORTED;
   }
 
@@ -292,6 +308,7 @@ SMMUSetTranslationStatus (
     devId                  = cb >> 16;
     pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)devId);
     baseVirtAddr           = pSMMUDeviceConfigEntry->baseVirtAddr;
+
     if (SMMU_enable_clock ((SMMUDeviceId_t)devId)) {
       return E_FAILURE;
     }
@@ -309,6 +326,7 @@ SMMUSetTranslationStatus (
     }
 
     SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, (SMMUDeviceId_t)devId, 0, 0);
+
     if (SMMU_disable_clock ((SMMUDeviceId_t)devId) || !bTtbrSet) {
       return E_FAILURE;
     }

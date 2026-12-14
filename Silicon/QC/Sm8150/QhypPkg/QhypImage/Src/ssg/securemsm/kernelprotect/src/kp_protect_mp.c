@@ -130,12 +130,14 @@ kp_protect_ro_assets (
     addr_aligned = addr & ~KP_PAGE_MASK;
     end_addr     = addr + entry->section.length;
     size         = entry->section.length;
+
     if (end_addr & KP_PAGE_MASK) {
       end_addr = (end_addr + 0x1000) & ~KP_PAGE_MASK;
     }
 
     size_aligned = end_addr - addr_aligned;
     perm         = VM_PERM_R;
+
     if (entry->section.attributes & MP_ATTR_KERNEL_TEXT) {
       perm = VM_PERM_RX;
     }
@@ -179,12 +181,14 @@ kp_protect_wo_known_assets (
     addr_aligned = addr & ~KP_PAGE_MASK;
     end_addr     = addr + entry->section.length;
     size         = entry->section.length;
+
     if (end_addr & KP_PAGE_MASK) {
       end_addr = (end_addr + 0x1000) & ~KP_PAGE_MASK;
     }
 
     size_aligned = end_addr - addr_aligned;
     perm         = VM_PERM_R;
+
     if (entry->section.attributes & MP_ATTR_KERNEL_TEXT) {
       perm = VM_PERM_RX;
     }
@@ -228,12 +232,14 @@ kp_protect_wo_unknown_assets (
     addr_aligned = addr & ~KP_PAGE_MASK;
     end_addr     = addr + entry->section.length;
     size         = entry->section.length;
+
     if (end_addr & KP_PAGE_MASK) {
       end_addr = (end_addr + 0x1000) & ~KP_PAGE_MASK;
     }
 
     size_aligned = end_addr - addr_aligned;
     perm         = VM_PERM_R;
+
     if (entry->section.attributes & MP_ATTR_KERNEL_TEXT) {
       perm = VM_PERM_RX;
     }
@@ -277,12 +283,14 @@ kp_protect_bl_assets (
     addr_aligned = addr & ~KP_PAGE_MASK;
     end_addr     = addr + entry->section.length;
     size         = entry->section.length;
+
     if (end_addr & KP_PAGE_MASK) {
       end_addr = (end_addr + 0x1000) & ~KP_PAGE_MASK;
     }
 
     size_aligned = end_addr - addr_aligned;
     perm         = VM_PERM_R;
+
     if (entry->section.attributes & MP_ATTR_KERNEL_TEXT) {
       perm = VM_PERM_RX;
     }
@@ -318,6 +326,7 @@ kp_protect_kernel_assets (
 
   hyp_mutex_init (&kp_unprotected_data_mutex);
   gEL2ProtectionEnabled = TRUE;
+
   return 0;
 }
 

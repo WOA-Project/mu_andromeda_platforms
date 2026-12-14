@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/impl/QSMMU/1000/src/HALSMMU_ImplDef.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMMU implementation-defined registers: halt control, QoS and prefetch
+  settings.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

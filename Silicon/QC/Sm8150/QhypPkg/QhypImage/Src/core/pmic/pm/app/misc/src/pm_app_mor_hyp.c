@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/pmic/pm/app/misc/src/pm_app_mor_hyp.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Memory overwrite request (MOR): sets the PMIC SDAM flag through SPMI.
+
+  Not part of the SDM855 build.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

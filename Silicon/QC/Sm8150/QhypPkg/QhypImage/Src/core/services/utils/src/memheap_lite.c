@@ -19,11 +19,11 @@
 #define UINT32_MAX  0xFFFFFFFFU
 #endif
 
-#define kMinChunkSize               16
-#define MAX_HEAP_INIT               5
-#define MEM_HEAP_SECTIONS_MAX       4
-#define MEMHEAP_MAX_BINS            16
-#define OSAL_SUCCESS                0
+#define kMinChunkSize          16
+#define MAX_HEAP_INIT          5
+#define MEM_HEAP_SECTIONS_MAX  4
+#define MEMHEAP_MAX_BINS       16
+#define OSAL_SUCCESS           0
 
 //
 // legacy_check: free blocks are kept in bins. Set for heaps of at least
@@ -260,7 +260,7 @@ mem_get_next_block (
   MEMHEAP_ASSERT (block_ptr != NULL);
   MEMHEAP_ASSERT (heap_ptr != NULL);
   MEMHEAP_ASSERT (block_ptr->forw_offset != 0);
-  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(block_ptr, heap_ptr));
+  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (block_ptr, heap_ptr));
   MEMHEAP_ASSERT (!((block_ptr->forw_offset)%kMinChunkSize));
 
   if (heap_ptr->number_of_sections > 1) {
@@ -278,10 +278,11 @@ mem_get_next_block (
   }
 
   pblk = (uint16 *)nextBlkPtr;
+
   if (nextBlkPtr->free_flag) {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
   } else {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
   }
 
   return nextBlkPtr;
@@ -306,6 +307,7 @@ memheap_copy_InBlk_frd_offset_in_nextBlk (
     temp                         = (mem_block_header_type *)((char *)mem_block + mem_block->forw_offset);
     temp->prev_block_forw_offset = mem_block->forw_offset;
     pblk                         = (uint16 *)temp;
+
     if (!temp->free_flag) {
       ADD_GUARD_BYTES_TO_USED_HEADER (heap_ptr->magic_num_used, pblk);
     } else {
@@ -407,6 +409,7 @@ bin_active (
   int  i;
 
   i = binNo;
+
   do {
     heap_ptr->BIN[i].binToUseForMalloc = binNo;
     i--;
@@ -480,6 +483,7 @@ memheap_addNodeToBin (
 
     temp     = binToUpdate->firstNode;
     tempPrev = NULL;
+
     while (temp->forw_offset < freeBlock_size) {
       mem_block_header_type  *tempNext;
 
@@ -488,13 +492,13 @@ memheap_addNodeToBin (
         break;
       }
 
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
       tempPrev = temp;
       temp     = tempNext;
     }
 
     pblk = (uint16 *)temp;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
 
     if (temp == binToUpdate->firstNode) {
       if (freeBlock_size <= temp->forw_offset) {
@@ -512,7 +516,7 @@ memheap_addNodeToBin (
           // Append after the only node.
           //
           MEMHEAP_SET_NEXT_FREE_BLOCK (temp, (mem_block_header_type *)freeBlock);
-          binToUpdate->lastNode                                           = freeBlock;
+          binToUpdate->lastNode                                          = freeBlock;
           ((mem_block_header_type *)freeBlock)->next_freeBlk_forw_offset = 0;
           ((mem_block_header_type *)freeBlock)->next_freeBlk_offset_sign = 0;
           ADD_GUARD_BYTES_TO_FREE_HEADER (heap_ptr->magic_num_free, pblk);
@@ -528,7 +532,7 @@ memheap_addNodeToBin (
           //
           // New last node.
           //
-          binToUpdate->lastNode                                           = freeBlock;
+          binToUpdate->lastNode                                          = freeBlock;
           ((mem_block_header_type *)freeBlock)->next_freeBlk_forw_offset = 0;
           ((mem_block_header_type *)freeBlock)->next_freeBlk_offset_sign = 0;
           MEMHEAP_SET_NEXT_FREE_BLOCK (temp, (mem_block_header_type *)freeBlock);
@@ -558,11 +562,11 @@ memheap_addNodeToBin (
 
     binToUpdate->totalNodes++;
   } else {
-    binToUpdate->firstNode                                          = freeBlock;
-    binToUpdate->lastNode                                           = freeBlock;
+    binToUpdate->firstNode                                         = freeBlock;
+    binToUpdate->lastNode                                          = freeBlock;
     ((mem_block_header_type *)freeBlock)->next_freeBlk_forw_offset = 0;
     ((mem_block_header_type *)freeBlock)->next_freeBlk_offset_sign = 0;
-    binToUpdate->totalNodes                                         = 1;
+    binToUpdate->totalNodes                                        = 1;
     bin_active (heap_ptr, binNo);
   }
 
@@ -607,6 +611,7 @@ memheap_remove_block (
   }
 
   binToSearch->totalNodes--;
+
   if (binToSearch->totalNodes == 0) {
     bin_deactive (heap_ptr, bin);
   }
@@ -646,7 +651,7 @@ findNRemoveFreeBlockInBINs (
     }
 
     pblk = (uint16 *)binToSearch->lastNode;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
 
     //
     // Even the largest node is too small: use the bin serving the next
@@ -664,7 +669,7 @@ findNRemoveFreeBlockInBINs (
     while ((temp->forw_offset < size_needed) && (temp != MEMHEAP_NEXT_FREE_BLOCK (temp))) {
       prevTemp = temp;
       temp     = MEMHEAP_NEXT_FREE_BLOCK (temp);
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
     }
 
     if (temp->forw_offset < size_needed) {
@@ -672,7 +677,7 @@ findNRemoveFreeBlockInBINs (
     }
 
     pblk = (uint16 *)temp;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
     memheap_remove_block (heap_ptr, temp, prevTemp, bin);
     temp->next_freeBlk_forw_offset = 0;
     answer                         = temp;
@@ -686,14 +691,14 @@ findNRemoveFreeBlockInBINs (
     temp        = binToSearch->firstNode;
     if (temp != NULL) {
       while ((temp != (mem_block_header_type *)mem_ptr) && (temp != MEMHEAP_NEXT_FREE_BLOCK (temp))) {
-        MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+        MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
         prevTemp = temp;
         temp     = MEMHEAP_NEXT_FREE_BLOCK (temp);
       }
 
       if (temp == (mem_block_header_type *)mem_ptr) {
         pblk = (uint16 *)temp;
-        MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+        MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
         memheap_remove_block (heap_ptr, temp, prevTemp, bin);
         temp->next_freeBlk_forw_offset = 0;
         answer                         = temp;
@@ -839,6 +844,7 @@ mem_deinit_heap (
   MEMHEAP_ASSERT (mem_magic_number->magic_num_index_array);
 
   mem_magic_number->magic_num_index--;
+
   if (mem_magic_number->magic_num_index < MAX_HEAP_INIT) {
     mem_magic_number->magic_num_index_array[mem_magic_number->magic_num_index] = heap_ptr->magic_num_index;
   }
@@ -977,6 +983,7 @@ mem_heap_add_section (
       pblk = (uint16 *)memory_start_ptr;
       ADD_GUARD_BYTES_TO_FREE_HEADER (heap_ptr->magic_num_free, pblk);
       memheap_copy_InBlk_frd_offset_in_nextBlk ((mem_block_header_type *)memory_start_ptr, heap_ptr);
+
       if (heap_ptr->sections[section_next].start_addr == heap_ptr->sections[section_next].last_block) {
         heap_ptr->sections[section_next].last_block = (mem_block_header_type *)memory_start_ptr;
       }
@@ -1132,6 +1139,7 @@ mem_malloc (
 
       freeBlock->last_flag = 0;
       heap_ptr->total_blocks++;
+
       if (heap_ptr->legacy_check & MEMHEAP_BINS_ENABLED) {
         memheap_addNodeToBin (heap_ptr, newBlock);
       }
@@ -1143,12 +1151,14 @@ mem_malloc (
 
     freeBlock->free_flag = 0;
     freeBlock->extra     = bonusBytes;
+
     if (heap_ptr->legacy_check != MEMHEAP_BINS_ENABLED) {
       heap_ptr->next_block = mem_get_next_block (heap_ptr, freeBlock, 1);
     }
 
     heap_ptr->used_bytes += size;
     MEMHEAP_ASSERT (heap_ptr->total_bytes >= heap_ptr->used_bytes);
+
     if (heap_ptr->used_bytes > heap_ptr->max_used) {
       heap_ptr->max_used = heap_ptr->used_bytes;
     }
@@ -1204,14 +1214,14 @@ mem_free (
   theBlock = (mem_block_header_type *)((char *)ptr - sizeBlockHeader);
 
   MEMHEAP_ASSERT ((((uint32)theBlock)%kMinChunkSize) == 0);
-  MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS(theBlock, heap_ptr));
+  MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS (theBlock, heap_ptr));
   MEMHEAP_ASSERT (!theBlock->free_flag);
   MEMHEAP_ASSERT (theBlock->forw_offset >= sizeBlockHeader);
   MEMHEAP_ASSERT (theBlock->extra < kMinChunkSize);
-  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(theBlock, heap_ptr));
+  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (theBlock, heap_ptr));
 
   pblk = (uint16 *)theBlock;
-  MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+  MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
 
   MEMHEAP_ASSERT ((theBlock->forw_offset - sizeBlockHeader - theBlock->extra) <= heap_ptr->used_bytes);
   heap_ptr->used_bytes -= theBlock->forw_offset - sizeBlockHeader - theBlock->extra;
@@ -1227,6 +1237,7 @@ mem_free (
 
     preFreeBlock = (mem_block_header_type *)((char *)theBlock - theBlock->prev_block_forw_offset);
     pblk         = (uint16 *)preFreeBlock;
+
     if (preFreeBlock->free_flag &&
         BOUNDARY_CHECK_SECTIONS (preFreeBlock, heap_ptr) &&
         FRD_OFFSET_CHECK_SECTIONS (preFreeBlock, heap_ptr) &&
@@ -1240,6 +1251,7 @@ mem_free (
       heap_ptr->total_blocks--;
       preFreeBlock->forw_offset += theBlock->forw_offset;
       preFreeBlock->last_flag    = theBlock->last_flag;
+
       if (theBlock->last_flag) {
         heap_ptr->sections[preFreeBlock->section_index].last_block = preFreeBlock;
       }
@@ -1264,16 +1276,19 @@ mem_free (
 
     nextFreeBlock = (mem_block_header_type *)((char *)theBlock + theBlock->forw_offset);
     pblk          = (uint16 *)nextFreeBlock;
+
     if (nextFreeBlock->free_flag) {
-      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS(nextFreeBlock, heap_ptr));
-      MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(pblk,heap_ptr));
+      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS (nextFreeBlock, heap_ptr));
+      MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (pblk, heap_ptr));
+
       if (heap_ptr->legacy_check & MEMHEAP_BINS_ENABLED) {
         findNRemoveFreeBlockInBINs (heap_ptr, nextFreeBlock, 0);
       }
 
       theBlock->forw_offset += nextFreeBlock->forw_offset;
       theBlock->last_flag    = nextFreeBlock->last_flag;
+
       if (nextFreeBlock->last_flag) {
         heap_ptr->sections[theBlock->section_index].last_block = theBlock;
       }
@@ -1289,7 +1304,7 @@ mem_free (
 
       heap_ptr->total_blocks--;
     } else {
-      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
     }
   }
 
@@ -1330,13 +1345,15 @@ mem_find_free_block (
   MEMHEAP_ASSERT (heap_ptr->first_block);
 
   pblk = (uint16 *)heap_ptr->next_block;
+
   if (heap_ptr->next_block->free_flag) {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
   } else {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
   }
 
   searchBlocks = heap_ptr->total_blocks;
+
   for (followingBlock = mem_get_next_block (heap_ptr, heap_ptr->next_block, 1);
        searchBlocks > 0;
        --searchBlocks,
@@ -1345,6 +1362,7 @@ mem_find_free_block (
   {
     MEMHEAP_ASSERT (heap_ptr->next_block->forw_offset > 0);
     MEMHEAP_ASSERT (followingBlock->forw_offset > 0);
+
     if (heap_ptr->next_block->free_flag && (heap_ptr->next_block->forw_offset >= size_needed)) {
       return heap_ptr->next_block;
     }
@@ -1369,6 +1387,7 @@ mem_get_buffer_size (
 
   buffer_size     = 0;
   sizeBlockHeader = sizeof (mem_block_header_type);
+
   if (ptr != NULL) {
     theBlock    = (mem_block_header_type *)((char *)ptr - sizeBlockHeader);
     buffer_size = theBlock->forw_offset - sizeBlockHeader;

@@ -38,9 +38,9 @@
 // Timeouts: branch enable (us, polled every 1 us), Q6 core start (polled
 // every 5 us), and bus halt acknowledge (polled every 5 us).
 //
-#define CLOCK_PIL_CLK_TIMEOUT       500
-#define CLOCK_Q6_SEQUENCE_TIMEOUT   200000
-#define CLOCK_Q6_ACK_TIMEOUT        200000
+#define CLOCK_PIL_CLK_TIMEOUT      500
+#define CLOCK_Q6_SEQUENCE_TIMEOUT  200000
+#define CLOCK_Q6_ACK_TIMEOUT       200000
 
 //
 // Enable a branch clock (keep: the register bits preserved by the write) and,
@@ -77,6 +77,7 @@ Setup_LPASSProcessor (
 
   HWIO_REG (0x17014004) = 0;
   HWIO_REG (0x17014000) = 1;
+
   while ((HWIO_REG (0x17014000) & 1) != 0) {
     busywait (1);
   }
@@ -124,7 +125,7 @@ Setup_SSCProcessor (
   CLOCK_PIL_ENABLE_BRANCH (0x02B1902C, 0x80000006, CLOCK_CBCR_HW_CTL);
   CLOCK_PIL_ENABLE_BRANCH (0x02B19028, 0x80000006, CLOCK_CBCR_HW_CTL);
 
-  nQ6DbgVal             = HWIO_REG (0x02400018);
+  nQ6DbgVal = HWIO_REG (0x02400018);
   HWIO_REG (0x00163020) = 0;
   busywait (250);
   CLOCK_PIL_RMW (0x02B05020, 3, 0);
@@ -135,9 +136,9 @@ Setup_SSCProcessor (
   HWIO_REG (0x00163020) = 1;
   busywait (200);
 
-  nMpmRegVal             = HWIO_REG (0x0C240008);
-  nMpmRegVal            &= ~0x80000000;
-  HWIO_REG (0x0C240008)  = nMpmRegVal;
+  nMpmRegVal            = HWIO_REG (0x0C240008);
+  nMpmRegVal           &= ~0x80000000;
+  HWIO_REG (0x0C240008) = nMpmRegVal;
 
   CLOCK_PIL_OUTF (0x00163020, 0);
   busywait (200);
@@ -228,6 +229,7 @@ Clock_SetupProcessor (
   boolean  bRetVal;
 
   bRetVal = FALSE;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       bRetVal = Setup_LPASSProcessor ();
@@ -281,10 +283,12 @@ Clock_EnableProcessor (
 
   bRetVal            = FALSE;
   nQ6SequenceTimeout = CLOCK_Q6_SEQUENCE_TIMEOUT;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       CLOCK_PIL_OUTF (0x17300400, 1);
       HWIO_REG (0x17300404) = 1;
+
       while (((HWIO_REG (0x17300408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -297,6 +301,7 @@ Clock_EnableProcessor (
     case CLOCK_PROCESSOR_SSC:
       CLOCK_PIL_OUTF (0x02400400, 1);
       HWIO_REG (0x02400404) = 1;
+
       while (((HWIO_REG (0x02400408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -314,6 +319,7 @@ Clock_EnableProcessor (
       CLOCK_PIL_OUTF (0x08300400, 1);
       busywait (5);
       HWIO_REG (0x08300404) = 1;
+
       while (((HWIO_REG (0x08300408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -347,6 +353,7 @@ Reset_LPASSProcessor (
 
   if (((HWIO_REG (0x01F62010) & 1) != 0) && ((HWIO_REG (0x01F62008) & 1) == 0)) {
     HWIO_REG (0x01F62000) = 1;
+
     while (((HWIO_REG (0x01F62004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -386,6 +393,7 @@ Reset_SSCProcessor (
 
   if (((HWIO_REG (0x01F66010) & 1) != 0) && ((HWIO_REG (0x01F66008) & 1) == 0)) {
     HWIO_REG (0x01F66000) = 1;
+
     while (((HWIO_REG (0x01F66004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -396,9 +404,9 @@ Reset_SSCProcessor (
     }
   }
 
-  nMpmRegVal             = HWIO_REG (0x0C240008);
-  nMpmRegVal            |= 0x80000000;
-  HWIO_REG (0x0C240008)  = nMpmRegVal;
+  nMpmRegVal            = HWIO_REG (0x0C240008);
+  nMpmRegVal           |= 0x80000000;
+  HWIO_REG (0x0C240008) = nMpmRegVal;
   CLOCK_PIL_OUTF (0x00163020, 1);
   memory_barrier ();
   busywait (200);
@@ -463,6 +471,7 @@ Reset_TURINGProcessor (
 
   if ((HWIO_REG (0x01F74008) & 1) == 0) {
     CLOCK_PIL_OUTF (0x01F74000, 1);
+
     while (((HWIO_REG (0x01F74004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -495,6 +504,7 @@ Clock_ResetProcessor (
   boolean  bRetVal;
 
   bRetVal = FALSE;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       bRetVal = Reset_LPASSProcessor ();

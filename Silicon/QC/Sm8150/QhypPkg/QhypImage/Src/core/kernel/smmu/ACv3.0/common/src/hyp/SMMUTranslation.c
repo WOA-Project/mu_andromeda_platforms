@@ -40,13 +40,13 @@
 //
 // Values programmed into the CBn_* register fields.
 //
-#define SMMU_TCR2_SEP_UPSTREAM         7
-#define SMMU_TTBCR_ORGN_WB_WA          3
-#define SMMU_SCTLR_SHCFG_NSH           3
-#define SMMU_SCTLR_S1_MEMATTR          5
-#define SMMU_SCTLR_S2_MEMATTR          0xF
-#define SMMU_SCTLR_NSCFG_SECURE        2
-#define SMMU_SCTLR_NSCFG_NON_SECURE    3
+#define SMMU_TCR2_SEP_UPSTREAM       7
+#define SMMU_TTBCR_ORGN_WB_WA        3
+#define SMMU_SCTLR_SHCFG_NSH         3
+#define SMMU_SCTLR_S1_MEMATTR        5
+#define SMMU_SCTLR_S2_MEMATTR        0xF
+#define SMMU_SCTLR_NSCFG_SECURE      2
+#define SMMU_SCTLR_NSCFG_NON_SECURE  3
 
 //
 // smmu_dev_cb_info[] list terminator and the "taken" marker of a cb_info.
@@ -291,6 +291,7 @@ SMMU_ConfigCBTranslation (
     sctlr.formatted.translation_stage.s2.BSU     = 0;
     sctlr.formatted.translation_stage.s2.FB      = 0;
     sctlr.formatted.translation_stage.s2.MEMATTR = SMMU_SCTLR_S2_MEMATTR;
+
     if (vmid == AC_VM_VIDEO_FW) {
       sctlr.formatted.translation_stage.s2.HUPCF = 1;
       sctlr.formatted.translation_stage.s2.CFCFG = 0;
@@ -330,6 +331,7 @@ SMMU_APPLY_SW_WA (
   soc_hw_version_type  socHWInfo;
 
   socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+
   return (socHWInfo.formatted.uPlatformId == SMMU_SW_WA_PLATFORM_ID)
          && (socHWInfo.formatted.uChipId == SMMU_SW_WA_CHIP_ID)
          && (socHWInfo.formatted.uMajorVersion == SMMU_SW_WA_MAJOR_VERSION);
@@ -652,9 +654,9 @@ smmu_update_stream_ids (
 
     for (sid_idx = 0; sid_idx < p_old_cb_entry->uNumCfgSIDs; sid_idx++) {
       if (p_old_cb_entry->uMaskedSIDs[sid_idx] == p_sid_info->uMaskedSID) {
-        p_old_cb_entry->uMaskedSIDs[sid_idx] &= SMMU_SID_OWNED_MASK;
+        p_old_cb_entry->uMaskedSIDs[sid_idx]              &= SMMU_SID_OWNED_MASK;
         p_s1_entry->uMaskedSIDs[p_s1_entry->uNumCfgSIDs++] = p_sid_info->uMaskedSID;
-        found = TRUE;
+        found                                              = TRUE;
         break;
       }
     }
@@ -709,6 +711,7 @@ SMMU_CBReconfigure (
   if (rc != SMMU_ERR_OK) {
     SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, smmuDeviceID, 0, 0);
     SMMU_disable_clock (smmuDeviceID);
+
     return rc;
   }
 

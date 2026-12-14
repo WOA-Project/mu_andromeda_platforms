@@ -104,6 +104,7 @@ smem_ac_perms_set (
     }
 
     permissions = ((hosts_perm[host] & SMEM_PERM_READ) != 0) ? AC_PERM_R : 0;
+
     if ((hosts_perm[host] & SMEM_PERM_WRITE) != 0) {
       permissions |= AC_PERM_W;
     }

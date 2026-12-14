@@ -19,10 +19,10 @@ typedef volatile unsigned char       _BYTE;
 typedef volatile unsigned short      _WORD;
 typedef volatile unsigned int        _DWORD;
 typedef volatile unsigned long long  _QWORD;
-typedef unsigned char       _BOOL1;
-typedef unsigned int        _BOOL4;
-typedef unsigned long long  _BOOL8;
-typedef __uint128_t         _OWORD;
+typedef unsigned char                _BOOL1;
+typedef unsigned int                 _BOOL4;
+typedef unsigned long long           _BOOL8;
+typedef __uint128_t                  _OWORD;
 
 typedef _Bool bool;
 
@@ -98,27 +98,27 @@ __stlxr (
 //
 // Partial access to scalars (little endian).
 //
-#define LOBYTE(x)   (*((_BYTE *)&(x)))
-#define LOWORD(x)   (*((_WORD *)&(x)))
-#define LODWORD(x)  (*((_DWORD *)&(x)))
-#define HIBYTE(x)   (*((_BYTE *)&(x) + sizeof (x) - 1))
-#define HIWORD(x)   (*((_WORD *)&(x) + sizeof (x) / 2 - 1))
-#define HIDWORD(x)  (*((_DWORD *)&(x) + 1))
-#define BYTEn(x, n) (*((_BYTE *)&(x) + (n)))
-#define WORDn(x, n) (*((_WORD *)&(x) + (n)))
-#define BYTE1(x)    BYTEn (x, 1)
-#define BYTE2(x)    BYTEn (x, 2)
-#define BYTE3(x)    BYTEn (x, 3)
-#define BYTE4(x)    BYTEn (x, 4)
-#define BYTE5(x)    BYTEn (x, 5)
-#define BYTE6(x)    BYTEn (x, 6)
-#define WORD1(x)    WORDn (x, 1)
-#define WORD2(x)    WORDn (x, 2)
-#define SBYTE1(x)   (*((signed char *)&(x) + 1))
-#define SHIDWORD(x) (*((int *)&(x) + 1))
-#define SLODWORD(x) (*((int *)&(x)))
-#define SLOBYTE(x)  (*((signed char *)&(x)))
-#define SLOWORD(x)  (*((short *)&(x)))
+#define LOBYTE(x)    (*((_BYTE *)&(x)))
+#define LOWORD(x)    (*((_WORD *)&(x)))
+#define LODWORD(x)   (*((_DWORD *)&(x)))
+#define HIBYTE(x)    (*((_BYTE *)&(x) + sizeof (x) - 1))
+#define HIWORD(x)    (*((_WORD *)&(x) + sizeof (x) / 2 - 1))
+#define HIDWORD(x)   (*((_DWORD *)&(x) + 1))
+#define BYTEn(x, n)  (*((_BYTE *)&(x) + (n)))
+#define WORDn(x, n)  (*((_WORD *)&(x) + (n)))
+#define BYTE1(x)     BYTEn (x, 1)
+#define BYTE2(x)     BYTEn (x, 2)
+#define BYTE3(x)     BYTEn (x, 3)
+#define BYTE4(x)     BYTEn (x, 4)
+#define BYTE5(x)     BYTEn (x, 5)
+#define BYTE6(x)     BYTEn (x, 6)
+#define WORD1(x)     WORDn (x, 1)
+#define WORD2(x)     WORDn (x, 2)
+#define SBYTE1(x)    (*((signed char *)&(x) + 1))
+#define SHIDWORD(x)  (*((int *)&(x) + 1))
+#define SLODWORD(x)  (*((int *)&(x)))
+#define SLOBYTE(x)   (*((signed char *)&(x)))
+#define SLOWORD(x)   (*((short *)&(x)))
 
 #define qmemcpy(d, s, n)  memcpy ((d), (s), (n))
 

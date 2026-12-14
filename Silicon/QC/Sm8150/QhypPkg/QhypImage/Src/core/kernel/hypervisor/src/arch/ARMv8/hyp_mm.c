@@ -1,6 +1,13 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/arch/ARMv8/hyp_mm.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Hypervisor memory management: EL2 and HLOS stage 2 page table setup, devcfg
+  driven memory ranges (DIAG, debug, OEM, uncached and protected ranges), HypX
+  registration, secure MOR, and the cold / warm boot MMU initialization
+  (hyp_mm_cold_init, hyp_mm_warm_init).
+
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -82,14 +89,15 @@
 //
 // Dynamic stage-2 page table pool.
 //
-#define HYP_PT_DEFAULT_ADDR   0x83F00000u
-#define HYP_PT_DEFAULT_SIZE   0x1800000u
-#define HYP_PT_SPACE_PER_GB   0x800000ULL
-#define HYP_PT_SPACE_EXTRA    0x100000ULL
+#define HYP_PT_DEFAULT_ADDR  0x83F00000u
+#define HYP_PT_DEFAULT_SIZE  0x1800000u
+#define HYP_PT_SPACE_PER_GB  0x800000ULL
+#define HYP_PT_SPACE_EXTRA   0x100000ULL
 
 //
 // Data
 //
+
 /*
   SDM1000: no address (declared in the stock debug info, not placed in the
   image). SDM855: 0x85775ac8 HYP_RW, used by hyp_config_download_mode_backup.
@@ -550,6 +558,7 @@ HMM_Map (
   mapAttr.perm       = p_map_attr->perm;
   mapAttr.shareAttr  = VM_SHARE_INNER;
   mapAttr.cacheAttr  = VM_CACHE_OUTER_WB_INNER_WB;
+
   return VMMap (AC_VM_HYP, &mapAttr);
 }
 
@@ -602,6 +611,7 @@ hypx_map_memory_el2 (
   mapAttr.perm       = VM_PERM_RW;
   mapAttr.shareAttr  = VM_SHARE_INNER;
   mapAttr.cacheAttr  = VM_CACHE_OUTER_NC_INNER_NC;
+
   if (map) {
     return VMMap (AC_VM_HYP, &mapAttr);
   } else {
@@ -629,7 +639,9 @@ DalConfigChkHypX (
   void
   )
 {
-  HMM_attr_t  map_attr;
+  HMM_attr_t       map_attr;
+  hypxEntryHandle  hypx_entry;
+  uint64           hypx_ret;
 
   if (bHypXPropHandle == 0) {
     if (DALSYS_GetDALPropertyHandleStrEx ("HypX", ghPropHypX, DEVCFG_PROP_INFO_OEM) != DAL_SUCCESS) {
@@ -694,18 +706,21 @@ DalConfigChkHypX (
   }
 
   if (hypx_version == 0) {
-    if (((hypxEntryHandle)hypxentry)(
-          ACHlosMapMemoryRange,
-          Hypx_log_fatal_wrapper,
-          Hypx_read_write_reg,
-          &hypxSMC,
-          &hypxcallback,
-          &hypxTrapHandler
-          ) != 0)
-    {
+    hypx_entry = (hypxEntryHandle)hypxentry;
+    hypx_ret   = hypx_entry (
+                   ACHlosMapMemoryRange,
+                   Hypx_log_fatal_wrapper,
+                   Hypx_read_write_reg,
+                   &hypxSMC,
+                   &hypxcallback,
+                   &hypxTrapHandler
+                   );
+
+    if (hypx_ret != 0) {
       hypxSMC         = 0;
       hypxcallback    = NULL;
       bHypXPropHandle = HYPX_ERR_ENTRY_LEGACY;
+
       return 1;
     }
 
@@ -735,6 +750,7 @@ DalConfigChkHypX (
       hypxSMC         = 0;
       hypxcallback    = NULL;
       bHypXPropHandle = HYPX_ERR_ENTRY_FPT;
+
       return 1;
     }
 
@@ -846,6 +862,7 @@ map_HLOS_for_Hypx (
       // A channel some SMMU VM can write to stays visible to HLOS.
       //
       hlos_only = TRUE;
+
       for (vm = 0; vm < channel->dstVMCnt; vm++) {
         if (IsACVMTypeSmmu ((ACVirtualMachineId)channel->dstVM[vm]) && (channel->dstVMperm[vm] == VM_PERM_RW)) {
           hlos_only = FALSE;
@@ -884,6 +901,7 @@ map_HLOS_for_Hypx (
   }
 
   bHlosRegionMappedinEl2 = TRUE;
+
   return E_SUCCESS;
  #else
   ram_part_export_table_entry  ddrMapTable[RAM_NUM_PART_ENTRIES + 1];
@@ -919,6 +937,7 @@ map_HLOS_for_Hypx (
   }
 
   bHlosRegionMappedinEl2 = TRUE;
+
   return E_SUCCESS;
  #endif
 }
@@ -1115,6 +1134,7 @@ get_HLOS_ddrMap (
       // A channel some SMMU VM can write to stays visible to HLOS.
       //
       hlos_only = TRUE;
+
       for (vm = 0; vm < channel->dstVMCnt; vm++) {
         if (IsACVMTypeSmmu ((ACVirtualMachineId)channel->dstVM[vm]) && (channel->dstVMperm[vm] == VM_PERM_RW)) {
           hlos_only = FALSE;
@@ -1763,12 +1783,11 @@ hyp_devcfg_init (
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_remap_regions_table", 0, &PropVar) != DAL_SUCCESS) {
     HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
   } else {
-    for (range_count = 0;
-         (range_count < hyp_fusion_plat_types_count)
-         && (range_count < sizeof (hyp_fusion_remap_regions_table) / sizeof (hyp_fusion_remap_regions_table[0]))
-         && (range_count < PropVar.dwLen / 2);
-         range_count++)
-    {
+    for (range_count = 0; range_count < hyp_fusion_plat_types_count; range_count++) {
+      if ((range_count >= ARRAY_SIZE (hyp_fusion_remap_regions_table)) || (range_count >= PropVar.dwLen / 2)) {
+        break;
+      }
+
       hyp_fusion_remap_regions_table[range_count][0] = PropVar.Val.pdwVal[2 * range_count];
       hyp_fusion_remap_regions_table[range_count][1] = PropVar.Val.pdwVal[2 * range_count + 1];
     }
@@ -1886,6 +1905,7 @@ secure_mor (
   }
 
   count = ddrpartcount;
+
   if ((ramptable[0].address == 0) && (ramptable[0].length == 0)) {
     HYP_LOGN (HYP_LOG_FATAL, "ERROR : device configuration not compatible with sec mor");
   }
@@ -1944,12 +1964,12 @@ secure_mor (
   void
   )
 {
-  IxErrnoType     result;
-  uint32          ramPartCount = 0;
-  volatile int    debug        = 0;
-  int             mor_status;
-  hyp_smc_rsp_t   rsp          = { 0 };
-  memory_region   *ddrMapTable;
+  IxErrnoType    result;
+  uint32         ramPartCount = 0;
+  volatile int   debug        = 0;
+  int            mor_status;
+  hyp_smc_rsp_t  rsp = { 0 };
+  memory_region  *ddrMapTable;
 
   (void)debug;
 
@@ -2039,7 +2059,7 @@ hyp_mm_cold_init (
  #if !QHYP_SDM855
   el1_register_saving_foramt_version  format;
  #endif
-  IxErrnoType                         ret;
+  IxErrnoType  ret;
 
   hyp_devcfg_init ();
   hyp_global_consts_init ();
@@ -2069,6 +2089,7 @@ hyp_mm_cold_init (
   ChipInfo_Init ();
   PlatformInfo_Init ();
   map_DIAG_Regions_to_HLOS_S2 ();
+
   if (DalConfigChkHypX () != 0) {
  #if !QHYP_SDM855
     hyp_log (HYP_LOG_ERROR, "~~~~~HYPX REGISTRATION FAILED~~~~~ Reason: 0x%x", bHypXPropHandle);
@@ -2091,6 +2112,7 @@ hyp_mm_cold_init (
 
  #endif
   pil_init ();
+
   if (hyp_clean_evict_SWA_flag) {
     clean_evict_rw_workaround ();
   }
@@ -2102,6 +2124,7 @@ hyp_mm_cold_init (
   if (hyp_mini_dump_init () != 0) {
     HYP_LOGN (HYP_LOG_ERROR, "Failed to register hyp diag for Mini dump");
   }
+
  #else
   if (hyp_map_debug_ranges_flag && !hyp_debug_disble_fuse_flag) {
     map_oem_debug_ranges ();
@@ -2163,12 +2186,14 @@ hypPTAddrStartInit (
     HYP_LOGN (HYP_LOG_ERROR, "Ram Partition Table Magic error. Use default value(%X).", HYP_PT_DEFAULT_ADDR);
     g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
     g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+
     return;
   }
 
   if (ptable->version <= RAM_PART_VERSION_NO_AVAILABLE_LENGTH) {
     g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
     g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+
     return;
   }
 
@@ -2183,6 +2208,7 @@ hypPTAddrStartInit (
   // Total usable SDRAM, rounded up to a whole GB.
   //
   available_DDR_length = 0;
+
   for (i = 0; i < loop; i++) {
     if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
        && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))
@@ -2205,14 +2231,17 @@ hypPTAddrStartInit (
   idx           = -1;
   ramptableSize = 0;
   ddrpartcount  = 0;
+
   for (i = 0; i < loop; i++) {
     if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
        && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))
     {
       start  = ptable->ram_part_entry[i].start_address;
       length = ptable->ram_part_entry[i].available_length;
+
       if (start < HYP_PT_TOP) {
         idx = i;
+
         if (start + length > HYP_PT_TOP) {
           s2_index = i;
         }
@@ -2320,12 +2349,14 @@ hypPTAddrStartInit (
     HYP_LOGN (HYP_LOG_ERROR, "Ram Partition Table Magic error. Use default value(%X).", HYP_PT_DEFAULT_ADDR);
     g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
     g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+
     return;
   }
 
   if (ptable->version <= RAM_PART_VERSION_NO_AVAILABLE_LENGTH) {
     g_hyp_pt_space_size = HYP_PT_DEFAULT_SIZE;
     g_hyp_pt_addr       = HYP_PT_DEFAULT_ADDR;
+
     return;
   }
 
@@ -2340,6 +2371,7 @@ hypPTAddrStartInit (
   // Total usable SDRAM, rounded up to a whole GB.
   //
   available_DDR_length = 0;
+
   for (i = 0; i < loop; i++) {
     if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
        && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))
@@ -2363,6 +2395,7 @@ hypPTAddrStartInit (
   addr          = 0;
   ramptableSize = 0;
   ddrpartcount  = 0;
+
   for (i = 0; i < loop; i++) {
     if (  (ptable->ram_part_entry[i].partition_category == RAM_PARTITION_SDRAM)
        && (ptable->ram_part_entry[i].partition_type == RAM_PARTITION_SYS_MEMORY))

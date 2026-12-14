@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/hyp/855/AccessControlHypTarget.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Access control target layer: per-VM SMMU aperture groups and mappings (V1,
+  V2, automotive and debug), aperture updates and CPZ VM remapping.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

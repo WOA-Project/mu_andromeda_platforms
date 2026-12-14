@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/mmu/src/cmmu.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  CPU MMU contexts: the EL2 stage 1 and EL1 stage 2 translation contexts,
+  attaching page tables to them and turning translation on and off.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -20,21 +23,21 @@
 // TCR/VTCR field values: write-back write-allocate cacheable walks, inner
 // shareable, 4 KB granule, start at level 1 (stage 2).
 //
-#define TCR_IRGN0_WBWA       1u
-#define TCR_ORGN0_WBWA       1u
-#define TCR_SH0_INNER        3u
-#define TCR_TG0_4KB          0u
-#define VTCR_SL0_LEVEL1      1u
-#define TCR_T0SZ(in_bits)    (64u - (in_bits))
+#define TCR_IRGN0_WBWA   1u
+#define TCR_ORGN0_WBWA   1u
+#define TCR_SH0_INNER    3u
+#define TCR_TG0_4KB      0u
+#define VTCR_SL0_LEVEL1  1u
+#define TCR_T0SZ(in_bits)  (64u - (in_bits))
 
 //
 // PAR_EL1 fields.
 //
-#define PAR_F               0x1ull
-#define PAR_SH_SHIFT        7
-#define PAR_SH_MASK         0x3u
-#define PAR_ATTR_SHIFT      56
-#define PAR_PA_MASK         0xFFFFFFFFF000ull
+#define PAR_F           0x1ull
+#define PAR_SH_SHIFT    7
+#define PAR_SH_MASK     0x3u
+#define PAR_ATTR_SHIFT  56
+#define PAR_PA_MASK     0xFFFFFFFFF000ull
 
 //
 // Local functions

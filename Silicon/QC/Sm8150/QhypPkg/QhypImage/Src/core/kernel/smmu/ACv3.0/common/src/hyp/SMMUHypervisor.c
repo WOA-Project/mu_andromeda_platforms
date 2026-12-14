@@ -4,6 +4,8 @@
   Hypervisor glue for the SMMU driver: mutexes, clocks and config-table
   lookups.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -273,6 +275,7 @@ SMMU_ConfigStreamToContext (
 
   s2crVal.formatted.FIELD = s2crFieldInfo;
   s2crVal.formatted.SHCFG = SMMU_S2CR_SHCFG_NSH;
+
   if (bEXID == TRUE) {
     s2crVal.formatted.EXIDVALID = 1;
   }
@@ -363,6 +366,7 @@ SMMU_findUnusedS1CBConfigEntry (
     SMMUDeviceConfigEntry_t  *pDevEntry;
 
     pDevEntry = SMMU_GetDeviceConfigEntry (smmuDeviceID);
+
     for (i = 0; i < SMMU_MAX_CTX_BANKS; i++) {
       SMMUCtxBankConfigEntry_t  *pEntry = &pDevEntry->ctxBankConfigEntry[i];
 

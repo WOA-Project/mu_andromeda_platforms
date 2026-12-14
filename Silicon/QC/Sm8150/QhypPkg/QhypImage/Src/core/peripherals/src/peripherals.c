@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/peripherals.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Registration of the peripheral (subsystem) callbacks with PIL.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

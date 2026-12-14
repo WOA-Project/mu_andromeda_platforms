@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/peripherals/src/video/sdm855/video_arch.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Video (Venus) chipset layer: secure SID registers, hardware version, halt,
+  firmware / CPA / non-pixel range programming and clock enable.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

@@ -80,6 +80,7 @@ Setup_LPASSProcessor (
 
   HWIO_REG (0x17014004) = 0;
   HWIO_REG (0x17014000) = 1;
+
   while ((HWIO_REG (0x17014000) & 1) != 0) {
     busywait (1);
   }
@@ -231,6 +232,7 @@ Clock_SetupProcessor (
   boolean  bRetVal;
 
   bRetVal = FALSE;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       bRetVal = Setup_LPASSProcessor ();
@@ -284,10 +286,12 @@ Clock_EnableProcessor (
 
   bRetVal            = FALSE;
   nQ6SequenceTimeout = CLOCK_Q6_SEQUENCE_TIMEOUT;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       CLOCK_PIL_OUTF (0x17300400, 1);
       HWIO_REG (0x17300404) = 1;
+
       while (((HWIO_REG (0x17300408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -300,6 +304,7 @@ Clock_EnableProcessor (
     case CLOCK_PROCESSOR_SSC:
       CLOCK_PIL_OUTF (0x02400400, 1);
       HWIO_REG (0x02400404) = 1;
+
       while (((HWIO_REG (0x02400408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -317,6 +322,7 @@ Clock_EnableProcessor (
       CLOCK_PIL_OUTF (0x08300400, 1);
       busywait (5);
       HWIO_REG (0x08300404) = 1;
+
       while (((HWIO_REG (0x08300408) & 1) == 0) && (nQ6SequenceTimeout != 0)) {
         nQ6SequenceTimeout--;
         busywait (5);
@@ -360,8 +366,10 @@ Clock_PIL_NocHalt (
   if (nPorts != 0) {
     for (i = 0; i < nPorts; i++) {
       nTimeout = CLOCK_PIL_NOC_TIMEOUT;
+
       while ((HWIO_REG (base + 0x1300 + i * 0xC8) & 1) != 0) {
         busywait (100);
+
         if (--nTimeout == 0) {
           return FALSE;
         }
@@ -411,6 +419,7 @@ Reset_LPASSProcessor (
 
   if (((HWIO_REG (0x01F62010) & 1) != 0) && ((HWIO_REG (0x01F62008) & 1) == 0)) {
     HWIO_REG (0x01F62000) = 1;
+
     while (((HWIO_REG (0x01F62004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -428,6 +437,7 @@ Reset_LPASSProcessor (
     busywait (10000);
     CLOCK_PIL_RMW (0x0B2E0100, 0x3FB, 0);
     HWIO_REG (0x0C2D0000) = 0;
+
     return TRUE;
   }
 
@@ -464,6 +474,7 @@ Reset_SSCProcessor (
 
   if (((HWIO_REG (0x01F66010) & 1) != 0) && ((HWIO_REG (0x01F66008) & 1) == 0)) {
     HWIO_REG (0x01F66000) = 1;
+
     while (((HWIO_REG (0x01F66004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -569,6 +580,7 @@ Reset_TURINGProcessor (
 
   if (((HWIO_REG (0x01F7400C) & 1) != 0) && ((HWIO_REG (0x01F74008) & 1) == 0)) {
     CLOCK_PIL_OUTF (0x01F74000, 1);
+
     while (((HWIO_REG (0x01F74004) & 1) == 0) && (nQ6ACKTimeout != 0)) {
       busywait (5);
       nQ6ACKTimeout--;
@@ -583,6 +595,7 @@ Reset_TURINGProcessor (
     busywait (10000);
     CLOCK_PIL_RMW (0x0B2E0100, 0x2FF, 0);
     HWIO_REG (0x0C2E0000) = 0;
+
     return TRUE;
   }
 
@@ -620,6 +633,7 @@ Clock_ResetProcessor (
   hyp_blsp_handle_ssr (eProcessorType);
 
   bRetVal = FALSE;
+
   switch (eProcessorType) {
     case CLOCK_PROCESSOR_LPASS:
       bRetVal = Reset_LPASSProcessor ();

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/kernelprotect/src/kp_stub.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Kernel protection stub (SDM1000 only): kp_register reports success and
+  installs no handlers.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

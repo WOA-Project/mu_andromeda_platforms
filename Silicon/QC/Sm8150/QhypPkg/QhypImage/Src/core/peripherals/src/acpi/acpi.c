@@ -8,6 +8,8 @@
   over copies of the tables listed in XSDT_TABLES_INFO, hands the memory
   back to HLOS and asks TZ to unlock it.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -43,21 +45,21 @@
 //
 // Image layout limits.
 //
-#define ACPI_ELF_MAX_SEGMENTS       66
-#define ACPI_MAX_TABLES             64
+#define ACPI_ELF_MAX_SEGMENTS  66
+#define ACPI_MAX_TABLES        64
 
 //
 // Access permissions for pil_acpi_map_memory.
 //
-#define AC_PERM_X                   0x1
-#define AC_PERM_W                   0x2
-#define AC_PERM_R                   0x4
+#define AC_PERM_X  0x1
+#define AC_PERM_W  0x2
+#define AC_PERM_R  0x4
 
 //
 // TZ PIL unlock call for the ACPI image.
 //
-#define TZ_PIL_UNLOCK_AREA_ID       0x02000206
-#define TZ_PIL_UNLOCK_AVMID         0x7FFFFFFF
+#define TZ_PIL_UNLOCK_AREA_ID  0x02000206
+#define TZ_PIL_UNLOCK_AVMID    0x7FFFFFFF
 
 //
 // Local functions
@@ -88,7 +90,7 @@ static XSDT_TABLE  XSDT_TABLES_INFO[7] = {
   { .signature = ACPI_SIGNATURE_32 ('I', 'O', 'R', 'T') },
   { .signature = ACPI_SIGNATURE_32 ('A', 'P', 'I', 'C') },
   { .signature = ACPI_SIGNATURE_32 ('C', 'S', 'R', 'T') },
-  { .signature = ACPI_SDEV_SIGNATURE                    },
+  { .signature = ACPI_SDEV_SIGNATURE },
   { .signature = ACPI_SIGNATURE_32 ('G', 'T', 'D', 'T') },
   { .signature = ACPI_SIGNATURE_32 ('F', 'A', 'C', 'P') },
   { .signature = ACPI_SIGNATURE_32 ('M', 'C', 'F', 'G') }
@@ -259,12 +261,14 @@ hyp_get_acpi_info (
         }
 
         seg_start_addr = seg.paddr + PILSubsys_getMemOffset (subsys_info_ptr);
+
         if (seg.memsz < sizeof (ACPI_HEADER_INFO)) {
           return 1;
         }
 
         acpi_header_info     = (ACPI_HEADER_INFO *)seg_start_addr;
         acpi_table_info_list = (ACPI_TABLE_INFO *)(seg_start_addr + sizeof (ACPI_HEADER_INFO));
+
         if (acpi_header_info->signature != ACPI_HEADER_INFO_SIGNATURE) {
           return 1;
         }
@@ -366,6 +370,7 @@ hyp_acpi_calculate_checksum8 (
 
   ret = 0;
   Sum = 0;
+
   for (Index = 0; Index < Size; Index++) {
     Sum = (UINT8)(Sum + Buffer[Index]);
   }
@@ -521,6 +526,7 @@ hyp_acpi_build_xsdt (
     unsigned int  j;
 
     j = 0;
+
     for (i = 0; i < ARRAY_SIZE (XSDT_TABLES_INFO); i++) {
       if (XSDT_TABLES_INFO[i].baseAddress == 0) {
         if (XSDT_TABLES_INFO[i].signature != ACPI_SDEV_SIGNATURE) {
@@ -599,12 +605,14 @@ hyp_update_elf_acpi_checksum (
         }
 
         seg_start_addr = seg.paddr + PILSubsys_getMemOffset (subsys_info_ptr);
+
         if (seg.memsz < sizeof (ACPI_HEADER_INFO)) {
           return 1;
         }
 
         acpi_header_info     = (ACPI_HEADER_INFO *)seg_start_addr;
         acpi_table_info_list = (ACPI_TABLE_INFO *)(seg_start_addr + sizeof (ACPI_HEADER_INFO));
+
         if (acpi_header_info->signature != ACPI_HEADER_INFO_SIGNATURE) {
           return 1;
         }
@@ -666,6 +674,7 @@ hyp_get_xsdt_table_info (
   int  status;
 
   status = 1;
+
   if (xsdt_information != NULL) {
     if (XSDT_INFO.BaseAddress != NULL) {
       *xsdt_information = &XSDT_INFO;
@@ -751,6 +760,7 @@ acpi_bring_up (
     HYP_LOGN (HYP_LOG_ERROR, "Failure mapping memory from HLOS to VM in %s.", __func__);
     return ret;
   }
+
  #else
   ret = pil_acpi_map_memory (
           subsys->cfg.VMs,
@@ -767,6 +777,7 @@ acpi_bring_up (
     hyp_log (HYP_LOG_ERROR, "Failure mapping memory from HLOS to HYP VM in %s.", __func__);
     return ret;
   }
+
  #endif
 
   if (hyp_acpi_preprocess_image (subsys) != 0) {

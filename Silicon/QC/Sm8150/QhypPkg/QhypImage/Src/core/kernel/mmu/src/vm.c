@@ -5,6 +5,8 @@
   (CMMU) and the SMMU. Translates VMMapAttr_t requests into LPAE stage 1
   (hypervisor) or stage 2 (guest VM) block attributes.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -560,6 +562,7 @@ VMMapRange (
     if (ret != E_SUCCESS) {
       HYP_LOGN (HYP_LOG_ERROR, "VMMap_NoCommit failed inside of VMMapRange");
       VMCommitMappings (vmid);
+
       return ret;
     }
   }
@@ -634,6 +637,7 @@ VMUnmapRange (
     if (ret != E_SUCCESS) {
       HYP_LOGN (HYP_LOG_ERROR, "VMUnmap_NoCommit failed inside of VMUnmapRange");
       VMCommitMappings (vmid);
+
       return ret;
     }
   }

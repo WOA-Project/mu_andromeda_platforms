@@ -6,6 +6,8 @@
   parsed and, on secure devices with debug disabled, every list containing a
   read of memory not mapped to HLOS is overwritten with NOP descriptors.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -194,6 +196,7 @@ DCC_HYP_Parser (
 
     if ((uint32)keyword == DCC_DESC_END) {
       HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser: Parsing completed\n");
+
       if (bl_flag) {
         for (i = location_backup; i < location; i++) {
           ((uint32 *)(uintptr_t)ll_start_addr)[i] = DCC_DESC_NOP;
@@ -247,6 +250,7 @@ DCC_HYP_Parser (
         len2    = ((uint32)keyword >> 23) & 0x7F;
 
         dummy_addr = addr + offset1;
+
         for (j = 0; j < len1; j++) {
           bl_flag    |= check_bl (dummy_addr);
           dummy_addr += 4;
@@ -256,6 +260,7 @@ DCC_HYP_Parser (
 
         if (len2) {
           dummy_addr = addr + offset2;
+
           for (j = 0; j < len2; j++) {
             bl_flag    |= check_bl (dummy_addr);
             dummy_addr += 4;
@@ -329,9 +334,9 @@ DCC_HYP_CheckForEnable (
 
   dcc_list_index = i;
 
-  locked                           = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[i] & 1;
-  trigger                          = (int)buf;
-  *(uint32 *)(uintptr_t)regAddr    = (uint32)buf;
+  locked                        = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[i] & 1;
+  trigger                       = (int)buf;
+  *(uint32 *)(uintptr_t)regAddr = (uint32)buf;
   HYP_LOGN (HYP_LOG_ERROR, "DCC_HYP_Parser Config Write: lock:%x, trigger:%x\n", locked, trigger);
 
   if (!trigger || !locked) {
@@ -377,14 +382,16 @@ DCC_HYP_VirtualizeWrite (
   )
 {
   static uint32  dcc_list_ns_status[DCC_NUM_LISTS];
-  int            list            = -1;
+  int            list             = -1;
   int            assign_to_secure = 0;
   int            smc_result;
   IxErrnoType    rc;
 
   rc = DCC_HYP_CheckForEnable (regAddr, bufSize, buf, &list, &assign_to_secure);
+
   if ((list != -1) && hyp_secure_dcc_enabled) {
     dcc_list_ns_status[list] = *(uint32 *)(uintptr_t)DCC_LL_LOCKn[list];
+
     if (assign_to_secure) {
       *(uint32 *)(uintptr_t)DCC_LL_LOCKn[list] = 0;
     }
@@ -396,6 +403,7 @@ DCC_HYP_VirtualizeWrite (
 
         smc_result = hyp_make_smc (TZ_DCC_SECURE_LIST_SMC_ID, TZ_DCC_SECURE_LIST_PARAM_ID, 0x7FFFFFFF, 1, 1, DCC_LL_LOCKn[list], enable_val);
       }
+
       hyp_mutex_unlock ((uint32 *)&dcc_lock.lock);
     } while (smc_result == TZ_SMC_BUSY);
 
@@ -463,6 +471,7 @@ DCC_HYP_ValidateAddress (
   boolean  ret;
 
   ret = (ipa_addr >> 16) == DCC_REG_SPACE_PAGE;
+
   return ret;
 }
 
@@ -481,6 +490,7 @@ DCC_HYP_ReadReg (
   }
 
   secure_memset (buf, 0, bufSize);
+
   return DCC_HYP_VirtualizeRead (regAddr, bufSize, buf);
 }
 
@@ -500,5 +510,6 @@ DCC_HYP_WriteReg (
 
   rc = DCC_HYP_VirtualizeWrite (regAddr, bufSize, buf);
   (void)rc;
+
   return E_SUCCESS;
 }

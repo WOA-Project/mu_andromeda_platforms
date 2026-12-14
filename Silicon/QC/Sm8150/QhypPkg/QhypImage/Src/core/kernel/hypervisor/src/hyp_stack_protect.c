@@ -1,6 +1,11 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_stack_protect.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Stack protector support: the canary (__stack_chk_guard, seeded from the PRNG
+  at cold boot) and the failure handler.
+
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -43,6 +48,7 @@ generate_random_canary (
   canary_buf = hyp_alloc_buffer_shm_bridge (0x1000u);
  #endif
   save_random_buf = canary_buf;
+
   if (!canary_buf) {
     HYP_LOGN (HYP_LOG_FATAL, "Failed to allocate buffer for random canary!!!!");
     canary_buf = save_random_buf;
@@ -110,6 +116,7 @@ __security_check_cookie (
 {
   if (Cookie != __stack_chk_guard[0]) {
     __stack_chk_fail ();
+
     for ( ; ;) {
     }
   }

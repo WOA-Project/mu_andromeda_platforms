@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/pmic/spmi/src/platform/os/bare/SpmiOsImage.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SPMI OS layer for the hypervisor: waits, time ticks, allocation, error
+  handling and clock state queries, on bare metal.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

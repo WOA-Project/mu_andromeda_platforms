@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/seccam/src/smc_camerass_hyp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Camera subsystem syscalls: protect or unprotect the camera PHYs (and their
+  lanes) for secure camera sessions.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

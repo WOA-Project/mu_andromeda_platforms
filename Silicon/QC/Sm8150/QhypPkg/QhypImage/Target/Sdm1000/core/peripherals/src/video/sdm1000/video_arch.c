@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/peripherals/src/video/sdm1000/video_arch.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Video (Venus) chipset layer: secure SID registers, hardware version, halt,
+  firmware / CPA / non-pixel range programming and clock enable.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

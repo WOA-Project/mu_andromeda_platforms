@@ -6,6 +6,8 @@
   the subsystem VMs, the PIL calls forwarded to TZ, and the syscall entry
   points.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -115,6 +117,7 @@ pil_map_memory (
     if (mem_attr == NULL) {
       ret = PIL_ERR_MAP_NO_MEMORY;
       PIL_LOG_ERR (ret);
+
       return ret;
     }
 
@@ -126,6 +129,7 @@ pil_map_memory (
         mem_attr[i].uPermissions   = permissions;
         mem_attr[i].ctx            = 0;
         mem_attr[i].uCtxSize       = 0;
+
         if (destVM[i] == AC_VM_HLOS) {
           mem_attr[i].eShareability  = AC_MEMORY_SHAREABLE_NONE;
           mem_attr[i].eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
@@ -189,6 +193,7 @@ protect_metadata (
     base = addr;
   } else {
     base = me->end;
+
     if (me->end > addr) {
       if ((addr + size) <= me->end) {
         return 0;
@@ -304,6 +309,7 @@ PILMetadataProtector_ctor (
   me->start   = fw_metadata_base;
   me->end     = fw_metadata_base;
   me->protect = protect_metadata;
+
   return 0;
 }
 

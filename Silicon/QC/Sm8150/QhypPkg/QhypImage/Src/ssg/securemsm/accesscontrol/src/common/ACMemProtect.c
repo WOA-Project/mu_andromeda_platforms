@@ -5,6 +5,8 @@
   Later permission changes are checked against them with
   ACLockedRegionsPermissionsAllowed / ACLockedRegionsModificationAllowed.
 
+  Not part of the SDM855 build.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -24,12 +26,12 @@
 // ACLockRegion validationType values (stock names not in the DWARF). The
 // "_CURRENT" variants lock the intersection with the current permissions.
 //
-#define AC_LOCK_VALIDATE_EXACT             0
-#define AC_LOCK_VALIDATE_EXACT_CURRENT     1
-#define AC_LOCK_VALIDATE_SUBSET            2
-#define AC_LOCK_VALIDATE_SUBSET_CURRENT    3
+#define AC_LOCK_VALIDATE_EXACT           0
+#define AC_LOCK_VALIDATE_EXACT_CURRENT   1
+#define AC_LOCK_VALIDATE_SUBSET          2
+#define AC_LOCK_VALIDATE_SUBSET_CURRENT  3
 
-#define AC_LOCK_MAX_VM_INFO                15
+#define AC_LOCK_MAX_VM_INFO  15
 
 #define AC_VM_BIT(Vm)  (1ULL << (Vm))
 
@@ -156,6 +158,7 @@ ACLockedRegionsRemove (
   AC_ERROR_CODE  eRetVal;
 
   eRetVal = AC_FAILURE;
+
   if (QNode_isQueued (&pRegion->qn)) {
     QNode_dequeue (&pRegion->qn);
     ACFreeMemory (pRegion, sizeof (ACLockedRegion));
@@ -299,6 +302,7 @@ ACLockRegion (
     //
     if (uVmId == AC_VM_TZ) {
       checkTzMemoryList = TRUE;
+
       if ((vmidPermissions_len != 1) || (validationType != AC_LOCK_VALIDATE_EXACT)) {
         return AC_ERR_USECASE_NOT_SUPPORTED;
       }

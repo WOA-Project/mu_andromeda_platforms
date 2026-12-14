@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/cfg/855/ACStaticConfig.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  Access control static configuration: device memory map, VM configuration,
+  shared VMs, unmapped regions, TZ secure channels and SID whitelists.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

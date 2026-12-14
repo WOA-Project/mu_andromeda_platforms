@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/systemdrivers/clock/config/sdm855/hyp/ClockBSP.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  Clock BSP: the clocks, sources and power domains the hypervisor controls.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

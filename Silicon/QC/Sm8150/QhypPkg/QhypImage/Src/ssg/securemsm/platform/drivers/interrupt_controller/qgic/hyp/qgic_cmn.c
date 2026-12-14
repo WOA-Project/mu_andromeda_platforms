@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/platform/drivers/interrupt_controller/qgic/hyp/qgic_cmn.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Conversion between GIC interrupt types and CPU exception masks.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

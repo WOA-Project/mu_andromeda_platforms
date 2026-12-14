@@ -90,6 +90,7 @@ hyp_md_get_global_mdtoc_addr (
   }
 
   g_hyp_md_info.global_toc = toc;
+
   return toc;
 }
 
@@ -110,6 +111,7 @@ hyp_md_get_subsystem_toc (
   }
 
   toc = hyp_md_get_global_mdtoc_addr ();
+
   return (toc != NULL) ? &toc->md_ss_toc[ss] : NULL;
 }
 
@@ -189,6 +191,7 @@ hyp_add_minidump_region (
 
   ss_toc->ss_region_count++;
   seq_num++;
+
   return 0;
 }
 

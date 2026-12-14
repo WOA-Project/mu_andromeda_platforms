@@ -67,6 +67,7 @@ _DALSYS_GetDALPropertyInfo (
       if (pDALPropsDir->dwPropsDeviceOffset[dwPropsIdx][0] == DeviceId) {
         hDALProps[0] = (DALSYSMemAddr)DALPROP_PropsInfo;
         hDALProps[1] = pDALPropsDir->dwPropsDeviceOffset[dwPropsIdx][1];
+
         return DAL_SUCCESS;
       }
     }
@@ -75,6 +76,7 @@ _DALSYS_GetDALPropertyInfo (
   hDALProps[0] = 0;
   hDALProps[1] = 0;
   DevCfg_log ("Failed- DeviceId:0x%x", DeviceId);
+
   return DAL_ERROR;
 }
 
@@ -130,6 +132,7 @@ DALSYS_GetDALPropertyHandleEx (
   }
 
   ret = _DALSYS_GetDALPropertyInfo (DeviceId, DALPROP_PropsInfo, hDALProps);
+
   return ret;
 }
 
@@ -183,6 +186,7 @@ DAL_StringDeviceObjectLookup (
      && (pDALPtr->dwDeviceSize != 0))
   {
     dwDriverHash = DJB2_hash (pszDevName);
+
     for (dwIndex = 0; dwIndex < pDALPtr->dwDeviceSize; dwIndex++) {
       if (pDALPtr->pDevices[dwIndex].dwHash == dwDriverHash) {
         break;
@@ -198,6 +202,7 @@ DAL_StringDeviceObjectLookup (
       // Several names share this hash: compare the names.
       dwSize             = pDALPtr->pDevices[dwIndex].dwNumCollision;
       pCollisionsIndexes = pDALPtr->pDevices[dwIndex].pdwCollisions;
+
       for (dwIndex = 0; dwIndex < dwSize; dwIndex++) {
         if (strlen (pszDevName) == strlen (pDALPtr->pDevices[pCollisionsIndexes[dwIndex]].pszName)) {
           if (strncmp (pszDevName, pDALPtr->pDevices[pCollisionsIndexes[dwIndex]].pszName, strlen (pszDevName)) == 0) {
@@ -210,6 +215,7 @@ DAL_StringDeviceObjectLookup (
   }
 
   DevCfg_log ("Failed- pszDevName:%s pDALPtr:0x%x", pszDevName, pDALPtr);
+
   return DAL_ERROR;
 }
 
@@ -237,11 +243,13 @@ _DALSYS_GetDALPropertyStrInfo (
     hDALProps[0] = 0;
     hDALProps[1] = 0;
     DevCfg_log ("Failed- pszDevName:%s DALPROP_PropsInfo:0x%x", pszDevName, DALPROP_PropsInfo);
+
     return DAL_ERROR;
   }
 
   hDALProps[0] = (DALSYSMemAddr)DALPROP_PropsInfo;
   hDALProps[1] = pStringDeviceObj->dwOffset;
+
   return DAL_SUCCESS;
 }
 
@@ -297,6 +305,7 @@ DALSYS_GetDALPropertyHandleStrEx (
   }
 
   ret = _DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
+
   return ret;
 }
 
@@ -439,6 +448,7 @@ _PopulateStructPtrProperty (
 
   pStruct = DALSYS_GetPropStructPtrArray (DALPROP_PropsInfo);
   dwIdx   = 0;
+
   if (pStruct != NULL) {
     memscpy (&dwIdx, sizeof (uint32), pbPropsBuf, sizeof (uint32));
     pPropVar->Val.pStruct = pStruct[dwIdx].pStruct;
@@ -610,9 +620,11 @@ DALSYS_GetHWVersionInfo (
 
   // Each entry: hardware version in bits 31:16, list offset in bits 15:0.
   _PopulateUint32SeqPtrProperty (&propValue, pDALPropsDir, pbDevicePropsPos + sizeof (uint32));
+
   for (dwVerCount = 0; dwVerCount < propValue.dwLen; dwVerCount++) {
     dwVersionId     = propValue.Val.pdwVal[dwVerCount] >> 16;
     dwVersionOffset = propValue.Val.pdwVal[dwVerCount] & 0xFFFF;
+
     if (dwVersionId == gtcsrSOCHWVersion.hw_version) {
       *pbDeviceVerPropsPos = pbDeviceBaseAddr + dwVersionOffset;
       return DAL_SUCCESS;
@@ -682,6 +694,7 @@ DALSYS_GetPropertyValue (
   while (1) {
     memscpy (&dwTypeNameOffset, sizeof (uint32), pbDevicePropsPos, sizeof (uint32));
     pDALPropVar->dwType = dwTypeNameOffset >> 24;
+
     if (dwTypeNameOffset == DALPROP_END_OF_PROPS) {
       if (!bCheckedCommon) {
         bCheckedCommon   = 1;
@@ -712,5 +725,6 @@ DALSYS_GetPropertyValue (
   }
 
   DevCfg_log ("Property not found- pszName:%s pDALPropsDir:0x%x pbDevicePropsPos:0x%x", pszName, pDALPropsDir, pbDevicePropsPos);
+
   return DAL_ERROR;
 }

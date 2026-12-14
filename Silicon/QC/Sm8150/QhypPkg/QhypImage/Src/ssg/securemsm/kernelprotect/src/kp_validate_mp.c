@@ -246,6 +246,7 @@ kp_check_unprotected_asset (
   }
 
   len = asset_length;
+
   if (asset_pa + asset_length > page_end) {
     len = page_end - asset_pa;
   }
@@ -364,6 +365,7 @@ kp_reprotect_unprotected_addrs (
   }
 
   kp_temp_unprotection_region_tail = NULL;
+
   return ret;
 }
 
@@ -396,11 +398,13 @@ kp_add_unprotected_addr (
   entry->addr            = addr;
   entry->perm            = perm;
   entry->protected_asset = protected_asset;
+
   if (protected_asset) {
     entry->backed_up_asset_ptr = 0;
   } else {
     backup                     = hyp_malloc (KP_PAGE_SIZE);
     entry->backed_up_asset_ptr = (uintptr_t)backup;
+
     if (backup == NULL) {
       HYP_LOGN (HYP_LOG_ERROR, "KPPF: No memory available to add new entry for temp unprotected region backup.");
       ret = -1;
@@ -411,6 +415,7 @@ kp_add_unprotected_addr (
   }
 
   entry->next = NULL;
+
   if ((kp_temp_unprotection_region_head == NULL) && (kp_temp_unprotection_region_tail == NULL)) {
     kp_temp_unprotection_region_head = entry;
     ret                              = 0;
@@ -419,6 +424,7 @@ kp_add_unprotected_addr (
     ret                                    = 0;
   } else {
     HYP_LOGN (HYP_LOG_ERROR, "KPPF: TAIL and HEAD should both either be NULL or populated with an entry pointer");
+
     if (entry->backed_up_asset_ptr != 0) {
       hyp_free ((void *)entry->backed_up_asset_ptr);
     }
@@ -430,6 +436,7 @@ kp_add_unprotected_addr (
 exit:
   /* As in stock, the tail is updated on every path, failures included. */
   kp_temp_unprotection_region_tail = entry;
+
   return ret;
 }
 
@@ -452,9 +459,11 @@ kp_handle_tvm_fault (
   kp_disable_tvm ();
 
   ret = kp_reprotect_unprotected_addrs (&unprotected_asset_found);
+
   if (unprotected_asset_found && (VMCommitMappings_With_Boost (AC_VM_HLOS) != E_SUCCESS)) {
     HYP_LOGN (HYP_LOG_ERROR, "Cannot committ mapping updates in tvm fault!");
     hyp_mutex_unlock (&kp_unprotected_data_mutex);
+
     return -1;
   }
 
@@ -464,6 +473,7 @@ kp_handle_tvm_fault (
 
   _WriteStatusReg (elr_el2, _ReadStatusReg (elr_el2) - 4);
   hyp_mutex_unlock (&kp_unprotected_data_mutex);
+
   return ret;
 }
 
@@ -564,18 +574,22 @@ kp_handle_isv_invalid_fault (
   if (VMMap_NoCommit (AC_VM_HLOS, &attr) != E_SUCCESS) {
     HYP_LOGN (HYP_LOG_ERROR, "Failed to unprotect the asset!");
     hyp_mutex_unlock (&kp_unprotected_data_mutex);
+
     return -1;
   }
 
   kp_enable_tvm ();
+
   if (VMCommitMappings_With_Boost (AC_VM_HLOS) != E_SUCCESS) {
     HYP_LOGN (HYP_LOG_ERROR, "Cannot committ mapping updates in ISV fault!");
     hyp_mutex_unlock (&kp_unprotected_data_mutex);
+
     return -1;
   }
 
   _WriteStatusReg (elr_el2, _ReadStatusReg (elr_el2) - 4);
   hyp_mutex_unlock (&kp_unprotected_data_mutex);
+
   return 0;
 }
 
@@ -642,6 +656,7 @@ kp_is_write_allowed_by_monitor (
   for (i = 0; i < rtic_mp_data.mp_monitor_len; i++) {
     if ((monitor[i].mp_start_addr == mp_section.start_addr) && (monitor[i].mp_category == mp_category)) {
       permitted = monitor[i].writes_permitted;
+
       if ((mp_section.attributes & MP_ATTR_WRITE_ONCE) && monitor[i].writes_permitted) {
         monitor[i].writes_permitted = FALSE;
       }
@@ -728,6 +743,7 @@ kp_addr_in_protected_addr_range (
   }
 
   asset_end_page = asset_end;
+
   if (asset_end & KP_PAGE_MASK) {
     asset_end_page = (asset_end + KP_PAGE_SIZE) & ~KP_PAGE_MASK;
   }
@@ -738,6 +754,7 @@ kp_addr_in_protected_addr_range (
   }
 
   continue_scan_same_list = (write_end > asset_end);
+
   return FALSE;
 }
 
@@ -773,6 +790,7 @@ kp_scan_ro_assets (
 
     hit             = kp_addr_in_protected_addr_range (phys_fault_addr, size, asset_pa_start, entry->section.length);
     protected_asset = hit;
+
     if (emulate_operation || hit) {
       code = (entry->section.attributes & MP_ATTR_KERNEL_TEXT) != 0;
     }
@@ -795,6 +813,7 @@ kp_scan_ro_assets (
       strlcpy (report.asset_name, (const char *)entry->section.name, sizeof (report.asset_name));
       kp_write_report (&gEL2ReportForHLOS, &report);
       kp_write_report (&gEL2ReportForQSEE, &report);
+
       return 0;
     }
 
@@ -838,6 +857,7 @@ kp_scan_wo_known_assets (
 
     hit             = kp_addr_in_protected_addr_range (phys_fault_addr, size, asset_pa_start, entry->section.length);
     protected_asset = hit;
+
     if (emulate_operation || hit) {
       code = (entry->section.attributes & MP_ATTR_KERNEL_TEXT) != 0;
     }
@@ -908,6 +928,7 @@ kp_scan_wo_unknown_assets (
 
     hit             = kp_addr_in_protected_addr_range (phys_fault_addr, size, asset_pa_start, entry->section.length);
     protected_asset = hit;
+
     if (emulate_operation || hit) {
       code = (entry->section.attributes & MP_ATTR_KERNEL_TEXT) != 0;
     }
@@ -979,6 +1000,7 @@ kp_scan_bl_assets (
 
     hit             = kp_addr_in_protected_addr_range (phys_fault_addr, size, asset_pa_start, entry->section.length);
     protected_asset = hit;
+
     if (emulate_operation || hit) {
       code = (entry->section.attributes & MP_ATTR_KERNEL_TEXT) != 0;
     }
@@ -1070,6 +1092,7 @@ kp_validate_access_and_emulate (
 
   ret = kp_emulate_write_access (phys_fault_addr, size, write_val, isv_valid, code, FALSE);
   cache_d_clean_and_inval_region (phys_fault_addr, size);
+
   return ret;
 }
 
@@ -1141,6 +1164,7 @@ kp_get_incident_actor_data (
   for (count = 0; (count < max_actors) && (*(const int *)pid_pa != 0); count++) {
     state_pa = kp_kernel_runtimeVA_to_PA (process_task_va + offsets->offset_state);
     comm_pa  = kp_kernel_runtimeVA_to_PA (process_task_va + offsets->offset_comm);
+
     if (offsets->offset_parent != -1) {
       parent_pa = kp_kernel_runtimeVA_to_PA (process_task_va + offsets->offset_parent);
     } else {
@@ -1150,11 +1174,13 @@ kp_get_incident_actor_data (
     state                   = (state_pa != 0) ? *(const long long *)state_pa : -1;
     actor_data[count].pid   = *(const int *)pid_pa;
     actor_data[count].state = state;
+
     if (comm_pa == 0) {
       return (uint8_t)(count + 1);
     }
 
     strlcpy (actor_data[count].name, (const char *)comm_pa, KP_TASK_COMM_LEN);
+
     if ((parent_pa == 0) || (state == -1)) {
       return (uint8_t)(count + 1);
     }

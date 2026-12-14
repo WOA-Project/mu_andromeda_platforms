@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_smc_nonlocktable.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  SMC IDs that the dispatcher handles without taking the global SMC lock.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

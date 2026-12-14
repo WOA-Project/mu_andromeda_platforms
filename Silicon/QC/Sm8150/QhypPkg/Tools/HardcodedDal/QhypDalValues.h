@@ -29,7 +29,7 @@
 // Device "/dev/buses/qupac"
 //
 // Deviation from stock (stock: a different 15-entry table)
-#define QHYP_DAL_QUPAC_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_QUPV3_PERMS       {\
   0x0, 0x1, 0x2, 0x1, 0x10100, \
   0x2, 0x1, 0x2, 0x1, 0x10100, \
   0x3, 0x1, 0x2, 0x3, 0x101, \
@@ -43,8 +43,8 @@
   0x14, 0x1, 0x2, 0x1, 0x10100, \
   0x15, 0x2, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_QUPV3_PERMS_SIZE                          12   // Deviation from stock (stock: 15)
-#define QHYP_DAL_QUPAC_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_QUPV3_PERMS_SIZE  12                           // Deviation from stock (stock: 15)
+#define QHYP_DAL_QUPAC_GPII_PERMS        {\
   0x20, 0x6, 0x0, \
   0x21, 0x3, 0x2, \
   0x22, 0x6, 0x0, \
@@ -85,19 +85,19 @@
   0x4b, 0x6, 0x0, \
   0x4c, 0xf, 0x0 \
 }
-#define QHYP_DAL_QUPAC_GPII_PERMS_SIZE                           39
+#define QHYP_DAL_QUPAC_GPII_PERMS_SIZE   39
 
 //
 // Device "/dev/buses/qupac/15"
 //
 // Deviation from stock (stock: a different 3-entry table)
-#define QHYP_DAL_QUPAC_15_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_15_QUPV3_PERMS       {\
   0x9, 0x1, 0x0, 0x3, 0x101, \
   0xa, 0x2, 0x0, 0x3, 0x1, \
   0xd, 0x3, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_15_QUPV3_PERMS_SIZE                       3
-#define QHYP_DAL_QUPAC_15_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_15_QUPV3_PERMS_SIZE  3
+#define QHYP_DAL_QUPAC_15_GPII_PERMS        {\
   0x20, 0x6, 0x0, \
   0x21, 0x3, 0x2, \
   0x22, 0x6, 0x0, \
@@ -138,12 +138,12 @@
   0x4b, 0x6, 0x0, \
   0x4c, 0xf, 0x0 \
 }
-#define QHYP_DAL_QUPAC_15_GPII_PERMS_SIZE                        39
+#define QHYP_DAL_QUPAC_15_GPII_PERMS_SIZE   39
 
 //
 // Device "/dev/buses/qupac/29/00"  -- Deviation from stock (stock: device not defined)
 //
-#define QHYP_DAL_QUPAC_29_00_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_29_00_QUPV3_PERMS       {\
   0x0, 0x1, 0x2, 0x1, 0x10100, \
   0x1, 0x3, 0x0, 0x3, 0x101, \
   0x2, 0x1, 0x2, 0x1, 0x10100, \
@@ -160,8 +160,8 @@
   0x14, 0x1, 0x2, 0x1, 0x10100, \
   0x15, 0x2, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_29_00_QUPV3_PERMS_SIZE                    15
-#define QHYP_DAL_QUPAC_29_00_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_29_00_QUPV3_PERMS_SIZE  15
+#define QHYP_DAL_QUPAC_29_00_GPII_PERMS        {\
   0x20, 0x6, 0x0, \
   0x21, 0x3, 0x2, \
   0x22, 0x6, 0x0, \
@@ -202,12 +202,12 @@
   0x4b, 0x6, 0x0, \
   0x4c, 0xf, 0x0 \
 }
-#define QHYP_DAL_QUPAC_29_00_GPII_PERMS_SIZE                     39
+#define QHYP_DAL_QUPAC_29_00_GPII_PERMS_SIZE   39
 
 //
 // Device "/dev/buses/qupac/29/01"  -- Deviation from stock (stock: device not defined)
 //
-#define QHYP_DAL_QUPAC_29_01_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_29_01_QUPV3_PERMS       {\
   0x1, 0x3, 0x0, 0x3, 0x101, \
   0x2, 0x1, 0x2, 0x1, 0x10100, \
   0x3, 0x1, 0x2, 0x3, 0x101, \
@@ -222,8 +222,8 @@
   0x13, 0x12, 0x0, 0x3, 0x101, \
   0x15, 0x2, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_29_01_QUPV3_PERMS_SIZE                    13
-#define QHYP_DAL_QUPAC_29_01_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_29_01_QUPV3_PERMS_SIZE  13
+#define QHYP_DAL_QUPAC_29_01_GPII_PERMS        {\
   0x20, 0x6, 0x0, \
   0x21, 0x3, 0x2, \
   0x22, 0x6, 0x0, \
@@ -264,13 +264,13 @@
   0x4b, 0x6, 0x0, \
   0x4c, 0xf, 0x0 \
 }
-#define QHYP_DAL_QUPAC_29_01_GPII_PERMS_SIZE                     39
+#define QHYP_DAL_QUPAC_29_01_GPII_PERMS_SIZE   39
 
 //
 // Device "/dev/buses/qupac/25"
 //
 // Deviation from stock (stock: a different 9-entry table)
-#define QHYP_DAL_QUPAC_25_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_25_QUPV3_PERMS           {\
   0x0, 0x1, 0x2, 0x3, 0x101, \
   0x4, 0x3, 0x0, 0x3, 0x101, \
   0x7, 0x3, 0x0, 0x3, 0x101, \
@@ -282,15 +282,15 @@
   0x13, 0x12, 0x0, 0x3, 0x101, \
   0x15, 0x3, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_25_QUPV3_PERMS_SIZE                       10   // Deviation from stock (stock: 9)
-#define QHYP_DAL_QUPAC_25_SSC_QUPV3_PERMS  { \
+#define QHYP_DAL_QUPAC_25_QUPV3_PERMS_SIZE      10                    // Deviation from stock (stock: 9)
+#define QHYP_DAL_QUPAC_25_SSC_QUPV3_PERMS       {\
   0x18, 0x3, 0x0, 0x3, 0x101, \
   0x19, 0x1, 0x0, 0x3, 0x101, \
   0x1a, 0x1, 0x0, 0x3, 0x101, \
   0x1b, 0x2, 0x0, 0x3, 0x101 \
 }
-#define QHYP_DAL_QUPAC_25_SSC_QUPV3_PERMS_SIZE                   4
-#define QHYP_DAL_QUPAC_25_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_25_SSC_QUPV3_PERMS_SIZE  4
+#define QHYP_DAL_QUPAC_25_GPII_PERMS            {\
   0x20, 0x3, 0x2, \
   0x21, 0x3, 0x2, \
   0x22, 0x3, 0x2, \
@@ -331,8 +331,8 @@
   0x4b, 0x3, 0x2, \
   0x4c, 0x3, 0x2 \
 }
-#define QHYP_DAL_QUPAC_25_GPII_PERMS_SIZE                        39
-#define QHYP_DAL_QUPAC_25_SSC_GPII_PERMS  { \
+#define QHYP_DAL_QUPAC_25_GPII_PERMS_SIZE       39
+#define QHYP_DAL_QUPAC_25_SSC_GPII_PERMS        {\
   0x50, 0x3, 0x2, \
   0x51, 0x3, 0x2, \
   0x52, 0x3, 0x2, \
@@ -347,45 +347,45 @@
   0x5b, 0x3, 0x2, \
   0x5c, 0x3, 0x2 \
 }
-#define QHYP_DAL_QUPAC_25_SSC_GPII_PERMS_SIZE                    13
+#define QHYP_DAL_QUPAC_25_SSC_GPII_PERMS_SIZE   13
 
 //
 // Device "/dev/hyp_config_oem"
 //
 // Gates secure MOR (and the sec-halt status query TZ needs before PSCI MEM_PROTECT).
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SECURE_MOR_ENABLED           0x00000001   // Deviation from stock (stock: 0x0)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_SK_MAP_RESERVED_RANGES   0x00000003   // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SECURE_MOR_ENABLED          0x00000001    // Deviation from stock (stock: 0x0)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_SK_MAP_RESERVED_RANGES  0x00000003    // Deviation from stock (stock: not defined)
 // {start, size} pairs: the whole PIL region, MPSS EFS and TGCM.
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SK_MAP_RESERVED_RANGES  { 0x8b700000, 0x0f400000, 0x85d00000, 0x00200000, 0x9e400000, 0x01400000 }   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_SOCDATA_EXCLUDE_RANGE    0x00000002   // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SK_MAP_RESERVED_RANGES     { 0x8b700000, 0x0f400000, 0x85d00000, 0x00200000, 0x9e400000, 0x01400000 } // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_SOCDATA_EXCLUDE_RANGE  0x00000002                                                                 // Deviation from stock (stock: not defined)
 // Two UINT64 values (low word first): the window [0x400000000, 0x700000000).
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SOCDATA_EXCLUDE_RANGE  { 0x00000000, 0x00000004, 0x00000000, 0x00000007 }   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_DEBUG_RANGES             0x00000002   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_DEBUG_RANGES  { 0x09200000, 0x003f0000, 0x09680000, 0x00070000 }   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SECURE_LAUNCH_ENABLED        0x00000001   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_CLEAN_EVICT_SWA_FLAG         0x00000001
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MAP_DEBUG_RANGES_FLAG        0x00000001   // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SOCDATA_EXCLUDE_RANGE  { 0x00000000, 0x00000004, 0x00000000, 0x00000007 } // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_NUM_DEBUG_RANGES       0x00000002                                         // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_DEBUG_RANGES           { 0x09200000, 0x003f0000, 0x09680000, 0x00070000 } // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_SECURE_LAUNCH_ENABLED  0x00000001                                         // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_CLEAN_EVICT_SWA_FLAG   0x00000001
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MAP_DEBUG_RANGES_FLAG  0x00000001         // Deviation from stock (stock: not defined)
 // Display buffer region ("Display Reserved" in the UEFI memory map).
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MDP_DB_START                 0x80600000   // Deviation from stock (stock: 0x80400000)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MDP_DB_LEN                   0x02400000   // Deviation from stock (stock: 0x960000)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MDP_DB_START  0x80600000                  // Deviation from stock (stock: 0x80400000)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_MDP_DB_LEN    0x02400000                  // Deviation from stock (stock: 0x960000)
 // TZ-owned DDR span (SMEM, QTEE, TZ apps, up to the PIL region).
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_TZ_RESERVED_START            0x86000000   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_TZ_RESERVED_LEN              0x05700000   // Deviation from stock (stock: not defined)
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_CONFIG_REG_ADDR      0x02ca6008
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_BASE_ADDR_PHYS_LO    0x85f40000
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_BASE_ADDR_PHYS_HI    0x00000000
-#define QHYP_DAL_HYP_CONFIG_OEM_HYP_ENABLE_SMC_LOG               0x00000001
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_TZ_RESERVED_START          0x86000000     // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_TZ_RESERVED_LEN            0x05700000     // Deviation from stock (stock: not defined)
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_CONFIG_REG_ADDR    0x02ca6008
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_BASE_ADDR_PHYS_LO  0x85f40000
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_GPU_PRR_BASE_ADDR_PHYS_HI  0x00000000
+#define QHYP_DAL_HYP_CONFIG_OEM_HYP_ENABLE_SMC_LOG             0x00000001
 
 //
 // Device "/ac/smmu"
 //
-#define QHYP_DAL_AC_SMMU_DISABLE_SMMU_AC                         0x00000000
+#define QHYP_DAL_AC_SMMU_DISABLE_SMMU_AC  0x00000000
 
 //
 // DALDEVICEID 0x1
 //
 // DAL environment descriptor.
-#define QHYP_DAL_DEVID_1_DALENV                                  0x80000002
+#define QHYP_DAL_DEVID_1_DALENV     0x80000002
 #define QHYP_DAL_DEVID_1_TARGETCFG  { 0x00000000, 0x00002070 }   // Deviation from stock (stock: { 0x855, 0x2070 })
 
 // Stock-only device /dev/buses/qupac/01/01 (not in the HypV devcfg; deviation from stock: dropped).
@@ -399,6 +399,5 @@
 // Stock-only /dev/hyp_config_oem.hyp_secure_mor_APPS_len = 0xc0000 (not in the HypV devcfg; deviation from stock: dropped).
 // Stock-only device secure_camera (not in the HypV devcfg; deviation from stock: dropped).
 // Stock-only device secdisp_config (not in the HypV devcfg; deviation from stock: dropped).
-
 
 #endif

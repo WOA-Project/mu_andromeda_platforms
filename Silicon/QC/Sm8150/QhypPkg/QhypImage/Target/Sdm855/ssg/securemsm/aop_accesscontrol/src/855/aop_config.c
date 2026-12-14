@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/aop_accesscontrol/src/855/aop_config.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  AOP access control: the AOP memory region and the VMs it is shared with.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/systemdrivers/clock/src/ClockDriver.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Clock driver: enable / disable of clocks, clock groups, domains, sources and
+  power domains with reference counting, and frequency setting.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -189,6 +192,7 @@ Clock_DisableClockDomain (
 
   if (pDomain->nReferenceCount > 0) {
     pDomain->nReferenceCount--;
+
     if ((pDomain->nReferenceCount == 0) && (pDomain->pSource != NULL)) {
       Clock_DisableSource (pDomain->pSource);
     }
@@ -215,6 +219,7 @@ Clock_DisableSource (
 
   if (pSource->nReferenceCount > 0) {
     pSource->nReferenceCount--;
+
     if ((pSource->nReferenceCount == 0) && (pSource->pRPM == NULL)) {
       HAL_clk_DisableSource (&pSource->HALSource);
     }
@@ -352,6 +357,7 @@ Clock_EnablePowerDomain (
 {
   if (pPowerDomain->nReferenceCount++ == 0) {
     HAL_clk_EnablePowerDomain (&pPowerDomain->HALPowerDomain);
+
     if (!HAL_clk_WaitForPowerDomainOn (&pPowerDomain->HALPowerDomain)) {
       return DAL_ERROR;
     }
@@ -434,6 +440,7 @@ Clock_DisablePowerDomain (
 
   if (pPowerDomain->nReferenceCount > 0) {
     pPowerDomain->nReferenceCount--;
+
     if (pPowerDomain->nReferenceCount == 0) {
       HAL_clk_DisablePowerDomain (&pPowerDomain->HALPowerDomain);
     }
@@ -465,6 +472,7 @@ Clock_DisableClock (
 
   if (pClock->nReferenceCount > 0) {
     pClock->nReferenceCount--;
+
     if (pClock->nReferenceCount == 0) {
       HAL_clk_DisableClock (&pClock->HALClock);
       Clock_DisableClockDomain (pClock->pDomain);
@@ -667,6 +675,7 @@ Clock_EnableClockGroupInternal (
     for (pClock = pGroup->aAccessClocks; pClock->nCBCRAddr != 0; pClock++) {
       pGroup->nAccessClocks++;
       HAL_clk_EnableClock (pClock);
+
       if (!HAL_clk_WaitForClockOn (pClock)) {
         return DAL_ERROR;
       }
@@ -740,6 +749,7 @@ Clock_DisableClockGroup (
 
   if (pGroup->nReferenceCount > 0) {
     pGroup->nReferenceCount--;
+
     if (pGroup->nReferenceCount == 0) {
       Clock_DisableClockGroupInternal (pGroup);
     }

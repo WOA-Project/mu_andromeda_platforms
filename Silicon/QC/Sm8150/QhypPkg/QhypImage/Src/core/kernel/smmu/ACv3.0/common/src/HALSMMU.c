@@ -11,6 +11,8 @@
   (ctxBankNumber << 12); stock re-derives the bank 0 offset from IDR1 on every
   access, so multi-register accessors read IDR1 once per register.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -47,6 +49,7 @@ SMMU_HAL_CTX_BANK0_OFFSET (
   SMMUHAL_GetSecureIDR1 (baseAddr, &uIDR1Val);
   uPageSize = uIDR1Val.formatted.PAGESIZE ? 0x10000 : 0x1000;
   uNumPage  = 1u << (uIDR1Val.formatted.NUMPAGENDXB + 1);
+
   return uPageSize * uNumPage;
 }
 
@@ -418,6 +421,7 @@ SMMUHAL_SetSMRn (
   smr.formatted.smr_type.type_exid0.ID    = id;
   smr.formatted.smr_type.type_exid0.VALID = 1;
   SMMU_HAL_OUT (baseVirtAddr, index << 2, 0x800, smr.raw);
+
   return SMMU_ERR_OK;
 }
 
@@ -1183,6 +1187,7 @@ SMMUHAL_SetSecureIndex (
   ssdRegVal  = *(volatile uint32 *)(baseVirtAddr + (ssdRegNum << 2) + SMMU_HAL_SSDR_OFFSET);
   ssdRegVal &= ~ssdRegMask;
   SMMU_HAL_OUT (baseVirtAddr, ssdRegNum << 2, SMMU_HAL_SSDR_OFFSET, ssdRegVal);
+
   return SMMU_ERR_OK;
 }
 
@@ -1209,6 +1214,7 @@ SMMUHAL_ClearSecureIndex (
   ssdRegVal  = *(volatile uint32 *)(baseVirtAddr + (ssdRegNum << 2) + SMMU_HAL_SSDR_OFFSET);
   ssdRegVal |= ssdRegMask;
   SMMU_HAL_OUT (baseVirtAddr, ssdRegNum << 2, SMMU_HAL_SSDR_OFFSET, ssdRegVal);
+
   return SMMU_ERR_OK;
 }
 
@@ -1229,6 +1235,7 @@ SMMUHAL_GlobalInvalidateSecureTLBAll (
   dummy = 0;
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x60, dummy);
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
@@ -1254,6 +1261,7 @@ SMMUHAL_GlobalInvalidateNonSecureTLBVMID (
   dummy = 0;
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x64, uVMID);
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
@@ -1278,6 +1286,7 @@ SMMUHAL_GlobalInvalidateNonSecureNonHypTLBAll (
   dummy = 0;
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x68, dummy);
   SMMU_HAL_OUT (baseVirtAddr, 0, 0x70, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, 0, 0x74);
   } while (dummy);
@@ -1303,6 +1312,7 @@ SMMUHAL_InvalidateCBTLBAll (
   dummy = 0;
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x618, dummy);
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
@@ -1329,6 +1339,7 @@ SMMUHAL_InvalidateCBTLBIPAS2 (
   dummy = 0;
   SMMU_HAL_OUT64 (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x630, ipaAddr);
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
@@ -1353,6 +1364,7 @@ SMMUHAL_InvalidateCBTLBSync (
   SMMU_HAL_STACK_PROTECT (dummy);
   dummy = 0;
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F0, dummy);
+
   do {
     dummy = SMMU_HAL_IN (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x7F4);
   } while (dummy);
@@ -1646,6 +1658,7 @@ SMMUHAL_SetTTBR0 (
 {
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x20, (uint32)ttAddr);
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x24, (uint32)(ttAddr >> 32));
+
   return SMMU_ERR_OK;
 }
 
@@ -1680,6 +1693,7 @@ SMMUHAL_SetTTBR1 (
 {
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x28, (uint32)ttAddr);
   SMMU_HAL_OUT (baseVirtAddr, SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + (ctxBankNumber << 12), 0x2C, (uint32)(ttAddr >> 32));
+
   return SMMU_ERR_OK;
 }
 

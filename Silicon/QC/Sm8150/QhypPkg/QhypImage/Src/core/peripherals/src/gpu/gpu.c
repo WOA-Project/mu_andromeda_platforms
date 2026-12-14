@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/gpu/gpu.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  GPU microcode subsystem: tear down and state change callbacks for PIL.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -41,5 +43,6 @@ gpu_ucode_set_state (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "%s Invalid state", "gpu_ucode_set_state");
+
   return 1;
 }

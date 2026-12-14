@@ -332,6 +332,7 @@ SpmiBusCfg_ConfigureChannel (
   SPMI_HWIO_OUT (HWIO_SPMI_PERIPHn_2OWNER_TABLE_REG_ADDR (base_addr, chanCfg->channel), reg);
 
   reg = 0;
+
   if (!pDev->dynamicChannelMode && (chanCfg->irqOwnerFlag == TRUE)) {
     reg = 1u << PMIC_ARB_REG_CHNL_IRQ_OWNER_SHFT;
   }

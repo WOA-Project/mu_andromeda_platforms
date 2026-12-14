@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/systemdrivers/busywait/src/busywait_qtimer_nondal.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Busy wait in microseconds on the QTimer counter.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

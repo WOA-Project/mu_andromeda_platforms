@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/settings/mproc/smem/config/smem_tzhyp_cfg_sdm1000.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMEM target configuration: TCSR mutex registers and the SMEM host to VM
+  table.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

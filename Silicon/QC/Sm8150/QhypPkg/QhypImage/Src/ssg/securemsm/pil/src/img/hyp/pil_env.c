@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/pil/src/img/hyp/pil_env.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  PIL environment for the hypervisor: image authentication hooks and state
+  cleanup.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

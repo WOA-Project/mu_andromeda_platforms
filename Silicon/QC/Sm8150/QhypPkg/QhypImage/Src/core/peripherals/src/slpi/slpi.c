@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/slpi/slpi.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Sensor (SLPI / SSC) subsystem: bring up and tear down callbacks for PIL.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -50,6 +52,7 @@ ssc_bring_up (
 
   entry     = PILSubsys_getELF (subsys)->entry;
   MemOffset = PILSubsys_getMemOffset (subsys);
+
   if (Clock_SetupProcessor (CLOCK_PROCESSOR_SSC)) {
     //
     // As in stock, the address is shifted right by 4 and then masked into
@@ -59,6 +62,7 @@ ssc_bring_up (
                           | (SSC_QDSP6SS_RST_EVB & ~SSC_QDSP6SS_RST_EVB_ADDR_MSK);
     SSC_QDSP6SS_RST_EVB_SEL = 1;
     __dsb (0xFu);
+
     if (hyp_make_smc (
           TZ_RESTORE_SEC_CFG_ID,
           TZ_RESTORE_SEC_CFG_PARAM_ID,
@@ -101,5 +105,6 @@ ssc_tear_down (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "%s ClockReset failed", "ssc_tear_down");
+
   return 1;
 }

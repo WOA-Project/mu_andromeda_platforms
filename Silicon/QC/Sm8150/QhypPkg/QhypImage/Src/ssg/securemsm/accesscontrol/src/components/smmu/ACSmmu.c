@@ -1,6 +1,12 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/src/components/smmu/ACSmmu.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Access control SMMU backend: maps and unmaps memory and IO ranges in the VM
+  stage 2 tables, applies the static configuration and aperture policies, and
+  tracks shared, read-only and unmapped HLOS memory.
+
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -263,6 +269,7 @@ ACSmmuAperturePolicyCommit (
     for (j = 0; j < current_aper_grp.aperture_size; j++) {
       if (ACTypeIs (current_aper_grp.eVM, AC_SMMU)) {
         memcpy (&attr, &current_aper_grp.aperture[j], sizeof (attr));
+
         if (attr.uSize != 0) {
           eRetVal = ACSmmuUpdateDefaultAttr (&attr);
           if (eRetVal != AC_SUCCESS) {
@@ -422,6 +429,7 @@ ACSmmuStaticConfigInit (
 
   for (i = 0; i < uTotalVMs; i++) {
     memcpy (&vmidCfg, &vmidCfgArr[i], sizeof (vmidCfg));
+
     if (vmidCfg.eVMType == AC_SMMU_NO_ATTACH) {
       result = VMCreate (vmidCfg.eVM, 0, &vmidCfg.attr);
       if (result != E_NOT_SUPPORTED) {
@@ -452,6 +460,7 @@ ACSmmuStaticConfigInit (
 
   for (i = 0; i < uTotalVMs; i++) {
     memcpy (&vmidCfg, &vmidCfgArr[i], sizeof (vmidCfg));
+
     if (vmidCfg.eVMType != AC_SMMU) {
       continue;
     }
@@ -575,6 +584,7 @@ ACSmmuMapIoRange (
   }
 
   result = (eRetVal != AC_SUCCESS);
+
   return result;
 }
 
@@ -801,6 +811,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
   }
 
   pHLOSROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
+
   if (eStatus != AC_ABSENT) {
     eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     goto Exit;
@@ -810,6 +821,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
   // Shared (SHM bridge) memory: the sources must be exactly the sharing VMs.
   //
   pSharedMemoryList = ACCheckMemoryInMemoryList (pSharedMemoryTableHead, attr->uOutputAddr, attr->uSize, &eStatus);
+
   if (eStatus == AC_PARTIAL) {
     eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     goto Exit;
@@ -842,6 +854,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
 
   if (ACIsSharedVM (eVMList[0])) {
     pSharedVMMemoryList = ACCheckMemoryInMemoryList (pSharedVMMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+
     if (eStatus == AC_COMPLETE) {
       if (!ACSmmuValidateVmsInMemoryList (pSharedVMMemoryList, eVMList, uNumVms)) {
         HYP_LOGN (HYP_LOG_ERROR, "Memory is shared and not all VMs passed as source match the owner of the SharedVM memory");
@@ -862,6 +875,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
     }
   } else if (ACTypeIs (eSrcVMTemp, AC_MASTER_XPU)) {
     pMasterMPUMemoryList = ACCheckMemoryInMemoryList (pMasterSideMPUProtectedMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+
     if (eStatus == AC_PARTIAL) {
       HYP_LOGN (HYP_LOG_ERROR, "Memory is overlapping with pMasterSideMPUProtectedMemoryTableHead memory range partially ");
       eRetVal = AC_ERR_OVERLAPPING_MEMORY;
@@ -889,6 +903,7 @@ ACSmmuCheckIfVMsOwnTheRegion (
     }
   } else if (eVMList[0] == AC_VM_HLOS_UNMAPPED) {
     pHLOSUnmapMemoryList = ACCheckMemoryInMemoryList (pHlosUnmappedMemoryTableHead, uIsMappedAddress, attr->uSize, &eStatus);
+
     if (eStatus == AC_ABSENT) {
       // The stock format string carries zero-width spaces (U+200B) before each %x.
       hyp_log (HYP_LOG_ERROR, "Memory is not owned by this source VM Address - \xE2\x80\x8B%x  Size - \xE2\x80\x8B%x VM - \xE2\x80\x8B%x", uIsMappedAddress, attr->uSize, eVMList[0]);
@@ -1171,6 +1186,7 @@ ACSmmuClearMemory (
   attr.uPermissions   = VM_PERM_RW;
   attr.eShareability  = AC_MEMORY_SHAREABLE_NONE;
   attr.eMemAttributes = AC_CACHE_OUTER_WB_INNER_WB;
+
   if (eSourceVmCfg == AC_SMMU_IPA_NOT_EQUALS_PA) {
     // The hypervisor stage 1 is flat: map at the physical address.
     attr.uInputAddr = attr.uOutputAddr;
@@ -1320,6 +1336,7 @@ ACSmmuCheckForUnmapFromEL2 (
 
   bHlosInSourceList = ACIsVminVmList (AC_VM_HLOS, pSourceVmList, uNumSourceVm);
   bHypInDestList    = ACIsVminVmList (AC_VM_HYP, eDestinationVmList, uNumDestinationVm);
+
   if (  bHlosInSourceList
      && (  ACIsVminVmList (AC_VM_TZ, eDestinationVmList, uNumDestinationVm)
         || ACIsVminVmList (AC_VM_MSS_MSA, eDestinationVmList, uNumDestinationVm)
@@ -1520,6 +1537,7 @@ ACSmmuTZAssignExt (
   if (pSrcVmList == NULL) {
     ACSmmuFreeMemory_Aligned ((uint64 *)destVMlist, uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
     ACSmmuFreeMemory_Aligned ((uint64 *)IPAinfo, uNumMappings * sizeof (hyp_memprot_ipa_info_t));
+
     return AC_ERR_UNCACHED_ALLOC_FAILED;
   }
 
@@ -1571,8 +1589,10 @@ ACSmmuTZAssignExt (
   ACSmmuFreeMemory_Aligned ((uint64 *)destVMlist, uNumDestinationVm * sizeof (hyp_memprot_dstVM_perm_info_t));
   ACSmmuFreeMemory_Aligned ((uint64 *)IPAinfo, uNumMappings * sizeof (hyp_memprot_ipa_info_t));
   ACSmmuFreeMemory_Aligned ((uint64 *)pSrcVmList, uNumSourceVm * sizeof (uint32));
+
   return eRetVal;
 }
+
 /**
   Tell whether a region given to HLOS must also be mapped in the hypervisor
   stage 1 (HLOS mapped in EL2): when it comes from TZ, the modem, TZ/HLOS
@@ -1690,6 +1710,7 @@ ACSmmuMapAndUpdateListExt (
   for (i = 0; i < uNumDestinationVm; i++) {
     uDestVMTemp       = ACSharedVMConversion ((ACVirtualMachineId)pDestinationVMList[i].dstVM);
     attr.uPermissions = pDestinationVMList[i].dstVMperm;
+
     if (pDestinationAttrInfo != NULL) {
       attr.eShareability  = pDestinationAttrInfo[i].eShareability;
       attr.eMemAttributes = pDestinationAttrInfo[i].eMemAttributes;
@@ -1750,6 +1771,7 @@ ACSmmuMapAndUpdateListExt (
     mem_info.uSize       = pMappings[j].IPAsize;
     mem_info.uInputAddr  = pMappings[j].IPAaddr;
     mem_info.uOutputAddr = (pOutPutAddresses != NULL) ? pOutPutAddresses[j] : pMappings[j].IPAaddr;
+
     if (uNumDestinationVm > 1) {
       pMemoryListHead = &pSharedMemoryTableHead;
     } else if (ACIsSharedVM ((ACVirtualMachineId)pDestinationVMList[0].dstVM)) {
@@ -2044,6 +2066,7 @@ ACSmmuHlosMapMemoryRange (
     }
 
     pROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, uOutputAddress, pMappings[i].uSize, &eStatus);
+
     if (eStatus != AC_ABSENT) {
       if (pROMemoryList != NULL) {
         ACFreeMemoryList (pROMemoryList);
@@ -2221,6 +2244,7 @@ ACSmmuRemoveVMOwnershipFromSharedMemoryTable (
     pMemoryList->uSharedVmMask &= ~(1ULL << uVMToBeRemoved);
     pMemoryList->uReadVmMask   &= ~(1ULL << uVMToBeRemoved);
     pMemoryList->uWriteVmMask  &= ~(1ULL << uVMToBeRemoved);
+
     return AC_SUCCESS;
   }
 
@@ -2315,6 +2339,7 @@ ACHypGetMemoryPerm (
   }
 
   pHLOSROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, uStart, uSize, &eStatus);
+
   if (eStatus != AC_ABSENT) {
     eRetVal = AC_ERR_OVERLAPPING_MEMORY;
     goto Exit;
@@ -2346,6 +2371,7 @@ ACHypGetMemoryPerm (
   }
 
   pHLOSUnmapMemoryList = ACCheckMemoryInMemoryList (pHlosUnmappedMemoryTableHead, uStart, uSize, &eStatus);
+
   if ((eStatus == AC_ABSENT) && (uEntryCount != 0)) {
     eRetVal = AC_SUCCESS;
   } else {

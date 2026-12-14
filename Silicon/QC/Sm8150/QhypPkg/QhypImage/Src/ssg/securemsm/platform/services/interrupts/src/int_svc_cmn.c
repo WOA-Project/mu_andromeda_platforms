@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/platform/services/interrupts/src/int_svc_cmn.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Interrupt mask, unmask, restore and pending state at the CPU.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -25,6 +27,7 @@ int_mask_at_cpu (
   uint32_t  exp_mask;
 
   exp_mask = ic_int_type_to_cpu_exp_mask (int_type);
+
   return cpu_exp_mask (exp_mask);
 }
 
@@ -43,6 +46,7 @@ int_unmask_at_cpu (
   uint32_t  exp_unmask;
 
   exp_unmask = ic_int_type_to_cpu_exp_mask (int_type);
+
   return cpu_exp_unmask (exp_unmask);
 }
 
@@ -72,5 +76,6 @@ int_get_pend_state_at_cpu (
   uint32_t  pend_state;
 
   pend_state = cpu_exp_get_pend_state ();
+
   return ic_cpu_exp_mask_to_int_type (pend_state);
 }

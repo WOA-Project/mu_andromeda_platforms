@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/video/video_syscall.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  Syscall table entry for video_set_va_ranges.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

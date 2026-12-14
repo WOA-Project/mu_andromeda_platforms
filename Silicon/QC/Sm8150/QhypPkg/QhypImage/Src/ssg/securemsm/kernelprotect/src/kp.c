@@ -177,6 +177,7 @@ KPPFHandler (
     }
 
     hyp_mutex_init (&kp_fault_data_mutex);
+
     return 0;
   }
 
@@ -186,6 +187,7 @@ KPPFHandler (
 
   ipa = faddr;
   esr = _ReadStatusReg (esr_el2);
+
   if (_ReadStatusReg (sctlr_el1) & 1) {
     if (!gTVMEnableFlag) {
       kp_calc_update_kaslr_offset (_ReadStatusReg (vbar_el1));
@@ -204,6 +206,7 @@ KPPFHandler (
   size      = 1 << (uint32_t)size;
 
   kp_add_perm_fault_info (ipa, faddr, isv_valid);
+
   if (kp_validate_access_and_emulate (ipa, size, write_val, isv_valid) != 0) {
     return (uint64_t)-1;
   }
@@ -274,6 +277,7 @@ kp_share_report_region_with_qsee (
   } else {
     kp_populate_report_region_struct ((uintptr_t)buf, KP_REPORT_REGION_SIZE, &gEL2ReportForQSEE);
     kp_populate_report_header (&gEL2ReportForQSEE);
+
     return;
   }
 
@@ -304,6 +308,7 @@ kp_register (
   }
 
   gKPStaticallyEnabled = (enable_kp != 0);
+
   if (!enable_kp) {
     return 1;
   }

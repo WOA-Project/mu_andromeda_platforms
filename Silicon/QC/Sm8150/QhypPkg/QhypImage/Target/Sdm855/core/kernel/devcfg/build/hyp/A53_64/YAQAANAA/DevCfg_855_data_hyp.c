@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/devcfg/build/hyp/A53_64/YAQAANAA/DevCfg_855_data_hyp.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  Descriptor of the in-image SoC device configuration (DALPROP_PropsInfo).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

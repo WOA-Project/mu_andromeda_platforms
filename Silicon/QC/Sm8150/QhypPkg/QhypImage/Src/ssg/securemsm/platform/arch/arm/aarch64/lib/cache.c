@@ -34,6 +34,7 @@ get_dcache_granule_size (
   uint64_t  ctr_el0;
 
   ctr_el0 = _ReadStatusReg (CTR_EL0);
+
   return CACHE_WORD_SIZE << ((ctr_el0 >> CACHE_CTR_DMINLINE_SHIFT) & CACHE_CTR_LINE_MASK);
 }
 
@@ -50,6 +51,7 @@ get_icache_granule_size (
   uint64_t  ctr_el0;
 
   ctr_el0 = _ReadStatusReg (CTR_EL0);
+
   return CACHE_WORD_SIZE << (ctr_el0 & CACHE_CTR_LINE_MASK);
 }
 
@@ -147,6 +149,7 @@ do_dcache_op_by_addr (
 
   start_addr = addr & ~(granule_size - 1);
   __dsb (0xFu);
+
   for ( ; start_addr < addr + length; start_addr += granule_size) {
     op (start_addr);
   }

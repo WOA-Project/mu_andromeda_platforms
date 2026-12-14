@@ -814,6 +814,7 @@ SpmiBus_LogAccessViolation (
   if (spmiDrv.initialized) {
     pDev = &spmiDrv.pSpmiInfo->devices[busId];
     rslt = PmicArb_LogAccessViolation (pDev, faultAddress);
+
     return rslt;
   }
 
@@ -834,6 +835,7 @@ _SpmiBus_GetDevInfo (
 
   if (spmiDrv.initialized) {
     spmiDecodeVSid (vSlaveId, &busId, NULL);
+
     if (busId < spmiDrv.pSpmiInfo->uNumDevices) {
       return &spmiDrv.pSpmiInfo->devices[busId];
     }

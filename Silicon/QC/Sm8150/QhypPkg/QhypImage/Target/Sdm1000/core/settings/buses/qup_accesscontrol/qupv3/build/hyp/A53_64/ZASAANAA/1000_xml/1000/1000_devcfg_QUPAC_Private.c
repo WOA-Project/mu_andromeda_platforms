@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/ZASAANAA/1000_xml/1000/1000_devcfg_QUPAC_Private.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  QUP v3 access control hardware description: serial engines, common blocks
+  and clocks.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

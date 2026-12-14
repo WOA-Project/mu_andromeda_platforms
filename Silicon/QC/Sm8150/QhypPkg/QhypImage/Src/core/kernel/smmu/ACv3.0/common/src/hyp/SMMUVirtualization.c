@@ -197,6 +197,7 @@ SMMU_HYP_ValidateMaster (
 
   maxDev    = SMMU_MASTER_DEV_ID_COUNT;
   regMaster = regAddr & SMMU_HYP_REG_MASTER_MASK;
+
   for (i = SMMU_APPS_TCU; i < maxDev; i++) {
     pSMMUDeviceConfigEntry = SMMU_GetDeviceConfigEntry ((SMMUDeviceId_t)i);
     if (regMaster == pSMMUDeviceConfigEntry->baseVirtAddr) {
@@ -222,6 +223,7 @@ SMMU_APPLY_SW_WA (
   soc_hw_version_type  socHWInfo;
 
   socHWInfo.raw = HWIO_TCSR_SOC_HW_VERSION_IN;
+
   return (socHWInfo.formatted.uPlatformId == SMMU_HYP_SW_WA_PLATFORM_ID)
          && (socHWInfo.formatted.uChipId == SMMU_HYP_SW_WA_CHIP_ID)
          && (socHWInfo.formatted.uMajorVersion == SMMU_HYP_SW_WA_MAJOR_VERSION);
@@ -243,6 +245,7 @@ SMMU_HYP_VirtualizeIDR0 (
   SMMU_HAL_Secure_IDR0_t  idr0Val;
 
   idr0Val.raw = 0;
+
   if (buf == NULL) {
     return SMMU_ERR_NULL_POINTER;
   }
@@ -334,14 +337,17 @@ SMMU_HYP_VirtualizeSMRWrite (
   uS2CB         = 0;
 
   SMMUHAL_GetSMRn (baseVirtAddr, n, &smrVal);
+
   if (smrVal.raw == buf) {
     return SMMU_ERR_OK;
   }
 
   SMMUHAL_GetSecureCR0 (baseVirtAddr, &cr0Val);
   smrVal.raw = buf;
+
   if (cr0Val.formatted.EXIDENABLE) {
     SMMUHAL_GetS2CRn (baseVirtAddr, n, &s2crVal);
+
     if (!s2crVal.formatted.EXIDVALID) {
       goto Write;
     }
@@ -361,12 +367,14 @@ SMMU_HYP_VirtualizeSMRWrite (
   }
 
   SMMUHAL_GetS2CRn (baseVirtAddr, n, &s2crVal);
+
   if (s2crVal.formatted.TYPE == SMMU_HYP_S2CR_TYPE_FAULT) {
     goto Write;
   }
 
   s2crCBNDX = s2crVal.formatted.FIELD;
   SMMUHAL_GetCBARn (baseVirtAddr, s2crCBNDX, &cbarVal);
+
   switch (cbarVal.formatted.cbar_type.type_s1.TYPE) {
     case SMMU_HYP_CBAR_TYPE_S2:
       if (cbarVal.formatted.cbar_type.type_s2.VMID == eVMID) {
@@ -374,15 +382,18 @@ SMMU_HYP_VirtualizeSMRWrite (
       }
 
       hyp_log (HYP_LOG_ERROR, "SMMU Virt: S2: Invalid SID=0x%08x for Dev ID=%d", smrVal.raw, devId);
+
       return SMMU_ERR_INVALID_PARAM;
 
     case SMMU_HYP_CBAR_TYPE_NESTED:
       SMMUHAL_GetCBARn (baseVirtAddr, cbarVal.formatted.cbar_type.type_s2_nested.CBNDX, &cbarS2Val);
+
       if (cbarS2Val.formatted.cbar_type.type_s2.VMID == eVMID) {
         goto Write;
       }
 
       hyp_log (HYP_LOG_ERROR, "SMMU Virt: S1/S2: Invalid SID=0x%08x for Dev ID=%d", smrVal.raw, devId);
+
       return SMMU_ERR_INVALID_PARAM;
 
     case SMMU_HYP_CBAR_TYPE_S1_S2_FAULT:
@@ -391,6 +402,7 @@ SMMU_HYP_VirtualizeSMRWrite (
       // As in stock, smrVal keeps the last SMRi read when the scan ends.
       //
       SMMU_HYP_VirtualizeIDR0 (regAddr, &virtIDR0Val.raw, devId);
+
       while (1) {
         rc = SMMU_HYP_GetS2CRiInfo (baseVirtAddr, virtIDR0Val.formatted.NUMSMRG, n, s2crCBNDX, &s2crIndex);
         if (rc != SMMU_ERR_OK) {
@@ -403,6 +415,7 @@ SMMU_HYP_VirtualizeSMRWrite (
 
         SMMUHAL_GetS2CRn (baseVirtAddr, s2crIndex, &s2crVal);
         SMMUHAL_GetSMRn (baseVirtAddr, s2crIndex, &smrVal);
+
         if (SMMU_HYP_SMR_IS_VALID (s2crVal, smrVal)) {
           rc = SMMU_HYP_GetSIDInfo (devId, smrVal.raw, &eVMIDi, &uS2CB);
           if (rc != SMMU_ERR_OK) {
@@ -415,6 +428,7 @@ SMMU_HYP_VirtualizeSMRWrite (
           }
 
           hyp_log (HYP_LOG_ERROR, "SMMU Virt SMR: Invalid SIDi=0x%08x for Dev ID=%d", smrVal.raw, devId);
+
           return SMMU_ERR_INVALID_PARAM;
         }
 
@@ -497,6 +511,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
   uS2CB         = 0;
 
   SMMUHAL_GetS2CRn (baseVirtAddr, n, &s2crVal);
+
   if (s2crVal.raw == buf) {
     return SMMU_ERR_OK;
   }
@@ -508,6 +523,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
 
   s2crVal.raw = buf;
   idr1Val.raw = uVirtIDR1Val;
+
   if (  (s2crVal.formatted.TYPE == SMMU_HYP_S2CR_TYPE_BYPASS)
      || (s2crVal.formatted.TYPE == SMMU_HYP_S2CR_TYPE_FAULT))
   {
@@ -524,6 +540,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
 
   SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
   SMMUHAL_GetSMRn (baseVirtAddr, n, &smrVal);
+
   if (!SMMU_HYP_SMR_IS_VALID (s2crVal, smrVal)) {
     goto Write;
   }
@@ -540,6 +557,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
 
   s2crCBNDX = s2crVal.formatted.FIELD;
   SMMUHAL_GetCBARn (baseVirtAddr, s2crCBNDX, &cbarVal);
+
   switch (cbarVal.formatted.cbar_type.type_s1.TYPE) {
     case SMMU_HYP_CBAR_TYPE_S2:
       if (cbarVal.formatted.cbar_type.type_s2.VMID == eVMID) {
@@ -547,15 +565,18 @@ SMMU_HYP_VirtualizeS2CRWrite (
       }
 
       hyp_log (HYP_LOG_ERROR, "SMMU Virt: S2: Invalid S2CR=0x%08x for Dev ID=%d", s2crVal.raw, devId);
+
       return SMMU_ERR_INVALID_PARAM;
 
     case SMMU_HYP_CBAR_TYPE_NESTED:
       SMMUHAL_GetCBARn (baseVirtAddr, cbarVal.formatted.cbar_type.type_s2_nested.CBNDX, &cbarS2Val);
+
       if (cbarS2Val.formatted.cbar_type.type_s2.VMID == eVMID) {
         goto Write;
       }
 
       hyp_log (HYP_LOG_ERROR, "SMMU Virt: S1/S2: Invalid S2CR=0x%08x for Dev ID=%d", s2crVal.raw, devId);
+
       return SMMU_ERR_INVALID_PARAM;
 
     case SMMU_HYP_CBAR_TYPE_S1_S2_FAULT:
@@ -563,6 +584,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
       // Every other stream mapped to this bank must belong to the same VM.
       //
       SMMU_HYP_VirtualizeIDR0 (regAddr, &virtIDR0Val.raw, devId);
+
       while (1) {
         rc = SMMU_HYP_GetS2CRiInfo (baseVirtAddr, virtIDR0Val.formatted.NUMSMRG, n, s2crCBNDX, &s2crIndex);
         if (rc != SMMU_ERR_OK) {
@@ -575,6 +597,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
 
         SMMUHAL_GetS2CRn (baseVirtAddr, s2crIndex, &s2criVal);
         SMMUHAL_GetSMRn (baseVirtAddr, s2crIndex, &smriVal);
+
         if (SMMU_HYP_SMR_IS_VALID (s2criVal, smriVal)) {
           rc = SMMU_HYP_GetSIDInfo (devId, smriVal.raw, &eVMIDi, &uS2CB);
           if (rc != SMMU_ERR_OK) {
@@ -586,6 +609,7 @@ SMMU_HYP_VirtualizeS2CRWrite (
           }
 
           hyp_log (HYP_LOG_ERROR, "SMMU Virt S2CR: Invalid SIDi=0x%08x for Dev ID=%d", smriVal.raw, devId);
+
           return SMMU_ERR_INVALID_PARAM;
         }
 
@@ -662,6 +686,7 @@ SMMU_HYP_VirtualizeCBARWrite (
   baseVirtAddr = regAddr & SMMU_HYP_REG_MASTER_MASK;
   SMMU_HYP_VirtualizeIDR0 (regAddr, &virtIDR0Val.raw, devId);
   uNumSMRG = virtIDR0Val.formatted.NUMSMRG;
+
   while (1) {
     rc = SMMU_HYP_GetS2CRiInfo (baseVirtAddr, uNumSMRG, uNumSMRG, n, &s2crIndex);
     if (rc != SMMU_ERR_OK) {
@@ -673,11 +698,13 @@ SMMU_HYP_VirtualizeCBARWrite (
       // No stream uses this bank: program it as is.
       //
       SMMUHAL_SetCBARn (baseVirtAddr, n, cbarVal);
+
       return SMMU_ERR_OK;
     }
 
     SMMUHAL_GetS2CRn (baseVirtAddr, s2crIndex, &s2criVal);
     SMMUHAL_GetSMRn (baseVirtAddr, s2crIndex, &smriVal);
+
     if (SMMU_HYP_SMR_IS_VALID (s2criVal, smriVal)) {
       break;
     }
@@ -721,21 +748,21 @@ SMMU_HYP_VirtualizeWriteReg (
   uint64      buf
   )
 {
-  uint32                      uBytesToOp;
-  SMMUDeviceId_t              devID;
-  SMMUResult_t                rc;
-  boolean                     bVirt;
-  boolean                     bClkPwrDomainOn;
-  int32                       bSize;
-  uint32                      bn;
-  uint64                      uRegVal64;
-  uint32                      uRegVal;
-  SMMU_HAL_MICRO_MMU_CTRL_t   uMMUCtrl;
-  uint32                      regOffset;
-  SMMU_HAL_CR0_t              cr0Val;
-  SMMU_HAL_Secure_IDR0_t      virtIDR0Val;
-  SMMU_HAL_Secure_IDR1_t      virtIDR1Val;
-  uint32                      buf32[2];
+  uint32                     uBytesToOp;
+  SMMUDeviceId_t             devID;
+  SMMUResult_t               rc;
+  boolean                    bVirt;
+  boolean                    bClkPwrDomainOn;
+  int32                      bSize;
+  uint32                     bn;
+  uint64                     uRegVal64;
+  uint32                     uRegVal;
+  SMMU_HAL_MICRO_MMU_CTRL_t  uMMUCtrl;
+  uint32                     regOffset;
+  SMMU_HAL_CR0_t             cr0Val;
+  SMMU_HAL_Secure_IDR0_t     virtIDR0Val;
+  SMMU_HAL_Secure_IDR1_t     virtIDR1Val;
+  uint32                     buf32[2];
 
   devID           = SMMU_MASTER_DEV_ID_COUNT;
   bVirt           = FALSE;
@@ -762,6 +789,7 @@ SMMU_HYP_VirtualizeWriteReg (
   bSize    = bufSize;
   buf32[0] = (uint32)buf;
   buf32[1] = (uint32)(buf >> 32);
+
   do {
     if (bn >= 2) {
       HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
@@ -770,11 +798,13 @@ SMMU_HYP_VirtualizeWriteReg (
     }
 
     SMMU_HYP_ValidateGlbRange (regAddr, SMMU_HYP_WRITE, &bVirt, &uBytesToOp);
+
     if (bVirt != TRUE) {
       //
       // Pass-through write.
       //
       SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
       if (uBytesToOp == 4) {
         *(volatile uint32 *)(uintnt)regAddr = buf32[bn];
         uBytesToOp                          = 4;
@@ -789,6 +819,7 @@ SMMU_HYP_VirtualizeWriteReg (
       }
 
       SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
       if (rc != SMMU_ERR_OK) {
         goto Exit;
       }
@@ -810,6 +841,7 @@ SMMU_HYP_VirtualizeWriteReg (
           SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
           SMMU_HYP_VirtualizeIDR0 (regAddr, &virtIDR0Val.raw, devID);
           rc = SMMU_ERR_OK;
+
           if (regOffset < SMMU_HYP_S2CR_OFFSET) {
             if (((regOffset - SMMU_HYP_SMR_OFFSET) >> 2) < virtIDR0Val.formatted.NUMSMRG) {
               rc = SMMU_HYP_VirtualizeSMRWrite (devID, regAddr, bufSize, buf32[bn]);
@@ -821,6 +853,7 @@ SMMU_HYP_VirtualizeWriteReg (
           }
 
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
           if (rc != SMMU_ERR_OK) {
             goto Exit;
           }
@@ -846,6 +879,7 @@ SMMU_HYP_VirtualizeWriteReg (
             SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
             rc = SMMU_HYP_ExactWriteReg (devID, regAddr, &uBytesToOp, buf32, bn);
             SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
             if (rc != SMMU_ERR_OK) {
               goto Exit;
             }
@@ -856,11 +890,13 @@ SMMU_HYP_VirtualizeWriteReg (
           SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
           SMMU_HYP_VirtualizeIDR1 (regAddr, &virtIDR1Val.raw);
           rc = SMMU_ERR_OK;
+
           if (((regOffset - SMMU_HYP_CBAR_OFFSET) >> 2) < virtIDR1Val.formatted.NUMCB) {
             rc = SMMU_HYP_VirtualizeCBARWrite (devID, regAddr, bufSize, buf32[bn]);
           }
 
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
           if (rc != SMMU_ERR_OK) {
             goto Exit;
           }
@@ -875,6 +911,7 @@ SMMU_HYP_VirtualizeWriteReg (
         // Implementation defined space: only actual changes are written.
         //
         SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
         if (regOffset == SMMU_HYP_MICRO_MMU_CTRL_OFFSET) {
           uMMUCtrl.raw = buf32[bn];
           SMMUHAL_SetMicroMMUCtrl (regAddr & SMMU_HYP_REG_MASTER_MASK, uMMUCtrl);
@@ -908,6 +945,7 @@ SMMU_HYP_VirtualizeWriteReg (
 
 Exit:
   SMMU_memory_barrier ();
+
   if (SMMU_disable_clock (devID) != 0) {
     return SMMU_ERR_DISABLE_CLOCK_FAILED;
   }
@@ -1193,6 +1231,7 @@ SMMU_HYP_VirtualizeIDR1 (
 
   idr1Val.raw = 0;
   cbarVal.raw = 0;
+
   if (buf == NULL) {
     return SMMU_ERR_NULL_POINTER;
   }
@@ -1200,8 +1239,10 @@ SMMU_HYP_VirtualizeIDR1 (
   regMaster = regAddr & SMMU_HYP_REG_MASTER_MASK;
   SMMUHAL_GetSecureIDR1 (regMaster, &idr1Val);
   cntS2CB = 0;
+
   for (i = idr1Val.formatted.NUMCB - 1; i >= 0; i--) {
     SMMUHAL_GetCBARn (regMaster, i, &cbarVal);
+
     if (  (cbarVal.formatted.cbar_type.type_s2.VMID != 0)
        && (cbarVal.formatted.cbar_type.type_s2.TYPE == SMMU_HYP_CBAR_TYPE_S2))
     {
@@ -1299,6 +1340,7 @@ SMMU_HYP_VirtualizeReadReg (
 
   bn    = 0;
   bSize = bufSize;
+
   do {
     if (bn >= 2) {
       HYP_LOGN (HYP_LOG_ERROR, "SMMU Virt Read: buf32 overflow bn=%d", bn);
@@ -1307,11 +1349,13 @@ SMMU_HYP_VirtualizeReadReg (
     }
 
     SMMU_HYP_ValidateGlbRange (regAddr, SMMU_HYP_READ, &bVirt, &uBytesToOp);
+
     if (bVirt != TRUE) {
       //
       // Pass-through read.
       //
       SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
       if (uBytesToOp == 4) {
         buf32[bn] = *(volatile uint32 *)(uintnt)regAddr;
       } else {
@@ -1329,6 +1373,7 @@ SMMU_HYP_VirtualizeReadReg (
           SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
           rc = SMMU_HYP_VirtualizeIDR1 (regAddr, &buf32[bn]);
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
           if (rc != SMMU_ERR_OK) {
             goto Exit;
           }
@@ -1336,6 +1381,7 @@ SMMU_HYP_VirtualizeReadReg (
           SMMU_mutex_lock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
           rc = SMMU_HYP_VirtualizeIDR0 (regAddr, &buf32[bn], devID);
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
           if (rc != SMMU_ERR_OK) {
             goto Exit;
           }
@@ -1361,6 +1407,7 @@ SMMU_HYP_VirtualizeReadReg (
           }
 
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
+
           if (rc != SMMU_ERR_OK) {
             goto Exit;
           }
@@ -1370,6 +1417,7 @@ SMMU_HYP_VirtualizeReadReg (
           SMMUHAL_GetCBFRSYNRAn (regAddr & SMMU_HYP_REG_MASTER_MASK, n, &uRegVal);
           SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, devID, 0, 0);
           buf32[bn] = uRegVal;
+
           if (SMMU_APPLY_SW_WA ()) {
             //
             // Only the stream ID is reported.
@@ -1420,14 +1468,17 @@ SMMU_HYP_ReadReg (
   SMMU_HYP_OperWithSize_t  eOp;
 
   uLogIndex = (uint32)-1;
+
   if (bBUBypassSMMU == TRUE) {
     return SMMU_ERR_OK;
   }
 
   eOp = (bufSize == 4) ? SMMU_HYP_READ32 : SMMU_HYP_READ64;
+
   if (buf == NULL) {
     rc = SMMU_ERR_NULL_POINTER;
     SMMU_HYP_LogVirtOpHist (regAddr, eOp, 0, rc, &uLogIndex);
+
     return rc;
   }
 
@@ -1495,6 +1546,7 @@ SMMU_HYP_LogVirtOpHistResult (
   )
 {
   SMMU_mutex_lock (SMMU_MUTEX_TYPE_VIRTUAL_HISTORY_BUFFERS, SMMU_APPS_TCU, 0, 0);
+
   if (aSMMU_HYP_Virtual_Oper_History[uHBufIndex].regAddr == regAddr) {
     aSMMU_HYP_Virtual_Oper_History[uHBufIndex].uRegVal = uRegVal;
     aSMMU_HYP_Virtual_Oper_History[uHBufIndex].eResult = eRes;
@@ -1524,6 +1576,7 @@ SMMU_HYP_WriteReg (
   SMMU_HYP_OperWithSize_t  eOp;
 
   uLogIndex = (uint32)-1;
+
   if (bBUBypassSMMU == TRUE) {
     return SMMU_ERR_OK;
   }
@@ -1563,6 +1616,7 @@ SMMU_HYP_GetSIDInfo (
   SMMUCtxBankConfigEntry_t  *pSMMUCtxBankConfigEntry;
 
   idr1Val.raw = 0;
+
   if ((pClientVMID == NULL) || (puS2CB == NULL)) {
     return SMMU_ERR_NULL_POINTER;
   }
@@ -1573,6 +1627,7 @@ SMMU_HYP_GetSIDInfo (
   *puS2CB      = idr1Val.formatted.NUMCB;
 
   bFound = FALSE;
+
   for (i = 0; i < idr1Val.formatted.NUMCB; i++) {
     pSMMUCtxBankConfigEntry = &pSMMUDeviceConfigEntry->ctxBankConfigEntry[i];
     if ((pSMMUCtxBankConfigEntry->eCBType == 0) || (pSMMUCtxBankConfigEntry->uNumCfgSIDs == 0)) {
@@ -1628,6 +1683,7 @@ SMMU_HYP_GetS2CRiInfo (
   SMMU_HAL_S2CRn_t  s2crVal;
 
   s2crVal.raw = 0;
+
   if (puIndx == NULL) {
     return SMMU_ERR_NULL_POINTER;
   }
@@ -1638,6 +1694,7 @@ SMMU_HYP_GetS2CRiInfo (
     }
 
     SMMUHAL_GetS2CRn (baseVirtAddr, i, &s2crVal);
+
     if ((s2crVal.formatted.TYPE == SMMU_HYP_S2CR_TYPE_TRANSLATION) && (s2crVal.formatted.FIELD == uMatchCBNDX)) {
       *puIndx = i;
       return SMMU_ERR_OK;

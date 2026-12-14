@@ -23,7 +23,7 @@ aop_accesscontrol_init (
   void
   )
 {
-  ACVirtualMachineId             src_list[1]  = { AC_VM_HLOS };
+  ACVirtualMachineId             src_list[1] = { AC_VM_HLOS };
   uint32                         i;
   AC_ERROR_CODE                  eRetVal;
   uint32                         uNumSourceVm = 1;

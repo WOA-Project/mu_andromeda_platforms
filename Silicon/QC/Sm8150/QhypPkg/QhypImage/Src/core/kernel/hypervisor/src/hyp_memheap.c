@@ -4,6 +4,8 @@
   Hypervisor heap (hyp_malloc/hyp_free, backed by memheap_lite) and the TZ
   PRNG wrapper.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

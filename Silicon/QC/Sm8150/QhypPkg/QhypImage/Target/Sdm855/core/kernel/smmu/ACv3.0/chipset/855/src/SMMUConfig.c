@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfig.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  SMMU instance configuration: per-device context bank layout, master SID
+  assignments and device config tables (V1 and V2 silicon).
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -59,9 +62,9 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
           0xffffffff
         }
       },
-      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs   = { 0x80000480, 0x800005e0, 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
+      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs     = { 0x80000480, 0x800005e0, 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -781,10 +784,10 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigData[2] = {
     .numIRPTOverride       = 0xff,
     .secureMastersList     = { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff },
     .BPAttrCtrlConfigEntry ={
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } }
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -1336,9 +1339,9 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
           0xffffffff
         }
       },
-      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs   = { 0x80000480, 0x800005e0, 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
+      { .clientVMID = AC_VM_TZ,   .uMaskedSIDs     = { 0x80000480, 0x800005e0, 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs     = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {
@@ -2049,10 +2052,10 @@ SMMUDeviceConfigEntry_t  smmuDeviceConfigDataV2[2] = {
     .numIRPTOverride       = 0xff,
     .secureMastersList     = { 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff },
     .BPAttrCtrlConfigEntry ={
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } },
-      { .clientVMID = 0xffffffff, .uMaskedSIDs = { 0xffffffff } }
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } },
+      { .clientVMID = 0xffffffff, .uMaskedSIDs   = { 0xffffffff } }
     },
     .ctxBankConfigEntry ={
       {

@@ -6,6 +6,8 @@
   followed by one entry per mapped range (address, size, permissions and
   memory type).
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -259,9 +261,9 @@ PopulateSharedXPURegionForVM (
   pSharedMem = (ACMemoryInfoType *)ACSmmuGetSharedMemoryTable ();
   while (pSharedMem != NULL) {
     if ((pSharedMem->uSharedVmMask & (1 << VMId)) && pSharedMem->uInUse) {
-      acEntry.vm_id                                  = VMId;
-      acEntry.lpae_attrib.output_addr                = pSharedMem->uMemoryStart;
-      acEntry.lpae_attrib.size                       = pSharedMem->uSize;
+      acEntry.vm_id                                   = VMId;
+      acEntry.lpae_attrib.output_addr                 = pSharedMem->uMemoryStart;
+      acEntry.lpae_attrib.size                        = pSharedMem->uSize;
       acEntry.lpae_attrib.lower_block_attr.S2.MemAttr = S2_MEMATTR_NORMAL_WB;
       acEntry.lpae_attrib.lower_block_attr.S2.HAP     = 0;
 
@@ -409,6 +411,7 @@ AddToAcpi_ACConfigNodes_SOCD (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_SOCD function Exit ret = 0x%x", ret);
+
   return ret;
 }
 
@@ -440,5 +443,6 @@ AddToAcpi_ACConfigNodes_CSRT (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "AddToAcpi_ACConfigNodes_CSRT function Exit ret = 0x%x", ret);
+
   return ret;
 }

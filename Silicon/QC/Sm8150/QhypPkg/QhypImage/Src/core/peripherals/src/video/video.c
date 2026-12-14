@@ -1,6 +1,12 @@
 /** @file
   QHYP port of core/peripherals/src/video/video.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Video (Venus) subsystem PIL support: firmware memory assignment and
+  scanning, clock enable, the firmware and virtual address range programming,
+  and bring up / tear down.
+
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -59,6 +65,7 @@ elf_to_ac_permissions (
   unsigned int  permissions;
 
   permissions = flags & 7;
+
   return permissions;
 }
 
@@ -218,8 +225,8 @@ video_prescan_seg_info (
           mappable_seg_range = ((int)pMapSeg->seg.paddr + (int)pMapSeg->seg.memsz + (int)pCurSeg->seg.memsz + 0xFFF) & 0xFFFFF000;
           cur_seg_range      = (int)pCurSeg->seg.paddr + (int)pCurSeg->seg.memsz;
           if (mappable_seg_range >= cur_seg_range) {
-            pMapSeg->seg.memsz    += pCurSeg->seg.memsz;
-            pCurSeg->needsMapping  = 0;
+            pMapSeg->seg.memsz   += pCurSeg->seg.memsz;
+            pCurSeg->needsMapping = 0;
             continue;
           }
 
@@ -440,6 +447,7 @@ pil_video_mem_assign (
         ElfSegment  seg;
 
         memcpy (&seg, &vidseginfo[i].seg, sizeof (seg));
+
         if (!pil_is_valid_segment (&seg) || !seg.memsz) {
           continue;
         }
@@ -497,6 +505,7 @@ pil_video_mem_assign (
         ElfSegment  seg;
 
         memcpy (&seg, &vidseginfo[i].seg, sizeof (seg));
+
         if ((vidseginfo[i].needsMapping == 1) && seg.memsz && pil_is_valid_segment (&seg)) {
           if (pil_map_memory (&img_vm, num_to_VM, &intermediateVM, num_vmids, seg.vaddr, seg.paddr + diff, seg.memsz, all_permissions PIL_MAP_NO_VADDR)) {
             hyp_log (HYP_LOG_ERROR, "%s Map to intermediate VM failed", __func__);
@@ -531,6 +540,7 @@ video_tear_down (
   video_va_ranges_set = 0;
   pil_video_halt ();
   secure_memset (video_vars, 0, sizeof (video_vars));
+
   return 0;
 }
 
@@ -629,6 +639,7 @@ video_init_and_start (
   }
 
   video_enable_clks ();
+
   if (!pil_video_is_halted ()) {
     HYP_LOGN (HYP_LOG_ERROR, "%s Not halted", __func__);
     return V_ALREADY_UP;
@@ -638,6 +649,7 @@ video_init_and_start (
   video_program_sec_sid_registers ();
   pil_video_enable ();
   err = V_SUCCESS;
+
   return err;
 }
 
@@ -685,6 +697,7 @@ video_set_va_ranges (
   cp_nonpxl_end = cp_nonpixel_start + cp_nonpixel_size - 1;
   image_start   = video_vars[0].start;
   image_end     = video_vars[0].end;
+
   if ((cp_nonpxl_end < cp_nonpixel_start) && video_has_nonpxl) {
     hyp_log (HYP_LOG_ERROR, "%s CPA start/end invalid", __func__);
     return 1;
@@ -713,6 +726,7 @@ video_set_va_ranges (
   video_program_vars ();
   video_va_ranges_set = 1;
   ret                 = 0;
+
   return ret;
 }
 
@@ -754,6 +768,7 @@ video_program_vars (
   video_has_nonpxl = (video_get_hw_ver () >> 17) >= 0x801;
   pil_video_program_fw_vars (video_vars[0].start, video_vars[0].end);
   pil_video_program_cpa_vars (video_vars[1].start, video_vars[1].end);
+
   if (video_has_nonpxl) {
     pil_video_program_nonpix_vars (video_vars[2].start, video_vars[2].end);
   }
@@ -779,6 +794,7 @@ video_get_fw_range (
 
   rsp[0] = (uint32_t)video_vars[0].start;
   rsp[1] = (uint32_t)video_vars[0].end;
+
   return 0;
 }
 
@@ -797,6 +813,7 @@ video_set_state (
   int  rsp;
 
   rsp = 0;
+
   switch (state) {
     case 0:
       pil_video_halt ();

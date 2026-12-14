@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/lpass/sdm1000/lpass_arch.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Audio DSP (LPASS) boot address programming.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/peripherals/src/cfg/hyp/sdm855/pil_config.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  PIL subsystem table: the subsystems PIL knows and the VMs each one is
+  assigned to.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

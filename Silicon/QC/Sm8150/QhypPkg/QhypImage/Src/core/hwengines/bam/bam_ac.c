@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/hwengines/bam/bam_ac.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  BAM access control: the crypto engine BAM pipe tables and bam_ac_init, which
+  assigns the pipes to their VMs at boot.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

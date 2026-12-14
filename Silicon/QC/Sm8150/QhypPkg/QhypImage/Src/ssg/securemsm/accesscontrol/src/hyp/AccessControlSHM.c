@@ -10,6 +10,8 @@
     uSizeAndFlags            size | NS VM count << 9 | caller perm << 2 | 2 (caller included)
     uNSVmids                 NS VM ids, 16 bits each
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -19,17 +21,17 @@
 // Local definitions
 //
 
-#define SHM_PAGE_MASK              0xFFFull
-#define SHM_PERM_MASK              0x7u
-#define SHM_PERM_BITS              3
-#define SHM_VMID_MASK              0xFFFFu
-#define SHM_VMID_BITS              16
-#define SHM_NUM_NS_VMS_SHIFT       9
-#define SHM_CALLER_PERM_SHIFT      2
-#define SHM_FLAG_CALLER_INCLUDED   0x2u
-#define SHM_SECURE_PERM_X          0x1u
-#define SHM_MAX_NS_VMS             4
-#define SHM_MAX_DESTINATIONS       4
+#define SHM_PAGE_MASK             0xFFFull
+#define SHM_PERM_MASK             0x7u
+#define SHM_PERM_BITS             3
+#define SHM_VMID_MASK             0xFFFFu
+#define SHM_VMID_BITS             16
+#define SHM_NUM_NS_VMS_SHIFT      9
+#define SHM_CALLER_PERM_SHIFT     2
+#define SHM_FLAG_CALLER_INCLUDED  0x2u
+#define SHM_SECURE_PERM_X         0x1u
+#define SHM_MAX_NS_VMS            4
+#define SHM_MAX_DESTINATIONS      4
 
 #define TZ_SHM_BRIDGE_ENABLE_SMC_ID    0x02000C1Cu
 #define TZ_SHM_BRIDGE_DELETE_SMC_ID    0x02000C1Du
@@ -327,7 +329,7 @@ hyp_create_shm_bridge (
   tzbsp_smc_rsp_t  *rsp
   )
 {
-  uintnt              uHandle     = 0;
+  uintnt              uHandle = 0;
   AC_ERROR_CODE       eRetVal;
   ACVirtualMachineId  eCallerVmId = AC_VM_HLOS;
 

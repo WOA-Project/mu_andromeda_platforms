@@ -6,6 +6,8 @@
   wrappers around the SMMU AC back end, IO device assignment, SID to VM
   assignment, AC heap accounting and the hyp_assign timestamp log.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -278,6 +280,7 @@ ACStaticConfigInit (
   }
 
   AcSmmuAutoTargetApertureUpdate (&p_aperture_groups_auto, &uStatic_aperture_size_auto);
+
   if (uACAutoPolicyEnable == 1) {
     return_value = ACSmmuStaticConfigAutoCustom (uSmmuDisable, (aperture *)p_aperture_groups_auto, uStatic_aperture_size_auto);
     if (return_value != AC_SUCCESS) {
@@ -313,6 +316,7 @@ ACStaticConfigInit (
   }
 
   hyp_mutex_init (&gAcMutex);
+
   return AC_SUCCESS;
 }
 
@@ -670,6 +674,7 @@ ACValidateSid (
 
   for (sid_idx = 0; sid_idx < uNumSIDs; sid_idx++) {
     found = FALSE;
+
     for (wl_idx = 0; wl_idx < uSidWhitelistCount; wl_idx++) {
       if (pSIDList[sid_idx] == sidWhitelist[wl_idx]) {
         found = TRUE;
@@ -766,6 +771,7 @@ ACAllocateMemory (
   }
 
   uACHypMemAllocSize += uSize;
+
   return hyp_malloc (uSize);
 }
 
@@ -1016,6 +1022,7 @@ ACIODeviceAssignMultipleDest (
   }
 
   eRetVal = AC_SUCCESS;
+
   for (i = 0; i < uNumDestinations; i++) {
     for (j = 0; j < uNumMappings; j++) {
       pMapAttr[j].uPermissions = pDestVMlist[i].dstVMperm;
@@ -1110,6 +1117,7 @@ ACResetSharedChannel (
   }
 
   hyp_log (HYP_LOG_ERROR, "%s Channel not found.", __func__);
+
   return AC_FAILURE;
 
 found:

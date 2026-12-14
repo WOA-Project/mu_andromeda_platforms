@@ -4,6 +4,8 @@
   Forwards secure-launch image authentication and launch requests to the
   qcom.tz.mssecapp TZ application.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -84,6 +86,7 @@ hyp_manager_update_perm (
   }
 
   VMCommitMappings (AC_VM_HYP);
+
   return status;
 }
 
@@ -156,11 +159,12 @@ hyp_manager_tzapp_send (
   UINT64             *entryAddr
   )
 {
-  uint64_t             rsp_size    = 0;
-  uint64_t             req_size    = 0;
-  uint32_t             status      = E_SUCCESS;
+  uint64_t             rsp_size     = 0;
+  uint64_t             req_size     = 0;
+  uint32_t             status       = E_SUCCESS;
   mssecapp_auth_req_t  *imgauth_req = NULL;
   mssecapp_auth_rsp_t  *imgauth_rsp = NULL;
+
  #if QHYP_SDM855
   bool32         bIsNonSecureDevice;
   AC_ERROR_CODE  nsStatus;

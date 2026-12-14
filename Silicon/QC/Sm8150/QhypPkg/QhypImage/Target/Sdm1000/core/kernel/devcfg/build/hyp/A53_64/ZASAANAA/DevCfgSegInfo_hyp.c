@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/devcfg/build/hyp/A53_64/ZASAANAA/DevCfgSegInfo_hyp.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  In-image SoC property table, selected by the TCSR soc_number.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

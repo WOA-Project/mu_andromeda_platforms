@@ -41,40 +41,40 @@
 
 #include <Qhyp/QhypSoc.h>
 
-#define QHYP_CARVEOUT_BASE         0x85700000
-#define QHYP_CARVEOUT_SIZE         0x00600000
+#define QHYP_CARVEOUT_BASE  0x85700000
+#define QHYP_CARVEOUT_SIZE  0x00600000
 
-#define QHYP_ENTRY_ADDR            0x85710000
-#define QHYP_IMAGE_BASE            0x85711000
-#define QHYP_IMAGE_MAX_SIZE        (QHYP_STACK_TOP - QHYP_IMAGE_BASE)
+#define QHYP_ENTRY_ADDR      0x85710000
+#define QHYP_IMAGE_BASE      0x85711000
+#define QHYP_IMAGE_MAX_SIZE  (QHYP_STACK_TOP - QHYP_IMAGE_BASE)
 
-#define QHYP_MAX_CPUS              8
-#define QHYP_STACK_SIZE            0x2000
+#define QHYP_MAX_CPUS    8
+#define QHYP_STACK_SIZE  0x2000
 #if QHYP_SDM855
 #define QHYP_STACK_TOP     0x858BD000
 #define QHYP_STACK_BOTTOM  0x858CD000
 #else
-#define QHYP_STACK_TOP             0x858C1000
-#define QHYP_STACK_BOTTOM          0x858D1000
+#define QHYP_STACK_TOP     0x858C1000
+#define QHYP_STACK_BOTTOM  0x858D1000
 #endif
-#define QHYP_DYN_STACK_COUNT       9
+#define QHYP_DYN_STACK_COUNT  9
 #if QHYP_SDM855
 #define QHYP_LOG_AREA  0x858DF000
 #else
-#define QHYP_LOG_AREA              0x858E3000
+#define QHYP_LOG_AREA  0x858E3000
 #endif
-#define QHYP_LOG_AREA_SIZE         0x2000
+#define QHYP_LOG_AREA_SIZE  0x2000
 #if QHYP_SDM855
 #define QHYP_BUFF_ALLOC_BASE  0x858E1000
 #else
-#define QHYP_BUFF_ALLOC_BASE       0x858E5000
+#define QHYP_BUFF_ALLOC_BASE  0x858E5000
 #endif
-#define QHYP_BUFF_ALLOC_SIZE       0x80000
+#define QHYP_BUFF_ALLOC_SIZE  0x80000
 
 //
 // OEM devcfg.mbn segment, loaded by the boot loader inside the carve-out.
 //
-#define QHYP_DEVCFG_OEM_BASE       0x85CFD000
+#define QHYP_DEVCFG_OEM_BASE  0x85CFD000
 
 #ifndef __ASSEMBLER__
 

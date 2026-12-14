@@ -18,9 +18,9 @@
 // limit as "> 0x2000F": the list size is already known to be a multiple
 // of 16 there, so both bounds accept the same sizes.
 //
-#define HYP_ASSIGN_IPA_LIST_MAX_SIZE    0x20000u
-#define HYP_ASSIGN_SRC_VM_LIST_MAX_SIZE 0x17Fu
-#define HYP_ASSIGN_DST_VM_LIST_MAX_SIZE 0x47Fu
+#define HYP_ASSIGN_IPA_LIST_MAX_SIZE     0x20000u
+#define HYP_ASSIGN_SRC_VM_LIST_MAX_SIZE  0x17Fu
+#define HYP_ASSIGN_DST_VM_LIST_MAX_SIZE  0x47Fu
 
 //
 // Page alignment checked on every IPA range.
@@ -747,8 +747,10 @@ ACAllowAccessToSmmuProtectedRegions (
   //
   uNumMappings = IPAinfolistsize / sizeof (hyp_memprot_ipa_info_t);
   final_res    = 0;
+
   for (i = 0; i < uNumMappings; i++) {
     bIsWithinWhiteList = FALSE;
+
     for (j = 0; j < uDebugWhiteListCount; j++) {
       eRet = ACIsWithinRange (
                IPAinfo_hyp[i].IPAaddr,
@@ -791,8 +793,10 @@ ACAllowAccessToSmmuProtectedRegions (
   // type other than 0, 1 or 2 (ACIsDeviceMemoryRange only reports those).
   //
   eRet = AC_SUCCESS;
+
   for (i = 0; i < uNumVMList; i++) {
     eVm = srcVMlist_hyp[i];
+
     for (j = 0; j < uNumMappings; j++) {
       mapattr.size       = IPAinfo_hyp[j].IPAsize;
       mapattr.inputAddr  = IPAinfo_hyp[j].IPAaddr;
@@ -819,6 +823,7 @@ ACAllowAccessToSmmuProtectedRegions (
   }
 
   final_res = eRet;
+
   if (eRet == AC_SUCCESS) {
     uSmcRet = SMC_SUCCESS;
   }

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMUInit.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  SMMU initialization: context bank and stream match table setup, nested SIDs
+  and per-device init.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -110,12 +113,14 @@ SMMU_SearchFreeSMREntry_HiLo (
   for (i = (int32)maxSMREntries - 1; i >= 0; i--) {
     if (useEXID) {
       SMMUHAL_GetS2CRn (baseVirtAddr, i, &s2crVal);
+
       if (!s2crVal.formatted.EXIDVALID) {
         *availSMREntry = i;
         break;
       }
     } else {
       SMMUHAL_GetSMRn (baseVirtAddr, i, &smrVal);
+
       if (!smrVal.formatted.smr_type.type_exid0.VALID) {
         *availSMREntry = i;
         break;
@@ -436,6 +441,7 @@ SMMU_ConfigImplDef1 (
   //
   uMMUCtrl.raw = psImplDef1->uMicroMMUCtrl;
   SMMUHAL_SetMicroMMUCtrl (baseAddr, uMMUCtrl);
+
   do {
     SMMUHAL_GetMicroMMUCtrl (baseAddr, &uMMUCtrl);
   } while (!uMMUCtrl.formatted.IDLE);

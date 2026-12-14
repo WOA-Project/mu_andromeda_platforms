@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/systemdrivers/chipinfo/src/ChipInfo.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  ChipInfo queries: chip ID, version, family, foundry, serial number and
+  defective parts, from the cached ChipInfo context.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -91,6 +94,7 @@ ChipInfo_GetChipIdString (
   }
 
   ChipInfo_strcpy (szChipIdStr, ChipInfoCtxt.szChipIdString, len);
+
   return DAL_SUCCESS;
 }
 
@@ -129,6 +133,7 @@ ChipInfo_GetMarketingNameString (
   }
 
   ChipInfo_strcpy (pszMarketingNameStr, ChipInfoCtxt.szChipIdString, nMaxLen);
+
   return DAL_SUCCESS;
 }
 

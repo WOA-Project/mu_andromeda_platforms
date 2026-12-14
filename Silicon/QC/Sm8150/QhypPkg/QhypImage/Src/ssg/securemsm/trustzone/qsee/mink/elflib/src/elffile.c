@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/trustzone/qsee/mink/elflib/src/elffile.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  ELF parser for PIL: 32 and 64-bit file and image objects, segment
+  information, relocations and symbol lookup.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -135,11 +138,11 @@ ElfImage_getAddr (
 #define ELF_EV_CURRENT       1   // e_version
 #define ELFSOURCE_ENOMEMORY  (-97)
 
-#define EM_ARM            40    // e_machine: 32-bit ARM
-#define EM_AARCH64        183   // e_machine: AArch64
-#define PT_LOAD           1     // p_type: loadable segment
-#define PT_DYNAMIC        2     // p_type: dynamic linking table
-#define ELF_MAX_RANGES    8     // capacity of ElfImage.ranges[]
+#define EM_ARM          40      // e_machine: 32-bit ARM
+#define EM_AARCH64      183     // e_machine: AArch64
+#define PT_LOAD         1       // p_type: loadable segment
+#define PT_DYNAMIC      2       // p_type: dynamic linking table
+#define ELF_MAX_RANGES  8       // capacity of ElfImage.ranges[]
 
 #define DT_NEEDED    1          // d_tag values consumed by popRelocInfo32/64
 #define DT_PLTRELSZ  2
@@ -156,11 +159,11 @@ ElfImage_getAddr (
 #define DT_PLTREL    20
 #define DT_JMPREL    23
 
-#define SHN_UNDEF  0            // st_shndx: undefined symbol
-#define SHN_ABS    0xFFF1       // st_shndx: absolute symbol, not relocated
-#define STT_OBJECT 1            // ELF_ST_TYPE: data object
-#define STT_FUNC   2            // ELF_ST_TYPE: function
-#define STB_WEAK   2            // ELF_ST_BIND: weak symbol
+#define SHN_UNDEF   0           // st_shndx: undefined symbol
+#define SHN_ABS     0xFFF1      // st_shndx: absolute symbol, not relocated
+#define STT_OBJECT  1           // ELF_ST_TYPE: data object
+#define STT_FUNC    2           // ELF_ST_TYPE: function
+#define STB_WEAK    2           // ELF_ST_BIND: weak symbol
 
 #define ELF_ST_BIND(i)   ((uint8_t)(i) >> 4)
 #define ELF_ST_TYPE(i)   ((i) & 0xF)
@@ -259,6 +262,7 @@ ElfFile_ctor (
   }
 
   cls = (uint8_t)magic.ident[ELF_EI_CLASS];
+
   if (  (strncmp (magic.ident, "\x7f" "ELF", 4) != 0)
      || ((cls != ELF_CLASS_32) && (cls != ELF_CLASS_64)))
   {
@@ -266,6 +270,7 @@ ElfFile_ctor (
   }
 
   me->is64 = (cls == ELF_CLASS_64);
+
   return (me->is64 ? ElfFile64_ctor : ElfFile32_ctor)(me, source);
 }
 
@@ -343,6 +348,7 @@ ElfFile64_ctor (
   }
 
   me->phNum = ehdr.e_phnum;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -402,6 +408,7 @@ ElfFile32_ctor (
   }
 
   me->phNum = ehdr.e_phnum;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -455,6 +462,7 @@ ElfFile64_getSegmentInfo (
   seg->memsz  = phdr->p_memsz;
   seg->flags  = phdr->p_flags;
   seg->align  = phdr->p_align;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -484,6 +492,7 @@ ElfFile32_getSegmentInfo (
   seg->memsz  = phdr->p_memsz;
   seg->flags  = phdr->p_flags;
   seg->align  = phdr->p_align;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -583,6 +592,7 @@ ElfImage_ctor (
 {
   memset (me, 0, sizeof (ElfImage));
   me->is64 = ef->is64;
+
   return (me->is64 ? ElfImage64_ctor : ElfImage32_ctor)(me, ef, base);
 }
 
@@ -624,18 +634,18 @@ popRelocInfo64 (
   ElfImage  *me
   )
 {
-  uint64_t   pltrelsz  = 0;
-  uint64_t   pltrel    = 0;
-  uint64_t   relaent   = 0;
-  uint64_t   relent    = 0;
-  uint64_t   strsz     = 0;
-  uint64_t   relasz    = 0;
-  uint64_t   relsz     = 0;
-  uint64_t   hash      = 0;
-  uint64_t   symtab    = 0;
-  uint64_t   strtab    = 0;
-  uint64_t   rela      = 0;
-  uint64_t   rel       = 0;
+  uint64_t   pltrelsz = 0;
+  uint64_t   pltrel   = 0;
+  uint64_t   relaent  = 0;
+  uint64_t   relent   = 0;
+  uint64_t   strsz    = 0;
+  uint64_t   relasz   = 0;
+  uint64_t   relsz    = 0;
+  uint64_t   hash     = 0;
+  uint64_t   symtab   = 0;
+  uint64_t   strtab   = 0;
+  uint64_t   rela     = 0;
+  uint64_t   rel      = 0;
   size_t     nbucket;
   size_t     nchain;
   size_t     hashLen;
@@ -748,6 +758,7 @@ popRelocInfo64 (
   }
 
   me->symLen = nchain;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -766,18 +777,18 @@ popRelocInfo32 (
   ElfImage  *me
   )
 {
-  uint32_t   pltrelsz  = 0;
-  uint32_t   pltrel    = 0;
-  uint32_t   relaent   = 0;
-  uint32_t   relent    = 0;
-  uint32_t   strsz     = 0;
-  uint32_t   relasz    = 0;
-  uint32_t   relsz     = 0;
-  uint32_t   hash      = 0;
-  uint32_t   symtab    = 0;
-  uint32_t   strtab    = 0;
-  uint32_t   rela      = 0;
-  uint32_t   rel       = 0;
+  uint32_t   pltrelsz = 0;
+  uint32_t   pltrel   = 0;
+  uint32_t   relaent  = 0;
+  uint32_t   relent   = 0;
+  uint32_t   strsz    = 0;
+  uint32_t   relasz   = 0;
+  uint32_t   relsz    = 0;
+  uint32_t   hash     = 0;
+  uint32_t   symtab   = 0;
+  uint32_t   strtab   = 0;
+  uint32_t   rela     = 0;
+  uint32_t   rel      = 0;
   size_t     nbucket;
   size_t     nchain;
   size_t     hashLen;
@@ -890,6 +901,7 @@ popRelocInfo32 (
   }
 
   me->symLen = nchain;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -914,6 +926,7 @@ ElfImage64_ctor (
   }
 
   me->base = base;
+
   if (ef->phNum == 0) {
     return ELFFILE_ERROR;
   }
@@ -981,6 +994,7 @@ ElfImage32_ctor (
   }
 
   me->base = base;
+
   if (ef->phNum == 0) {
     return ELFFILE_ERROR;
   }
@@ -1255,6 +1269,7 @@ ElfImage64_updateRel (
   }
 
   memscpy (place, sizeof (place_val), &place_val, sizeof (place_val));
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1320,6 +1335,7 @@ ElfImage32_updateRel (
   }
 
   memscpy (place, sizeof (place_val), &place_val, sizeof (place_val));
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1362,6 +1378,7 @@ ElfImage64_getRelInfo (
   }
 
   infoOut->symIndex = ELF64_R_SYM (((Elf64_Rel *)infoOut->ptr)->r_info);
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1401,6 +1418,7 @@ ElfImage32_getRelInfo (
   }
 
   infoOut->symIndex = ELF32_R_SYM (((Elf32_Rel *)infoOut->ptr)->r_info);
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1445,6 +1463,7 @@ ElfImage64_getSymbol (
   symOut->type    = ELF_ST_TYPE (sym->st_info);
   symOut->binding = ELF_ST_BIND (sym->st_info);
   symOut->size    = (ELF_ST_TYPE (sym->st_info) == STT_OBJECT) ? sym->st_size : 0;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1486,6 +1505,7 @@ ElfImage32_getSymbol (
   symOut->type    = ELF_ST_TYPE (sym->st_info);
   symOut->binding = ELF_ST_BIND (sym->st_info);
   symOut->size    = (ELF_ST_TYPE (sym->st_info) == STT_OBJECT) ? sym->st_size : 0;
+
   return ELFFILE_SUCCESS;
 }
 
@@ -1503,6 +1523,7 @@ elfHash (
   uint32_t  g;
 
   h = 0;
+
   while (*name != '\0') {
     h = (h << 4) + (uint8)*name++;
     g = h & 0xF0000000u;
@@ -1536,6 +1557,7 @@ ElfImage_findSymbol (
     size_t  limit;
 
     hashIndex = elfHash (name) % me->nbucket + 2;
+
     for (limit = me->symLen; limit != 0; limit--) {
       uint32_t  symIndex;
 

@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/cfg/855/hyp/ACAssignRulesInfo.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  Access control hyp assign rules: the rule hash table that validates memory
+  assignment requests.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

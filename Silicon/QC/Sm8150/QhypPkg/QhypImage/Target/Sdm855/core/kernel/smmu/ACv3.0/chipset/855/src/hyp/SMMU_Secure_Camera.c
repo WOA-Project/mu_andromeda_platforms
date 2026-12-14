@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMU_Secure_Camera.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Secure camera and display SMMU support: switching camera and display masters
+  between secure and non-secure context banks, and the dynamic configuration
+  and GPU power-down syscalls.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -691,8 +695,10 @@ SMMUSecureModeSwitch (
         }
 
         SMMUHAL_GetSecureIDR0 (baseVirtAddr, &secIDR0);
+
         for (i = secIDR0.formatted.NUMSMRG - 1; i >= 0; i--) {
           SMMUHAL_GetSMRn (baseVirtAddr, i, &curSMR);
+
           if (curSMR.formatted.smr_type.type_exid0.VALID) {
             for (j = 0; j < (int)num_sids; j++) {
               if ((sid_list_copy[j] | SMMU_SMR_VALID) == curSMR.raw) {
@@ -984,6 +990,7 @@ SMMU_Config_Ext_DSP (
   if ((g_ext_dsp_sid_1 == NULL) || (g_ext_dsp_sid_2 == NULL)) {
     HYP_LOGN (HYP_LOG_ERROR, "EXT_DSP Failure: SID(s) not found.");
     SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, SMMU_APPS_TCU, 0, 0);
+
     return E_BAD_DATA;
   }
 
@@ -996,13 +1003,16 @@ SMMU_Config_Ext_DSP (
     // The SIDs must not be matched by any valid stream mapping any more.
     //
     SMMUHAL_GetSecureIDR0 (baseVirtAddr, &secIDR0);
+
     for (k = (int)secIDR0.formatted.NUMSMRG - 1; k >= 0; k--) {
       SMMUHAL_GetSMRn (baseVirtAddr, k, &smr);
+
       if (  ((smr.raw & SMMU_SMR_VALID) != 0)
          && ((smr.raw == EXT_DSP_PCIE0_SID) || (smr.raw == EXT_DSP_PCIE1_SID)))
       {
         HYP_LOGN (HYP_LOG_ERROR, "EXT_DSP NS->Secure Transition Failed: SID(s) still programmed.");
         SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, SMMU_APPS_TCU, 0, 0);
+
         return E_NOT_ALLOWED;
       }
     }
@@ -1012,6 +1022,7 @@ SMMU_Config_Ext_DSP (
     if ((ret1 | ret2) != 0) {
       SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, SMMU_APPS_TCU, 0, 0);
       HYP_LOGN (HYP_LOG_FATAL, "EXT_DSP NS->Secure Transition Failed: SID(s) were not programmed.");
+
       return E_FAILURE;
     }
 
@@ -1028,6 +1039,7 @@ SMMU_Config_Ext_DSP (
     if ((ret1 | ret2) != 0) {
       SMMU_mutex_unlock (SMMU_MUTEX_TYPE_HWIO, SMMU_APPS_TCU, 0, 0);
       HYP_LOGN (HYP_LOG_FATAL, "EXT_DSP Secure->NS Transition Failed: SID(s) were not unmapped.");
+
       return E_FAILURE;
     }
 

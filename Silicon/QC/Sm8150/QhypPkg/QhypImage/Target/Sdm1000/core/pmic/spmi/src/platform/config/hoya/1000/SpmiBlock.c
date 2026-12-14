@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/pmic/spmi/src/platform/config/hoya/1000/SpmiBlock.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  SPMI bus configuration: the PMIC arbiter instance, channel, peripheral and
+  owner maps.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

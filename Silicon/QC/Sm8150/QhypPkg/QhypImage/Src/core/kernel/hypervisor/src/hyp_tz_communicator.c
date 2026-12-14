@@ -9,6 +9,8 @@
     - The dynamic SMC stacks (QHYP_DYN_STACK_COUNT of them, QHYP_STACK_SIZE
       each, growing down from QHYP_LOG_AREA) are allocated and freed here.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -48,13 +50,13 @@
 // TZ function ID that resumes an interrupted call, and the return value of
 // an interrupted call.
 //
-#define TZ_SMC_RESUME_ID         1
-#define TZ_SMC_INTERRUPTED       1
-#define TZ_SMC_FAST_CALL_MASK    0xFF00u  /* function numbers 0xFFxx */
-#define TZ_SMC_ID_MASK           0x3FFFFFFFu
-#define HYP_SMC_DEFAULT_AVMID    0x7FFFFFFFu
-#define HYP_SMC_PARAM_RSP        0x80000000u /* param_type: response pointer given */
-#define HYP_SMC_PARAM_COUNT_MASK 0xFu
+#define TZ_SMC_RESUME_ID          1
+#define TZ_SMC_INTERRUPTED        1
+#define TZ_SMC_FAST_CALL_MASK     0xFF00u /* function numbers 0xFFxx */
+#define TZ_SMC_ID_MASK            0x3FFFFFFFu
+#define HYP_SMC_DEFAULT_AVMID     0x7FFFFFFFu
+#define HYP_SMC_PARAM_RSP         0x80000000u/* param_type: response pointer given */
+#define HYP_SMC_PARAM_COUNT_MASK  0xFu
 
 //
 // Data
@@ -705,6 +707,7 @@ hyp_make_smc (
   param_type &= ~HYP_SMC_PARAM_RSP;
 
   va_start (list_ptr, smc_type);
+
   for (i = 0; i < num_args; i++) {
     if ((num_args == 4) || (i < 3)) {
       param[i] = va_arg (list_ptr, uint64);

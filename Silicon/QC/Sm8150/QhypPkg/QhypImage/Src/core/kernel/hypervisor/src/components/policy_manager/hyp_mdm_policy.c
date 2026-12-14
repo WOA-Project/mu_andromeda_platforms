@@ -16,10 +16,10 @@
 
 #define HYP_MSG_TRACKER_CPUS  8u
 
-#define HYP_SMC_OWNER_MASK      0x3F000000u
-#define HYP_SMC_OWNER_TZ_APPS   0x32000000u /* owner 50 */
-#define HYP_SMC_SVC_MASK        0x0000FF00u
-#define HYP_SMC_SVC_APP_MGR     0x00000100u
+#define HYP_SMC_OWNER_MASK     0x3F000000u
+#define HYP_SMC_OWNER_TZ_APPS  0x32000000u  /* owner 50 */
+#define HYP_SMC_SVC_MASK       0x0000FF00u
+#define HYP_SMC_SVC_APP_MGR    0x00000100u
 
 //
 // Data

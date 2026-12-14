@@ -5,6 +5,8 @@
   authenticate, map memory, launch, cancel) used by HLOS to hand control of
   EL2 over to an authenticated image (for example the Windows hypervisor).
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -36,11 +38,11 @@
 //
 // Region flags passed through IMG_MEMORY_DESCRIPTOR.Flags.
 //
-#define HYP_MANAGER_REGION_FLAG_DMA      0x1   // SMC_MEMORY_MAPPING.Flags: DMA region
-#define HYP_MANAGER_REGION_FLAG_MDP_DB   0x1
-#define HYP_MANAGER_REGION_FLAG_HYP      0x2
-#define HYP_MANAGER_REGION_FLAG_SK_MAP   0x4
-#define HYP_MANAGER_REGION_FLAG_DDR      0x0
+#define HYP_MANAGER_REGION_FLAG_DMA     0x1    // SMC_MEMORY_MAPPING.Flags: DMA region
+#define HYP_MANAGER_REGION_FLAG_MDP_DB  0x1
+#define HYP_MANAGER_REGION_FLAG_HYP     0x2
+#define HYP_MANAGER_REGION_FLAG_SK_MAP  0x4
+#define HYP_MANAGER_REGION_FLAG_DDR     0x0
 
 //
 // First SMC_MEMORY_MAPPING version that carries Flags.
@@ -169,6 +171,7 @@ hyp_manager_remove_memory_node (
         }
 
         hyp_free (node);
+
         return E_SUCCESS;
       }
 
@@ -311,11 +314,12 @@ hyp_manager_map_memory_el2_to_hlos (
   uint64_t  size
   )
 {
-  int              status;
+  int  status;
+
  #if !QHYP_SDM855
   VMMapPermInfo_t  uVMInfo = { 0 };
  #endif
-  VMMapAttr_t      vmMemoryAttr;
+  VMMapAttr_t  vmMemoryAttr;
 
  #if !QHYP_SDM855
   status = VMIsMappedExt (AC_VM_HYP, addr, size, &uVMInfo);
@@ -419,6 +423,7 @@ hyp_manager_handle_map_memory (
 
         count            = ImgParams.MemoryRegionsCount;
         bDmaMemoryMapped = 1;
+
         if (count >= HYP_MANAGER_MAX_MEMORY_REGIONS) {
           return E_NO_MEMORY;
         }
@@ -762,6 +767,7 @@ hyp_manager_validate_region (
   }
 
   hyp_log (HYP_LOG_ERROR, "hyp_manager_validate_region: Failed region not mapped\n");
+
   return FALSE;
 }
 
@@ -928,9 +934,11 @@ hyp_manager_handle_launch (
     tzbsp_smc_rsp_t  smc_rsp;
 
     hyp_enable_shm_bridge (&smc_rsp);
+
     if (!bSHMBridgeHypEnabled) {
       status = E_FAILURE;
       hyp_log (HYP_LOG_ERROR, "hyp_manager_tzapp_send: hyp_enable_shm_bridge status 0x%x\n", status);
+
       return status;
     }
   }

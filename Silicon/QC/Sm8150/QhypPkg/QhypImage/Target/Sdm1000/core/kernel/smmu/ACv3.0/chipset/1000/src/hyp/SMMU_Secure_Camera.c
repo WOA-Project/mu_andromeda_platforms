@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/1000/src/hyp/SMMU_Secure_Camera.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Secure camera and display SMMU support: switching camera and display masters
+  between secure and non-secure context banks, and the dynamic configuration
+  and GPU power-down syscalls.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -624,8 +628,10 @@ SMMUSecureModeSwitch (
         }
 
         SMMUHAL_GetSecureIDR0 (baseVirtAddr, &secIDR0);
+
         for (i = secIDR0.formatted.NUMSMRG - 1; i >= 0; i--) {
           SMMUHAL_GetSMRn (baseVirtAddr, i, &curSMR);
+
           if (curSMR.formatted.smr_type.type_exid0.VALID) {
             for (j = 0; j < (int)num_sids; j++) {
               if ((sid_list_copy[j] | SMMU_SMR_VALID) == curSMR.raw) {

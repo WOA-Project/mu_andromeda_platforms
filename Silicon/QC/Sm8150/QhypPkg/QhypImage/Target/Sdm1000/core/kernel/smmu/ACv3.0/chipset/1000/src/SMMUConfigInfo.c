@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/smmu/ACv3.0/chipset/1000/src/SMMUConfigInfo.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SMMU configuration access: device config entry lookup by SoC version, GPU
+  aperture and PRR programming, TLB and interrupt info tables, and TZ / SMMU
+  device ID mapping.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -14,9 +18,9 @@
 #define TCSR_SOC_HW_VERSION_ADDR  0x01FC8000u
 #define SOC_HW_VERSION_V2         0x60060200u /* smmuConfigInfoV2 from this version on */
 
-#define SMMU_GPU_CLOCK_ERR       14 /* SMMU_enable_clock / SMMU_disable_clock failure */
-#define GPU_APERTURE_REG_COUNT   4u
-#define GPU_APERTURE_ADDR_MASK   0xFFFFFu
+#define SMMU_GPU_CLOCK_ERR      14  /* SMMU_enable_clock / SMMU_disable_clock failure */
+#define GPU_APERTURE_REG_COUNT  4u
+#define GPU_APERTURE_ADDR_MASK  0xFFFFFu
 
 #define GPU_APERTURE_CNTL_LO_ADDR  0x02C60000u
 #define GPU_APERTURE_CNTL_HI_ADDR  0x02C60004u
@@ -214,8 +218,8 @@ validate_and_program_pair (
   s1cbaddr   = baseVirtAddr + SMMU_HAL_CTX_BANK0_OFFSET (baseVirtAddr) + s1cboffset;
 
   if ((cb_idx < first_s2cb_idx) && (reg_idx < GPU_APERTURE_REG_COUNT)) {
-    regaddr                                     = g_tzbsp_gpu_aperture_reg_map[reg_idx].reg_addr;
-    *(volatile uint32_t *)(uintptr_t)regaddr    = s1cbaddr & GPU_APERTURE_ADDR_MASK;
+    regaddr                                      = g_tzbsp_gpu_aperture_reg_map[reg_idx].reg_addr;
+    *(volatile uint32_t *)(uintptr_t)regaddr     = s1cbaddr & GPU_APERTURE_ADDR_MASK;
     g_tzbsp_gpu_aperture_reg_map[reg_idx].cb_idx = cb_idx;
   }
 }
@@ -283,6 +287,7 @@ SMMU_Program_GPU_PRR (
   *prr_cfg_reg_addr_hi = prr_base_addr_phys_hi;
 
   SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
+
   for (i = 0; i < idr1Val.formatted.NUMCB; i++) {
     SMMUHAL_GetACTLR (baseVirtAddr, i, &actlr);
     actlr.formatted.PRR_ENABLE = 1;

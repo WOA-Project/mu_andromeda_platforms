@@ -1,6 +1,9 @@
 /** @file
   QHYP port of ssg/securemsm/accesscontrol/cfg/1000/hyp/ACSHMRulesInfo.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  Access control SHM bridge rules: the rule hash table that validates shared
+  memory bridge requests.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

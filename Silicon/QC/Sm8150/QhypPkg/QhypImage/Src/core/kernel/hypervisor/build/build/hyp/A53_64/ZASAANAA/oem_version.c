@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/kernel/hypervisor/build/build/hyp/A53_64/ZASAANAA/oem_version.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  OEM image variant and version strings embedded in the image.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

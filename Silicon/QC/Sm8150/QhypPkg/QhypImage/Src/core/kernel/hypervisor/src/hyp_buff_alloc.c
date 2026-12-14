@@ -1,6 +1,11 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_buff_alloc.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Aligned buffer allocation on top of the hypervisor heap, and SHM bridge
+  buffers: allocations that are also registered with TZ as shared memory.
+
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -95,6 +100,7 @@ hyp_free_buffer_aligned (
  #endif
 
   len = size;
+
   if (!buffer || !size) {
     HYP_LOGN (HYP_LOG_FATAL, "buffer and/or size parameter cannot be NULL");
   }
@@ -106,6 +112,7 @@ hyp_free_buffer_aligned (
     shm_handle.flags  = 0;
     shm_handle.imp    = 0;
     teec_free_shared_memory_lane (&shm_handle);
+
     return;
   }
 
@@ -139,6 +146,7 @@ hyp_alloc_buffer_shm_bridge (
       shm.flags  = 0;
       shm.imp    = 0;
       teec_alloc_shared_memory_lane (0, &shm);
+
       return (uint64 *)shm.buffer;
     } else {
       //

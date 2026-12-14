@@ -39,12 +39,12 @@
 #define HAL_CLK_D_OFFS         0x10u
 
 /* DFS (per performance level register banks) */
-#define HAL_CLK_DFSR_OFFS          0x14u
-#define HAL_CLK_DFSR_ENABLE_VAL    0x21u
-#define HAL_CLK_PERF_CFG_OFFS      0x1Cu
-#define HAL_CLK_PERF_M_OFFS        0x5Cu
-#define HAL_CLK_PERF_N_OFFS        0x9Cu
-#define HAL_CLK_PERF_D_OFFS        0xDCu
+#define HAL_CLK_DFSR_OFFS        0x14u
+#define HAL_CLK_DFSR_ENABLE_VAL  0x21u
+#define HAL_CLK_PERF_CFG_OFFS    0x1Cu
+#define HAL_CLK_PERF_M_OFFS      0x5Cu
+#define HAL_CLK_PERF_N_OFFS      0x9Cu
+#define HAL_CLK_PERF_D_OFFS      0xDCu
 
 /* Power domain (GDSCR) */
 #define HAL_CLK_GDSCR_SW_COLLAPSE_FMSK  0x00000001u

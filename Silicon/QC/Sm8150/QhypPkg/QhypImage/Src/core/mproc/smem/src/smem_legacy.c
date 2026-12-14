@@ -468,5 +468,5 @@ smem_legacy_init (
   smem_legacy_map_generic_pages ();
 
   smem_legacy_info.smem_allocation_table = (volatile smem_legacy_allocation_table_type *)(smem_info.smem_base_addr +
-                                                                                         smem_legacy_get_offset (SMEM_ALLOCATION_TABLE));
+                                                                                          smem_legacy_get_offset (SMEM_ALLOCATION_TABLE));
 }

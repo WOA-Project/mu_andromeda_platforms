@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/platform/arch/arm/aarch64/lib/locks.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Spinlocks: init, obtain, release and ownership check.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -34,6 +36,7 @@ spinlock_init (
   }
 
   memset (lock, 0, sizeof (spinlock_t));
+
   return 0;
 }
 
@@ -54,17 +57,20 @@ spinlock_obtain (
   uintptr_t  lock_status;
 
   cpu_num = cpu_get_logical_cpu_num ();
+
   if (lock == NULL) {
     return SPINLOCK_E_OBTAIN_NULL;
   }
 
   lock_status = (uint32)(cpu_num + 1);
+
   do {
     while (__ldaxr ((uint64 *)&lock->lock)) {
     }
   } while (__stlxr (lock_status, (uint64 *)&lock->lock));
 
   __dmb (0xFu);
+
   return 0;
 }
 
@@ -87,6 +93,7 @@ spinlock_release (
   __dmb (0xFu);
   lock->lock = 0;
   __dmb (0xFu);
+
   return 0;
 }
 
@@ -103,5 +110,6 @@ spinlock_is_mine (
   uint32_t  me;
 
   me = cpu_get_logical_cpu_num ();
+
   return (lock != NULL) && ((me + 1) == (uint32)lock->lock);
 }

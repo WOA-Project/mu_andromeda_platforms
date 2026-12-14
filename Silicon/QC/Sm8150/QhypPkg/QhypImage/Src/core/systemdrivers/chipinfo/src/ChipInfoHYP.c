@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/systemdrivers/chipinfo/src/ChipInfoHYP.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  ChipInfo OS layer for the hypervisor: SMEM socinfo access and small helpers.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -107,5 +109,6 @@ ChipInfo_strcpy (
   }
 
   strlcpy (szDest, (uint8 *)szSrc, nDestLen);
+
   return szDest;
 }

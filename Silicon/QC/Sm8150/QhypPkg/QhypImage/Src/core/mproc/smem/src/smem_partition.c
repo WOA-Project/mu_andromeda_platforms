@@ -271,8 +271,8 @@ smem_part_alloc_ex (
     item_hdr->padding_header = SMEM_ROUND_UP (sizeof (smem_partition_allocation_header_type), info->size_cacheline) -
                                sizeof (smem_partition_allocation_header_type);
 
-    info->offset_free_cached           -= size_total;
-    info->header->offset_free_cached    = info->offset_free_cached;
+    info->offset_free_cached        -= size_total;
+    info->header->offset_free_cached = info->offset_free_cached;
     info->debug_info.num_alloc_cached++;
   } else {
     if (size_total > info->offset_mapped_cached - info->offset_free_uncached) {
@@ -295,8 +295,8 @@ smem_part_alloc_ex (
     item_hdr->padding_data   = padding_data;
     item_hdr->padding_header = 0;
 
-    info->offset_free_uncached         += size_total;
-    info->header->offset_free_uncached  = info->offset_free_uncached;
+    info->offset_free_uncached        += size_total;
+    info->header->offset_free_uncached = info->offset_free_uncached;
     info->debug_info.num_alloc_uncached++;
   }
 

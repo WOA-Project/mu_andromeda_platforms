@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/peripherals/src/npu/npu.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  NPU subsystem PIL callbacks: bring up, tear down and state change, the SID
+  mapping table and the firmware memory assignment.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -73,6 +76,7 @@ npu_pil_timeout_wait (
   )
 {
   busywait (1);
+
   if (usTimeWaited++ >= NPU_PIL_TIMEOUT_US) {
     HYP_LOGN (HYP_LOG_ERROR, "NPU PIL-Loader -- Timeout");
     return 1;
@@ -95,6 +99,7 @@ npu_sid_mapping_table_set_table_index (
 {
   NPU_REG (NPU_SID_TABLE_CTRL) = 0;
   usTimeWaited = 0;
+
   while (NPU_REG (NPU_SID_TABLE_CTRL) & 1) {
     if (npu_pil_timeout_wait ()) {
       return 1;
@@ -104,6 +109,7 @@ npu_sid_mapping_table_set_table_index (
   NPU_REG (NPU_SID_TABLE_INDEX) = index;
   NPU_REG (NPU_SID_TABLE_CTRL)  = 1;
   usTimeWaited                  = 0;
+
   while (!(NPU_REG (NPU_SID_TABLE_CTRL) & 1)) {
     if (npu_pil_timeout_wait ()) {
       return 1;
@@ -138,6 +144,7 @@ npu_bring_up (
 
   NPU_REG (NPU_CORE_CTRL) = 0;
   usTimeWaited = 0;
+
   while ((~NPU_REG (NPU_CORE_STATUS) & 3) != 0) {
     if ((ret = npu_pil_timeout_wait ()) != 0) {
       return ret;
@@ -146,6 +153,7 @@ npu_bring_up (
 
   NPU_REG (NPU_CORE_HALT_REQ) = 1;
   usTimeWaited                = 0;
+
   while (!(NPU_REG (NPU_CORE_HALT_REQ) & 1)) {
     if ((ret = npu_pil_timeout_wait ()) != 0) {
       return ret;
@@ -157,6 +165,7 @@ npu_bring_up (
   NPU_REG (NPU_CAL_CMD)              = 0x21;
   NPU_REG (NPU_SID_TABLE_CTRL) = 0;
   usTimeWaited = 0;
+
   while (NPU_REG (NPU_SID_TABLE_CTRL) & 1) {
     if ((ret = npu_pil_timeout_wait ()) != 0) {
       return ret;
@@ -200,6 +209,7 @@ npu_bring_up (
   NPU_REG (NPU_CAL_CMD)              = 0x20;
   NPU_REG (NPU_CAL_DMA_BASE)         = 1;
   usTimeWaited                       = 0;
+
   while (!(NPU_REG (NPU_CAL_DMA_STATUS) & (1u << 12))) {
     if ((ret = npu_pil_timeout_wait ()) != 0) {
       return ret;
@@ -210,6 +220,7 @@ npu_bring_up (
 
   NPU_REG (NPU_CORE_HALT_REQ) = 0;
   usTimeWaited = 0;
+
   while (NPU_REG (NPU_CORE_HALT_REQ) & 1) {
     if ((ret = npu_pil_timeout_wait ()) != 0) {
       return ret;
@@ -239,6 +250,7 @@ npu_tear_down (
 
   NPU_REG (NPU_CORE_HALT_REQ) = 1;
   usTimeWaited                = 0;
+
   while (!(NPU_REG (NPU_CORE_HALT_REQ) & 1)) {
     if (npu_pil_timeout_wait ()) {
       return 1;

@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/settings/kernel/iortlib/build/hyp/A53_64/ZASAANAA/1000_xml/stubs/1000_devcfg_stubs.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  IORT table blob for this target.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -175,7 +177,7 @@ IORT  IORT_TABLE_1000_hyp = {
       { .GSIV             = 0x80 }
     },
     .SIDMappings          = {
-      { .NumIDs           = 0x10, .OutputBase                 = 0xa0 }
+      { .NumIDs           = 0x10, .OutputBase                                 = 0xa0 }
     }
   },
   .NamedNodes_sdc2        = {
@@ -187,7 +189,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.SDC2",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                    = 0x6a0, .OutputReference= 0x30 }
+      { .NumIDs           = 1, .OutputBase                                       = 0x6a0, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_sdc4        = {
@@ -199,7 +201,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.SDC4",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                    = 0x6c0, .OutputReference= 0x30 }
+      { .NumIDs           = 1, .OutputBase                                       = 0x6c0, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_ufs         = {
@@ -211,9 +213,9 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.UFS0",
     .SIDMappings          = {
-      { .NumIDs           = 1,    .OutputBase                         = 0x2e0, .OutputReference = 0x30 },
-      { .InputBase        = 0x10, .NumIDs                             = 1,     .OutputBase      = 0x300, .OutputReference = 0x30},
-      { .InputBase        = 0x20, .NumIDs                             = 1,     .OutputReference = 0x30 }
+      { .NumIDs           = 1,    .OutputBase                                                     = 0x2e0, .OutputReference= 0x30 },
+      { .InputBase        = 0x10, .NumIDs                                                         = 1,     .OutputBase= 0x300, .OutputReference = 0x30 },
+      { .InputBase        = 0x20, .NumIDs                                                         = 1,     .OutputReference= 0x30 }
     }
   },
   .NamedNodes_pci0        = {
@@ -226,7 +228,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.PCI0",
     .SIDMappings          = {
-      { .NumIDs           = 0x80, .OutputBase                 = 0x1d80, .OutputReference= 0x30 }
+      { .NumIDs           = 0x80, .OutputBase                                 = 0x1d80, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_pci1        = {
@@ -239,7 +241,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.PCI1",
     .SIDMappings          = {
-      { .NumIDs           = 0x80, .OutputBase                 = 0x1e00, .OutputReference= 0x30 }
+      { .NumIDs           = 0x80, .OutputBase                                 = 0x1e00, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_usb3_0      = {
@@ -251,7 +253,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.USB3-0",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                    = 0x140, .OutputReference= 0x30 }
+      { .NumIDs           = 1, .OutputBase                                       = 0x140, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_usb3_1      = {
@@ -263,7 +265,7 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.USB3-1",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                    = 0x160, .OutputReference= 0x30 }
+      { .NumIDs           = 1, .OutputBase                                       = 0x160, .OutputReference= 0x30 }
     }
   },
   .NamedNodes_mdp         = {
@@ -275,14 +277,14 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.MDP",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                           = 0x800, .OutputReference= 0x30 },
-      { .InputBase        = 1, .NumIDs                               = 1,     .OutputBase = 0x820, .OutputReference = 0x30},
-      { .InputBase        = 2, .NumIDs                               = 1,     .OutputBase = 0x801, .OutputReference = 0x30},
-      { .InputBase        = 3, .NumIDs                               = 1,     .OutputBase = 0x821, .OutputReference = 0x30},
-      { .InputBase        = 4, .NumIDs                               = 1,     .OutputBase = 0xc00, .OutputReference = 0x30},
-      { .InputBase        = 5, .NumIDs                               = 1,     .OutputBase = 0xc20, .OutputReference = 0x30},
-      { .InputBase        = 6, .NumIDs                               = 1,     .OutputBase = 0xc01, .OutputReference = 0x30},
-      { .InputBase        = 7, .NumIDs                               = 1,     .OutputBase = 0xc21, .OutputReference = 0x30}
+      { .NumIDs           = 1, .OutputBase                                                         = 0x800, .OutputReference= 0x30 },
+      { .InputBase        = 1, .NumIDs                                                             = 1,     .OutputBase= 0x820, .OutputReference = 0x30 },
+      { .InputBase        = 2, .NumIDs                                                             = 1,     .OutputBase= 0x801, .OutputReference = 0x30 },
+      { .InputBase        = 3, .NumIDs                                                             = 1,     .OutputBase= 0x821, .OutputReference = 0x30 },
+      { .InputBase        = 4, .NumIDs                                                             = 1,     .OutputBase= 0xc00, .OutputReference = 0x30 },
+      { .InputBase        = 5, .NumIDs                                                             = 1,     .OutputBase= 0xc20, .OutputReference = 0x30 },
+      { .InputBase        = 6, .NumIDs                                                             = 1,     .OutputBase= 0xc01, .OutputReference = 0x30 },
+      { .InputBase        = 7, .NumIDs                                                             = 1,     .OutputBase= 0xc21, .OutputReference = 0x30 }
     }
   },
   .NamedNodes_qgp0        = {
@@ -294,8 +296,8 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.QGP0",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                            = 0x4c3, .OutputReference= 0x30 },
-      { .InputBase        = 1, .NumIDs                                = 1,     .OutputBase = 0x4d6, .OutputReference = 0x30}
+      { .NumIDs           = 1, .OutputBase                                                           = 0x4c3, .OutputReference= 0x30 },
+      { .InputBase        = 1, .NumIDs                                                               = 1,     .OutputBase= 0x4d6, .OutputReference = 0x30 }
     }
   },
   .NamedNodes_qgp1        = {
@@ -307,8 +309,8 @@ IORT  IORT_TABLE_1000_hyp = {
     .DeviceMemAddressSize = 0x24,
     .DevObjectName        = "\\_SB_.QGP1",
     .SIDMappings          = {
-      { .NumIDs           = 1, .OutputBase                            = 0x603, .OutputReference= 0x30 },
-      { .InputBase        = 1, .NumIDs                                = 1,     .OutputBase = 0x616, .OutputReference = 0x30}
+      { .NumIDs           = 1, .OutputBase                                                           = 0x603, .OutputReference= 0x30 },
+      { .InputBase        = 1, .NumIDs                                                               = 1,     .OutputBase= 0x616, .OutputReference = 0x30 }
     }
   }
 };

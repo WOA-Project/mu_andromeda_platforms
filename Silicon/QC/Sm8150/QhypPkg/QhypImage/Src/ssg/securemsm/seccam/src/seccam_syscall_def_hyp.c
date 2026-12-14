@@ -1,6 +1,8 @@
 /** @file
   QHYP port of ssg/securemsm/seccam/src/seccam_syscall_def_hyp.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  Syscall table entries for the camera PHY protection services.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

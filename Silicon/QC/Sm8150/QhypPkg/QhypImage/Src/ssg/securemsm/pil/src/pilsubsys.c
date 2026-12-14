@@ -12,6 +12,8 @@
   Peripherals without a PILSubsys are forwarded to the *_unsupported
   handlers.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -20,23 +22,23 @@
 //
 // Error codes.
 //
-#define PILSUBSYS_ERR_ADDR_OUT_OF_RANGE    0x300009
-#define PILSUBSYS_ERR_BRING_UP             0x30000F
-#define PILSUBSYS_ERR_TEAR_DOWN            0x300010
-#define PILSUBSYS_ERR_SET_STATE_STATE      0x300011
-#define PILSUBSYS_ERR_SET_STATE            0x300012
-#define PILSUBSYS_ERR_MEM_ASSIGN           0x300013
-#define PILSUBSYS_ERR_RESET                0x300014
-#define PILSUBSYS_ERR_MEM_AREA_STATE       0x300015
-#define PILSUBSYS_ERR_MEM_AREA_OVERLAP     0x300016
-#define PILSUBSYS_ERR_AUTH_RESET_STATE     0x300017
-#define PILSUBSYS_ERR_SET_STATE_ARG        0x300018
-#define PILSUBSYS_ERR_MEM_AREA_ARG         0x300019
-#define PILSUBSYS_ERR_UNLOCK_ARG           0x30001A
-#define PILSUBSYS_ERR_INIT_IMAGE_ARG       0x30001B
-#define PILSUBSYS_ERR_AUTH_RESET_ARG       0x30001C
-#define PILSUBSYS_ERR_SOURCE_RANGE         0x300033
-#define PILSUBSYS_ERR_NOT_SUPPORTED        0x300040
+#define PILSUBSYS_ERR_ADDR_OUT_OF_RANGE  0x300009
+#define PILSUBSYS_ERR_BRING_UP           0x30000F
+#define PILSUBSYS_ERR_TEAR_DOWN          0x300010
+#define PILSUBSYS_ERR_SET_STATE_STATE    0x300011
+#define PILSUBSYS_ERR_SET_STATE          0x300012
+#define PILSUBSYS_ERR_MEM_ASSIGN         0x300013
+#define PILSUBSYS_ERR_RESET              0x300014
+#define PILSUBSYS_ERR_MEM_AREA_STATE     0x300015
+#define PILSUBSYS_ERR_MEM_AREA_OVERLAP   0x300016
+#define PILSUBSYS_ERR_AUTH_RESET_STATE   0x300017
+#define PILSUBSYS_ERR_SET_STATE_ARG      0x300018
+#define PILSUBSYS_ERR_MEM_AREA_ARG       0x300019
+#define PILSUBSYS_ERR_UNLOCK_ARG         0x30001A
+#define PILSUBSYS_ERR_INIT_IMAGE_ARG     0x30001B
+#define PILSUBSYS_ERR_AUTH_RESET_ARG     0x30001C
+#define PILSUBSYS_ERR_SOURCE_RANGE       0x300033
+#define PILSUBSYS_ERR_NOT_SUPPORTED      0x300040
 
 //
 // Log an error with the name of the reporting function.
@@ -109,6 +111,7 @@ pil_is_subsystem_supported (
 {
   if (proc < TZ_PIL_AUTH_UNSUPPORTED_PROC) {
     pil_register_subsys ((tz_pil_proc_e_type)proc);
+
     if (pil_subsys_list[proc] != NULL) {
       return 0;
     }
@@ -293,6 +296,7 @@ PILSubsys_setState (
   if (me->state_vars.state != PILSUBSYS_STATE_RUNNING) {
     ret = PILSUBSYS_ERR_SET_STATE_STATE;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -300,6 +304,7 @@ PILSubsys_setState (
     if (me->cfg.subsys_set_state (me, state) != 0) {
       ret = PILSUBSYS_ERR_SET_STATE;
       PILSUBSYS_LOG_ERR (ret);
+
       return ret;
     }
   }
@@ -327,6 +332,7 @@ pil_set_state_api_ns (
   } else if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
     ret = PILSUBSYS_ERR_SET_STATE_ARG;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -367,6 +373,7 @@ pil_mem_area_api_ns (
   {
     ret = PILSUBSYS_ERR_MEM_AREA_ARG;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -464,6 +471,7 @@ pil_unlock_area_api_ns (
   if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
     ret = PILSUBSYS_ERR_UNLOCK_ARG;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -498,6 +506,7 @@ PILSubsys_tearDown (
     if (me->cfg.subsys_tear_down (me) != 0) {
       ret = PILSUBSYS_ERR_TEAR_DOWN;
       PILSUBSYS_LOG_ERR (ret);
+
       return ret;
     }
   }
@@ -540,6 +549,7 @@ PILSubsys_dtor (
   }
 
   secure_memset (&subsys->state_vars, 0, sizeof (subsys->state_vars));
+
   return PIL_dtor (&subsys->parent);
 }
 
@@ -636,6 +646,7 @@ pil_init_image_api_ns (
   {
     ret = PILSUBSYS_ERR_INIT_IMAGE_ARG;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -672,6 +683,7 @@ PILSubsys_bringUp (
     if (me->cfg.subsys_bring_up (me) != 0) {
       ret = PILSUBSYS_ERR_BRING_UP;
       PILSUBSYS_LOG_ERR (ret);
+
       return ret;
     }
   }
@@ -737,6 +749,7 @@ PILSubsys_authReset (
   }
 
   subsys->state_vars.state = PILSUBSYS_STATE_RUNNING;
+
   return 0;
 
 Error:
@@ -761,6 +774,7 @@ pil_auth_reset_api_ns (
   if (proc >= TZ_PIL_AUTH_UNSUPPORTED_PROC) {
     ret = PILSUBSYS_ERR_AUTH_RESET_ARG;
     PILSUBSYS_LOG_ERR (ret);
+
     return ret;
   }
 
@@ -822,6 +836,7 @@ PILSubsys_memAssign (
     if (me->cfg.subsys_map (me, to) != 0) {
       ret = PILSUBSYS_ERR_MEM_ASSIGN;
       PILSUBSYS_LOG_ERR (ret);
+
       return ret;
     }
   } else {
@@ -832,6 +847,7 @@ PILSubsys_memAssign (
   }
 
   me->state_vars.mem_owner = to;
+
   return 0;
 }
 
@@ -858,6 +874,7 @@ PILSourceNS_getData (
     uintptr_t  offset_addr;
 
     base = (uintptr_t)me->ptr;
+
     if ((~offset < size) ||
         ((offset + size) > ~base))
     {

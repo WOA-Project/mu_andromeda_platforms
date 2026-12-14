@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/pmic/spmi/src/core/hal/SpmiHal.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  SPMI HAL initialization.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

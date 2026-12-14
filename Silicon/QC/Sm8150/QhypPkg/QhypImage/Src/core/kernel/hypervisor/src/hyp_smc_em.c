@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_smc_em.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Syscall that sets the stage 2 fatal fault flag (hyp_s2_fatal_flag), accepted
+  only when TZ reports the S2 no-op bit in its secure state.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

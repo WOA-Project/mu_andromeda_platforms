@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/dal/framework/sys/src/DALDevice.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  DAL device framework: attach and detach of DAL devices by numeric or string
+  ID, plus the DAL system driver's own device interface.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -16,9 +19,9 @@
 //
 // Status codes used here (stock values).
 //
-#define DAL_SUCCESS                  0
-#define DAL_ERROR                    (-1)
-#define DAL_ERROR_DEVICE_NOT_FOUND   (-82)
+#define DAL_SUCCESS                 0
+#define DAL_ERROR                   (-1)
+#define DAL_ERROR_DEVICE_NOT_FOUND  (-82)
 
 //
 // Interface versions differing in the major (upper 16 bit) part are

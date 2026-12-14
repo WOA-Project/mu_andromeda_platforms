@@ -83,6 +83,7 @@ hyp_populate_table_entries (
 
   ipa          = (const hyp_ipa_info_unaligned_t *)IPAinfo;
   secure_table = hyp_adsp_secure_channel_pointer;
+
   for (i = 0; i < num_entries; i++) {
     slot    = index_array[i];
     address = ipa[i].IPAaddr;
@@ -175,16 +176,19 @@ hyp_add_shared_heap_entry (
   free_slots  = __builtin_alloca (sizeof (uint32) * (uint32)num_entries);
 
   hyp_mutex_lock ((uint32 *)&adsp_table_mutex.lock);
+
   if ((uint32)num_entries) {
     entry        = 0;
     next_slot    = 0;
     found        = 0;
     secure_table = hyp_adsp_secure_channel_pointer;
+
     while (1) {
       if (next_slot < ADSP_TABLE_SLOTS) {
         slot = next_slot;
         while (secure_table[slot].address || secure_table[slot].size) {
           ++slot;
+
           if (slot >= ADSP_TABLE_SLOTS) {
             next_slot = slot;
             goto NextEntry;
@@ -204,6 +208,7 @@ hyp_add_shared_heap_entry (
 
 NextEntry:
       ++entry;
+
       if (entry >= num_entries) {
         goto CheckFound;
       }
@@ -267,6 +272,7 @@ hyp_remove_shared_heap_entry (
   secure_table = hyp_adsp_secure_channel_pointer;
   removed      = 0;
   slot         = 0;
+
   do {
     if ((uint32)num_entries) {
       //
@@ -275,6 +281,7 @@ hyp_remove_shared_heap_entry (
       secure_entry = &secure_table[slot];
       for (i = 0; secure_entry->address != ipa[i].IPAaddr || secure_entry->size != ipa[i].IPAsize; ) {
         ++i;
+
         if (i >= num_entries) {
           goto NextSlot;
         }

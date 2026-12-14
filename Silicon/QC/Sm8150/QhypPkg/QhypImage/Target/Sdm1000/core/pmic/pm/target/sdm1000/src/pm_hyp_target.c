@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/pmic/pm/target/sdm1000/src/pm_hyp_target.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  PMIC ship mode data for this target.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

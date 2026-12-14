@@ -12,9 +12,9 @@
 //
 // Version words in the static allocation header.
 //
-#define SMEM_MAJOR_VERSION_MASK        0xFFFF0000u
-#define SMEM_LEGACY_VERSION_ID         0x000B0000u
-#define SMEM_VERSION_ID                0x000C0000u
+#define SMEM_MAJOR_VERSION_MASK  0xFFFF0000u
+#define SMEM_LEGACY_VERSION_ID   0x000B0000u
+#define SMEM_VERSION_ID          0x000C0000u
 
 //
 // Data
@@ -202,12 +202,13 @@ smem_version_set (
     return FALSE;
   }
 
-  my_version                                  = version & mask;
+  my_version                                   = version & mask;
   version_array[SMEM_VERSION_THIS_HOST_INDEX] |= my_version;
 
   smem_os_mem_barrier ();
 
   match = TRUE;
+
   for (idx = 0; idx < SMEM_VERSION_INFO_SIZE; idx++) {
     other_version = version_array[idx] & mask;
     if ((other_version != 0) && (other_version != my_version)) {

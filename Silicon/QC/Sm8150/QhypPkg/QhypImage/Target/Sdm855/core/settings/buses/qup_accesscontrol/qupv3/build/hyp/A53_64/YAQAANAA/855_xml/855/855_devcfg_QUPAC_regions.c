@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/YAQAANAA/855_xml/855/855_devcfg_QUPAC_regions.c (SM8150 hyp.elf, TZ.XF.5.2.2): data only.
 
+  QUP v3 access control regions: the register regions and internal SIDs of
+  each serial engine.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

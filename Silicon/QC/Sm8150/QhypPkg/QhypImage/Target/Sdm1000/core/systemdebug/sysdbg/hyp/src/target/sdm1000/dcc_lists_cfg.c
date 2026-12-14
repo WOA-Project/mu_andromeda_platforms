@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/systemdebug/sysdbg/hyp/src/target/sdm1000/dcc_lists_cfg.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  DCC linked-list configuration and lock register offsets.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

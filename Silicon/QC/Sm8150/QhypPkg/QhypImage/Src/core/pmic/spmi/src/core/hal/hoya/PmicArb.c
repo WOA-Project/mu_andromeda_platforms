@@ -15,11 +15,11 @@
 
 #include <Qhyp/QhypInternal.h>
 
-#define PMIC_ARB_INVALID_IDX      0x200
-#define PMIC_ARB_INVALID_SID      0x10
-#define PMIC_ARB_INVALID_OWNER    0x10
-#define PMIC_ARB_INVALID_VRM_ID   0x100
-#define PMIC_ARB_MAX_PERIPHS      256
+#define PMIC_ARB_INVALID_IDX     0x200
+#define PMIC_ARB_INVALID_SID     0x10
+#define PMIC_ARB_INVALID_OWNER   0x10
+#define PMIC_ARB_INVALID_VRM_ID  0x100
+#define PMIC_ARB_MAX_PERIPHS     256
 
 #define SPMI_MAX_SLAVE_ID         15
 #define SPMI_MAX_TRANSACTION_LEN  8
@@ -33,15 +33,15 @@
 #define SPMI_HWIO_IN(Addr)        (*(volatile uint32 *)(Addr))
 #define SPMI_HWIO_OUT(Addr, Val)  (*(volatile uint32 *)(Addr) = (Val))
 
-#define HWIO_PMIC_ARB_SPMI_PIC_IRQ_STATUS0_ADDR(b)      ((b) + 0x01410000)
-#define HWIO_SPMI_GENI_CTRL_ADDR(b)                     ((b) + 0x0140A028)
-#define HWIO_SPMI_GENI_STATUS_ADDR(b)                   ((b) + 0x0140A02C)
-#define HWIO_SPMI_PERIPHn_2OWNER_TABLE_REG_ADDR(b, n)   ((b) + 0x0140A700 + (4u * (n)))
-#define HWIO_PMIC_ARB_REG_CHNLn_ADDR(b, n)              ((b) + 0x01440900 + (4u * (n)))
-#define HWIO_PMIC_ARB_REG_VRMn_ADDR(b, n)               ((b) + 0x01442300 + (4u * (n)))
+#define HWIO_PMIC_ARB_SPMI_PIC_IRQ_STATUS0_ADDR(b)     ((b) + 0x01410000)
+#define HWIO_SPMI_GENI_CTRL_ADDR(b)                    ((b) + 0x0140A028)
+#define HWIO_SPMI_GENI_STATUS_ADDR(b)                  ((b) + 0x0140A02C)
+#define HWIO_SPMI_PERIPHn_2OWNER_TABLE_REG_ADDR(b, n)  ((b) + 0x0140A700 + (4u * (n)))
+#define HWIO_PMIC_ARB_REG_CHNLn_ADDR(b, n)             ((b) + 0x01440900 + (4u * (n)))
+#define HWIO_PMIC_ARB_REG_VRMn_ADDR(b, n)              ((b) + 0x01442300 + (4u * (n)))
 
-#define HWIO_PMIC_ARB_CHNLn_ADDR(b, n)                  ((b) + 0x01600000 + (0x10000u * (n)))
-#define HWIO_PMIC_ARB_OBSq_CHNLn_ADDR(b, q, n)          ((b) + 0x03600000 + (0x10000u * (q)) + (0x80u * (n)))
+#define HWIO_PMIC_ARB_CHNLn_ADDR(b, n)          ((b) + 0x01600000 + (0x10000u * (n)))
+#define HWIO_PMIC_ARB_OBSq_CHNLn_ADDR(b, q, n)  ((b) + 0x03600000 + (0x10000u * (q)) + (0x80u * (n)))
 
 #define PMIC_ARB_CMD_OFFSET     0x00
 #define PMIC_ARB_STATUS_OFFSET  0x08
@@ -51,18 +51,18 @@
 #define PMIC_ARB_RDATA1_OFFSET  0x1C
 
 #define PMIC_ARB_REG_CHNL_IRQ_OWNER_SHFT  24
-#define PMIC_ARB_REG_CHNL_SID(r)          (((r) >> 16) & 0xF)
-#define PMIC_ARB_REG_CHNL_ADDRESS(r)      (((r) >> 8) & 0xFF)
-#define PMIC_ARB_PERIPH_2OWNER_BMSK       0xF
+#define PMIC_ARB_REG_CHNL_SID(r)      (((r) >> 16) & 0xF)
+#define PMIC_ARB_REG_CHNL_ADDRESS(r)  (((r) >> 8) & 0xFF)
+#define PMIC_ARB_PERIPH_2OWNER_BMSK  0xF
 
-#define PMIC_ARB_STATUS_DONE_BMSK         0x1
-#define PMIC_ARB_STATUS_FAILURE_BMSK      0x2
-#define PMIC_ARB_STATUS_DENIED_BMSK       0x4
-#define PMIC_ARB_STATUS_DROPPED_BMSK      0x8
+#define PMIC_ARB_STATUS_DONE_BMSK     0x1
+#define PMIC_ARB_STATUS_FAILURE_BMSK  0x2
+#define PMIC_ARB_STATUS_DENIED_BMSK   0x4
+#define PMIC_ARB_STATUS_DROPPED_BMSK  0x8
 
-#define PMIC_ARB_CMD_OPCODE_SHFT          27
-#define PMIC_ARB_CMD_PRIORITY_SHFT        26
-#define PMIC_ARB_CMD_ADDRESS_SHFT         4
+#define PMIC_ARB_CMD_OPCODE_SHFT    27
+#define PMIC_ARB_CMD_PRIORITY_SHFT  26
+#define PMIC_ARB_CMD_ADDRESS_SHFT   4
 
 #define SPMI_GENI_CTRL_M_GENI_DISABLE_BMSK  0x1
 

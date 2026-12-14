@@ -179,6 +179,7 @@ ACAssignCompareWithRule (
   }
 
   eRetVal = AC_SUCCESS;
+
   return eRetVal;
 }
 
@@ -254,6 +255,7 @@ ACSHMCompareWithRule (
   }
 
   eRetVal = AC_SUCCESS;
+
   return eRetVal;
 }
 

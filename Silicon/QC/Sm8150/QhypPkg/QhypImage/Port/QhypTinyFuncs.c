@@ -2,6 +2,8 @@
   Data with no stock compile unit to live in: the asm-owned words at the
   start of Image$$HYP_RW (SC8180X hyp.elf, TZ.XF.5.7).
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

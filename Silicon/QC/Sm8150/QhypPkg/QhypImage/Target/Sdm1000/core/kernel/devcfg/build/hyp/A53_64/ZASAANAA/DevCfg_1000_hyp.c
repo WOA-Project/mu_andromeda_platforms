@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/devcfg/build/hyp/A53_64/ZASAANAA/DevCfg_1000_hyp.c (SC8180X hyp.elf, TZ.XF.5.7): data only.
 
+  In-image SoC device configuration: the DAL property blob, its structure
+  pointers and the driver list.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

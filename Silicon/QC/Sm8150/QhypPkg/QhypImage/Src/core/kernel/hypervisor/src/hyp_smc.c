@@ -6,6 +6,8 @@
   syscall table with its indirect parameter buffers, and forwarding of
   everything else to TZ. Also holds the syscalls hyp_smc.c registers itself.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -14,99 +16,99 @@
 //
 // SMC function ID fields.
 //
-#define SMC_FAST_CALL                   0x80000000u
-#define SMC_64                          0x40000000u
-#define SMC_OWNER_ID(id)                (((id) >> 24) & 0x3F)
-#define SMC_RESERVED_FIELD(id)          (((id) >> 16) & 0xFF)
-#define SMC_OWNER_ID_MASK               0x3F000000u
-#define SMC_FUNC_ID_MASK                0x0000FFFFu
-#define SMC_APP_ID_MASK                 0x000000FFu
-#define SMC_TRUSTED_APP_OWNER_MASK      0x3E000000u
-#define SMC_TRUSTED_APP_OWNER_ID        0x30000000u
-#define SMC_RESERVED_FIELD_TRUSTED_OS   0xFF
-#define SMC_ID_MASK                     0x3FFFFFFFu
-#define SMC_HYPX_ID_MASK                0xFFFFFF00u
-#define SMC_PARAM_ID_NARGS(param_id)    ((param_id) & 0xF)
-#define SMC_MAX_NARGS                   10
-#define SMC_MAX_REG_ARGS                4
+#define SMC_FAST_CALL  0x80000000u
+#define SMC_64         0x40000000u
+#define SMC_OWNER_ID(id)        (((id) >> 24) & 0x3F)
+#define SMC_RESERVED_FIELD(id)  (((id) >> 16) & 0xFF)
+#define SMC_OWNER_ID_MASK              0x3F000000u
+#define SMC_FUNC_ID_MASK               0x0000FFFFu
+#define SMC_APP_ID_MASK                0x000000FFu
+#define SMC_TRUSTED_APP_OWNER_MASK     0x3E000000u
+#define SMC_TRUSTED_APP_OWNER_ID       0x30000000u
+#define SMC_RESERVED_FIELD_TRUSTED_OS  0xFF
+#define SMC_ID_MASK                    0x3FFFFFFFu
+#define SMC_HYPX_ID_MASK               0xFFFFFF00u
+#define SMC_PARAM_ID_NARGS(param_id)  ((param_id) & 0xF)
+#define SMC_MAX_NARGS     10
+#define SMC_MAX_REG_ARGS  4
 
-#define SMC_OWNER_ARM                   0
-#define SMC_OWNER_OEM                   3
-#define SMC_OWNER_STANDARD              4
-#define SMC_OWNER_TRUSTED_OS_START      50
-#define SMC_OWNER_TRUSTED_OS_END        63
+#define SMC_OWNER_ARM               0
+#define SMC_OWNER_OEM               3
+#define SMC_OWNER_STANDARD          4
+#define SMC_OWNER_TRUSTED_OS_START  50
+#define SMC_OWNER_TRUSTED_OS_END    63
 
-#define SMC_OEM_FUNC_IMAGE_MANAGER      1
+#define SMC_OEM_FUNC_IMAGE_MANAGER  1
 
 //
 // hyp_make_smc arguments.
 //
-#define HYP_SMC_PARAM_ID_RSP            0x80000000u   // A response buffer follows the arguments.
-#define HYP_SMC_AVMID_NONE              0x7FFFFFFFu
-#define HYP_SMC_AARCH64                 1u
-#define HYP_SMC_FASTCALL                1u
+#define HYP_SMC_PARAM_ID_RSP  0x80000000u             // A response buffer follows the arguments.
+#define HYP_SMC_AVMID_NONE    0x7FFFFFFFu
+#define HYP_SMC_AARCH64       1u
+#define HYP_SMC_FASTCALL      1u
 
 //
 // TZ syscalls.
 //
-#define TZ_RPM_HALT_XPU_UNLOCK_ID       0x0200030Fu
-#define TZ_RPM_HALT_SUPPORTED_ID        0x02000310u
-#define TZ_INFO_IS_SVC_AVAILABLE_ID     0x02000601u
-#define TZ_INFO_GET_FEATURE_VERSION_ID  0x02000603u
-#define TZ_APPS_REGION_NOTIFICATION_ID  0x32000105u
+#define TZ_RPM_HALT_XPU_UNLOCK_ID             0x0200030Fu
+#define TZ_RPM_HALT_SUPPORTED_ID              0x02000310u
+#define TZ_INFO_IS_SVC_AVAILABLE_ID           0x02000601u
+#define TZ_INFO_GET_FEATURE_VERSION_ID        0x02000603u
+#define TZ_APPS_REGION_NOTIFICATION_ID        0x32000105u
 #define TZ_APPS_REGION_NOTIFICATION_PARAM_ID  0x22u
 
 //
 // TZ feature whose version query answers SMC_ERR_BUSY while TZ is busy.
 //
-#define TZ_BUSY_QUERY_FEATURE           10
+#define TZ_BUSY_QUERY_FEATURE  10
 
 //
 // PSCI (owner 4) function IDs, without the call type bits.
 //
-#define PSCI_VERSION_ID                 0x04000000u
-#define PSCI_CPU_SUSPEND_ID             0x04000001u
-#define PSCI_CPU_OFF_ID                 0x04000002u
-#define PSCI_CPU_ON_ID                  0x04000003u
-#define PSCI_FEATURES_ID                0x0400000Au
-#define PSCI_CPU_FREEZE_ID              0x0400000Bu
-#define PSCI_CPU_DEFAULT_SUSPEND_ID     0x0400000Cu
-#define PSCI_POWER_WFI_ID               0x04000021u
+#define PSCI_VERSION_ID              0x04000000u
+#define PSCI_CPU_SUSPEND_ID          0x04000001u
+#define PSCI_CPU_OFF_ID              0x04000002u
+#define PSCI_CPU_ON_ID               0x04000003u
+#define PSCI_FEATURES_ID             0x0400000Au
+#define PSCI_CPU_FREEZE_ID           0x0400000Bu
+#define PSCI_CPU_DEFAULT_SUSPEND_ID  0x0400000Cu
+#define PSCI_POWER_WFI_ID            0x04000021u
 
 //
 // SMCCC Arm architecture calls.
 //
-#define SMCCC_VERSION_ID                0x80000000u
-#define SMCCC_ARCH_FEATURES_ID          0x80000001u
-#define SMCCC_ARCH_WORKAROUND_2_ID      0x80007FFFu
-#define SMCCC_ARCH_WORKAROUND_1_ID      0x80008000u
-#define SMCCC_VERSION_1_1               0x10001
-#define SMCCC_SUCCESS                   0
-#define SMCCC_NOT_REQUIRED              (-2)
+#define SMCCC_VERSION_ID            0x80000000u
+#define SMCCC_ARCH_FEATURES_ID      0x80000001u
+#define SMCCC_ARCH_WORKAROUND_2_ID  0x80007FFFu
+#define SMCCC_ARCH_WORKAROUND_1_ID  0x80008000u
+#define SMCCC_VERSION_1_1           0x10001
+#define SMCCC_SUCCESS               0
+#define SMCCC_NOT_REQUIRED          (-2)
 
 //
 // Hypervisor memory map of the RPM regions handed to HLOS.
 //
-#define RPM_CODE_RAM_BASE               0x00200000
-#define RPM_CODE_RAM_SIZE               0x00028000
-#define RPM_DATA_RAM_BASE               0x00290000
-#define RPM_DATA_RAM_SIZE               0x00014000
-#define RPM_MSG_RAM_BASE                0x00778000
-#define RPM_MSG_RAM_SIZE                0x00006000
+#define RPM_CODE_RAM_BASE  0x00200000
+#define RPM_CODE_RAM_SIZE  0x00028000
+#define RPM_DATA_RAM_BASE  0x00290000
+#define RPM_DATA_RAM_SIZE  0x00014000
+#define RPM_MSG_RAM_BASE   0x00778000
+#define RPM_MSG_RAM_SIZE   0x00006000
 
 //
 // Saved EL1 register frames on the percore stack (see Hypx_read_write_reg).
 //
-#define HYPX_REG_FIRST                  4
-#define HYPX_REG_LAST                   30
-#define HYPX_REG_FIRST_CALLEE_SAVED     18
-#define HYPX_GPREGS_FRAME_OFFSET        0x70
-#define HYP_DYNAMIC_STACK_SIZE          0x2000
+#define HYPX_REG_FIRST               4
+#define HYPX_REG_LAST                30
+#define HYPX_REG_FIRST_CALLEE_SAVED  18
+#define HYPX_GPREGS_FRAME_OFFSET     0x70
+#define HYP_DYNAMIC_STACK_SIZE       0x2000
 
 //
 // Indirect parameter buffer: arguments 4..10 (7 registers).
 //
-#define SMC_INDIRECT_PARAM_COUNT        7
+#define SMC_INDIRECT_PARAM_COUNT  7
 
 //
 // Data
@@ -208,6 +210,7 @@ Hypx_read_write_reg (
   }
 
   reg_to_modify = (uint64 *)hyp_get_percore_stack (hyp_current_cpu ());
+
   if (reg_index < HYPX_REG_FIRST_CALLEE_SAVED) {
     reg_to_modify = (uint64 *)((uint8 *)reg_to_modify + HYPX_GPREGS_FRAME_OFFSET) + (reg_index - HYPX_REG_FIRST);
   } else {
@@ -433,6 +436,7 @@ smc_is_svc_avail (
   }
 
   rsp->data[0] = 1;
+
   return 0;
 }
 

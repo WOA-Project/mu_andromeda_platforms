@@ -95,7 +95,7 @@ ACIsDeviceMemoryRange (
   for (i = 0; i < ACDeviceMemoryMapSize; i++) {
     if (ACDeviceMemoryMap[i].valid == TRUE) {
       if (  AC_MAX (ACDeviceMemoryMap[i].start, uAddress)
-         < AC_MIN (ACDeviceMemoryMap[i].start + ACDeviceMemoryMap[i].size, uAddress + uSize))
+            < AC_MIN (ACDeviceMemoryMap[i].start + ACDeviceMemoryMap[i].size, uAddress + uSize))
       {
         if (  (ACDeviceMemoryMap[i].start <= uAddress)
            && (ACDeviceMemoryMap[i].start + ACDeviceMemoryMap[i].size >= uAddress + uSize))

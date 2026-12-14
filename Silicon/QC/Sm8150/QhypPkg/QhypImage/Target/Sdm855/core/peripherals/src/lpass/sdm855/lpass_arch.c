@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/lpass/sdm855/lpass_arch.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Audio DSP (LPASS) boot address programming.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 

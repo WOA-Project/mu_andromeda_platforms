@@ -110,6 +110,7 @@ pil_is_contiguous_elf (
       uint64_t    compare_address;
 
       ElfFile_getSegmentInfo (ef, i, &seg);
+
       if (!pil_is_valid_segment (&seg)) {
         continue;
       }

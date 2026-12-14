@@ -1,6 +1,8 @@
 /** @file
   QHYP port of core/peripherals/src/cdsp/sdm855/cdsp.c (SM8150 hyp.elf, TZ.XF.5.2.2).
 
+  Compute DSP (CDSP) subsystem: bring up and tear down callbacks for PIL.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -65,9 +67,11 @@ cdsp_bring_up (
 
   entry     = PILSubsys_getELF (subsys)->entry;
   MemOffset = PILSubsys_getMemOffset (subsys);
+
   if (Clock_SetupProcessor (CLOCK_PROCESSOR_TURING)) {
     ((volatile uint32 *)0x8009000ULL)[777220] = ((uint32)(MemOffset + entry) >> 4) & 0xFFFFFF0;
     __dsb (0xFu);
+
     if (Clock_EnableProcessor (CLOCK_PROCESSOR_TURING)) {
       cdsp_reset_shared_channel ();
       return 0;
@@ -92,5 +96,6 @@ cdsp_tear_down (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "%s ClockReset failed", "cdsp_tear_down");
+
   return 1;
 }

@@ -10,6 +10,8 @@
   aligned, physically contiguous entries with identical attributes carries
   the contiguous hint; map_block keeps the hint up to date.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -18,19 +20,19 @@
 //
 // Table geometry.
 //
-#define LPAE_PT_ENTRIES          512
-#define LPAE_PT_INDEX_MASK       0x1FF
-#define LPAE_CONTIG_ENTRIES      16
-#define LPAE_PAGE_SIZE           0x1000
-#define LPAE_PAGE_SHIFT          12
-#define LPAE_PAGE_OFFSET_MASK    0xFFF
-#define LPAE_SIZE_1GB            0x40000000
-#define LPAE_SIZE_2MB            0x200000
-#define LPAE_SIZE_4KB            0x1000
-#define LPAE_INPUT_BIT_SIZE_MAX  39
-#define LPAE_OUTPUT_BIT_SIZE_MAX 40
-#define LPAE_START_LEVEL         1
-#define LPAE_MAX_MMUS            8
+#define LPAE_PT_ENTRIES           512
+#define LPAE_PT_INDEX_MASK        0x1FF
+#define LPAE_CONTIG_ENTRIES       16
+#define LPAE_PAGE_SIZE            0x1000
+#define LPAE_PAGE_SHIFT           12
+#define LPAE_PAGE_OFFSET_MASK     0xFFF
+#define LPAE_SIZE_1GB             0x40000000
+#define LPAE_SIZE_2MB             0x200000
+#define LPAE_SIZE_4KB             0x1000
+#define LPAE_INPUT_BIT_SIZE_MAX   39
+#define LPAE_OUTPUT_BIT_SIZE_MAX  40
+#define LPAE_START_LEVEL          1
+#define LPAE_MAX_MMUS             8
 
 //
 // Page table memory pool: one bit per 4 KB table, MSB first.
@@ -250,6 +252,7 @@ alloc_pt_memory (
     }
 
     pt_mem_alloc_mask[i] |= 1 << (31 - lead_zero_cnt);
+
     return (pt_entry_t *)((uint8 *)pt_mem_pool + ((uintnt)idx << LPAE_PAGE_SHIFT));
   }
 
@@ -293,6 +296,7 @@ LPAE_Init (
   env_cache_clean    = cache_clean;
 
   memset (pt_context, 0, sizeof (pt_context));
+
   return E_SUCCESS;
 }
 
@@ -335,6 +339,7 @@ LPAE_InitPT (
   pt_context[pt_name].attr.start_level     = LPAE_START_LEVEL;
   pt_context[pt_name].attr.granule_size    = 0;
   pt_context[pt_name].mutex                = pt_mutex;
+
   return E_SUCCESS;
 }
 
@@ -512,6 +517,7 @@ LPAE_Map (
   pre_update (p_context);
 
   ret = E_SUCCESS;
+
   while (mem_attr.size != 0) {
     pt_level_t  req_pt_level;
     uint64_t    blk_inc;
@@ -745,6 +751,7 @@ map_block (
 
   pt_base  = (pt_entry_t *)p_context->attr.pt_base;
   pt_level = PT_LEVEL_1GB;
+
   do {
     unsigned int  pt_group_index;
     pt_entry_t    *p_entry;
@@ -826,6 +833,7 @@ map_block (
           entry_type     = replaced_entry & LPAE_DESC_TYPE_MASK;
 
           set_entry (&p_entry[i], output_addr + (i << LPAE_level_bitlen_list[pt_level]), p_attr, contiguous, pt_level);
+
           if (cache_clean != NULL) {
             cache_clean (&p_entry[i], sizeof (pt_entry_t));
           }
@@ -988,6 +996,7 @@ LPAE_Unmap (
   pre_update (p_context);
 
   ret = E_SUCCESS;
+
   while (mem_attr.size != 0) {
     pt_level_t  req_pt_level;
 
@@ -1107,6 +1116,7 @@ get_map_status (
 
   pt_index              = (start_addr >> LPAE_level_bitlen_list[pt_level]) & LPAE_PT_INDEX_MASK;
   next_entry_start_addr = ((start_addr >> LPAE_level_bitlen_list[pt_level]) + 1) << LPAE_level_bitlen_list[pt_level];
+
   do {
     pt_entry_t    *p_entry;
     unsigned int  entry_type;
@@ -1272,6 +1282,7 @@ decodeStage1PTAttr (
   }
 
   pOutMapAttr->shareAttr = pInMapAttr->lower_block_attr.S1.SH;
+
   return E_SUCCESS;
 }
 
@@ -1305,6 +1316,7 @@ decodeStage2PTAttr (
   pOutMapAttr->perm      = perm;
   pOutMapAttr->cacheAttr = pInMapAttr->lower_block_attr.S2.MemAttr;
   pOutMapAttr->shareAttr = pInMapAttr->lower_block_attr.S2.SH;
+
   return E_SUCCESS;
 }
 
@@ -1345,6 +1357,7 @@ get_map_status_ext (
 
   pt_index              = (start_addr >> LPAE_level_bitlen_list[pt_level]) & LPAE_PT_INDEX_MASK;
   next_entry_start_addr = ((start_addr >> LPAE_level_bitlen_list[pt_level]) + 1) << LPAE_level_bitlen_list[pt_level];
+
   do {
     pt_entry_t    *p_entry;
     unsigned int  entry_type;
@@ -1516,6 +1529,7 @@ get_output_addr (
   pt_index              = (start_ipa_addr >> LPAE_level_bitlen_list[pt_level]) & LPAE_PT_INDEX_MASK;
   contig_size           = LPAE_level_size_list[pt_level];
   next_entry_start_addr = ((start_ipa_addr >> LPAE_level_bitlen_list[pt_level]) + 1) << LPAE_level_bitlen_list[pt_level];
+
   do {
     pt_entry_t    *p_entry;
     unsigned int  entry_type;
@@ -1679,8 +1693,10 @@ LPAE_CoalesceACEntries (
   IxErrnoType  ret;
 
   ret = E_INVALID_ARG;
+
   if ((pCurrentACEntry != NULL) && (pCoalescedEntry != NULL)) {
     ret = E_NOT_ALLOWED;
+
     if (((pCoalescedEntry->lpae_attrib.output_addr + pCoalescedEntry->lpae_attrib.size) == pCurrentACEntry->lpae_attrib.output_addr) &&
         ((pCoalescedEntry->lpae_attrib.input_addr + pCoalescedEntry->lpae_attrib.size) == pCurrentACEntry->lpae_attrib.input_addr) &&
         (pCurrentACEntry->lpae_attrib.lower_block_attr.raw == pCoalescedEntry->lpae_attrib.lower_block_attr.raw) &&
@@ -1714,12 +1730,12 @@ IterateThroughPageTableEntries (
   /* 0x858a9d00 HYP_ZI */
   static AC_NODE_ENTRY  StaticCoalescedACEntry;
   /* 0x858a9d30 HYP_ZI */
-  static boolean        bStaticCoalesced;
-  uint64_t              u64InputAddress;
-  uint64_t              u64BlockSize;
-  IxErrnoType           ret;
-  uint64_t              PageTable_Idx;
-  unsigned int          entry_type;
+  static boolean  bStaticCoalesced;
+  uint64_t        u64InputAddress;
+  uint64_t        u64BlockSize;
+  IxErrnoType     ret;
+  uint64_t        PageTable_Idx;
+  unsigned int    entry_type;
 
   if (pt_base == NULL) {
     HYP_LOGN (HYP_LOG_ERROR, "IterateThroughPageTableEntries() Error Invalid Arg  pt_base = NULL");
@@ -1739,6 +1755,7 @@ IterateThroughPageTableEntries (
   u64BlockSize    = LPAE_level_size_list[pt_level];
   u64InputAddress = u64BaseInputAddress;
   ret             = E_FAILURE;
+
   for (PageTable_Idx = 0; PageTable_Idx < LPAE_PT_ENTRIES; PageTable_Idx++) {
     entry_type = pt_base[PageTable_Idx] & LPAE_DESC_TYPE_MASK;
 
@@ -1951,9 +1968,9 @@ free_pt_memory (
 
   addr = (uintn_t)pt_base;
   if (addr >= (uintn_t)pt_mem_pool) {
-    index       = (addr - (uintn_t)pt_mem_pool) >> LPAE_PAGE_SHIFT;
-    bmsk_idx    = index >> 5;
-    bmsk_offset = 31 - (index & 31);
+    index                        = (addr - (uintn_t)pt_mem_pool) >> LPAE_PAGE_SHIFT;
+    bmsk_idx                     = index >> 5;
+    bmsk_offset                  = 31 - (index & 31);
     pt_mem_alloc_mask[bmsk_idx] &= ~(1 << bmsk_offset);
   }
 }

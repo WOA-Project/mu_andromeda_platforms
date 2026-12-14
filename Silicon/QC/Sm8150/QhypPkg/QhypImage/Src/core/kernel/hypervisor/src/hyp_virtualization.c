@@ -1,6 +1,9 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_virtualization.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Register virtualization dispatch: maps a trapped lower-EL data abort address
+  to the matching virtualized device and calls its handler.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -59,6 +62,7 @@ hyp_parseaddr_get_virtidx (
   }
 
   HYP_LOGN (HYP_LOG_ERROR, "HYP Virt: Illegal virtualization request for reg addr=0x%08x", ret);
+
   return 2;
 }
 
@@ -89,6 +93,7 @@ hyp_virtualization (
   }
 
   reg = &reg_array[rt];
+
   if (size_of_access == HYP_VIRT_ACCESS_SIZE_32) {
     access_size = sizeof (uint32);
   } else if (size_of_access == HYP_VIRT_ACCESS_SIZE_64) {

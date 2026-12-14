@@ -110,6 +110,7 @@ hyp_notify_rtic_dtb_location (
   }
 
   kp_read_dev_cfg_property (&prop);
+
   if (prop == 0) {
     result = -KP_ERR_FEATURE_CFG_DISABLED;
     goto out;
@@ -192,6 +193,7 @@ hyp_notify_rtic_dtb_location (
   smcRsp.data[0] = 0;
   smcRsp.data[1] = 0;
   smcRsp.data[2] = 0;
+
   if (hyp_make_smc (
         TZ_KP_NOTIFY_RTIC_DTB_ID,
         TZ_KP_NOTIFY_RTIC_DTB_PARAM,
@@ -310,6 +312,7 @@ out:
   rsp->data[2] = 0;
   rsp->data[0] = (uint64)result;
   rsp->data[1] = 0;
+
   return 0;
 }
 
@@ -401,6 +404,7 @@ out:
   rsp->data[1] = 0;
   rsp->data[2] = 0;
   rsp->data[0] = (uint64)result;
+
   return 0;
 }
 
@@ -434,6 +438,7 @@ hyp_enable_hlos_mem_protection (
     result = -KP_ERR_FEATURE_DISABLED;
   } else {
     gKPInitHlosProtectionSequenceDone = TRUE;
+
     if (kp_protect_kernel_assets () != 0) {
       HYP_LOGN (HYP_LOG_ERROR, "kp_protect_kernel_assets failed!");
       result = -KP_ERR_FAILED_PROTECT_REGION;
@@ -446,6 +451,7 @@ hyp_enable_hlos_mem_protection (
   rsp->data[2] = 0;
   rsp->data[0] = (uint64)result;
   rsp->data[1] = 0;
+
   return 0;
 }
 
@@ -476,6 +482,7 @@ hyp_invalidate_el2_report_mem_hlos (
   rsp->data[1] = 0;
   rsp->data[2] = 0;
   rsp->data[0] = (uint64)result;
+
   return 0;
 }
 

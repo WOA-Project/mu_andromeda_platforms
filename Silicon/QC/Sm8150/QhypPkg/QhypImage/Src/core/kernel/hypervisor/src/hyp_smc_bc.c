@@ -1,6 +1,10 @@
 /** @file
   QHYP port of core/kernel/hypervisor/src/hyp_smc_bc.c (SC8180X hyp.elf, TZ.XF.5.7).
 
+  Boot and power SMCs from the lower EL: PSCI CPU_ON / CPU_SUSPEND / FEATURES
+  / VERSION, boot address and AArch32/AArch64 mode switch handling, and the
+  TLB conflict abort handler.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -102,6 +106,7 @@ hyp_handle_tlb_fault (
 {
   hyp_el1_tlb_conflict_counter++;
   hyp_perform_tlb_inval ();
+
   return 0;
 }
 
