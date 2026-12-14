@@ -41,7 +41,7 @@
   #   Sdm855   SM8150,  stock TZ.XF.5.2-577283
   #   Sdm1000  SC8180X, stock TZ.XF.5.7-00182
   #
-  DEFINE ENABLE_HYP              = TRUE
+  DEFINE ENABLE_HYP              = FALSE
   DEFINE QHYP_ACPI_PIL           = TRUE
   DEFINE QHYP_TARGET             = Sdm855
   DEFINE HYP_OFFSET              = 0x00400000
