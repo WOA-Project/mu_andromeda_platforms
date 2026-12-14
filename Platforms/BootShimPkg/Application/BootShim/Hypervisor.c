@@ -197,9 +197,9 @@ StartHypervisor (
     return;
   }
 
-  /*if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
+  if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
     Halt ();
-  }*/
+  }
 
   WriteEl1EntryStub (SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
   SyncInstructionCache ();

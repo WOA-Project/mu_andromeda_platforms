@@ -3,34 +3,24 @@
 
 #include "scm_sip.h"
 
-#define STACK_BASE 0x9ffb0000
-#define STACK_SIZE 0x00020000
+#define STACK_BASE                 0x9FFB0000ULL
+#define STACK_SIZE                 0x00020000ULL
 
-#define UEFI_BASE 0x9FC01000
-#define UEFI_SIZE 0x002EF000
+#define UEFI_BASE                  0x9FC01000ULL
+#define UEFI_SIZE                  0x002EF000ULL
 
 #define HYP_BASE_ADDRESS           0x85700000ULL
 
 #define HYP_SYSCALL_PAGE_ADDRESS   (HYP_BASE_ADDRESS + 0x60000)
+#define HYP_SYSCALL_PAGE_SIZE      0x1000
+
+#define HYP_FAULT_SLOT_ADDRESS     (HYP_SYSCALL_PAGE_ADDRESS + 0xA80)
 
 #define HYP_SYSCALL_ENTRY_ADDRESS  (HYP_SYSCALL_PAGE_ADDRESS + 0xC00)
 #define HYP_SYSCALL_HANDLER_OFFSET 0x10
 
-#define HYP_SYSCALL_START_ADDRESS  (HYP_SYSCALL_PAGE_ADDRESS + 0x1C10)
-#define HYP_SYSCALL_END_ADDRESS    (HYP_SYSCALL_PAGE_ADDRESS + 0x1C18)
-
-#define HYP_FAULT_SLOT_ADDRESS     (HYP_SYSCALL_PAGE_ADDRESS + 0xA80)
-
 #define HYP_PAYLOAD_SLOT_ADDRESS   (HYP_SYSCALL_PAGE_ADDRESS + 0xF78)
 #define HYP_PAYLOAD_SLOT_SIZE      136
-
-#define HYP_SYSCALL_PAGE_SIZE      0x1000
-
-// Record prefix used by tzbsp_syscall_lookup (id, argument count, handler).
-#define HYP_RECORD_SIZE            0x18
-
-// One-shot RTIC notify state variable (sDTBLocationSyscallServed).
-#define HYP_RTIC_NOTIFY_GATE       HYP_BASE_ADDRESS + 0x1BC68CULL
 
 #define RTIC_MP_BLOB_ADDRESS       0x89C00000ULL
 #define RTIC_DTB_ADDRESS           0x8A000000ULL
