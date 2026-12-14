@@ -9,11 +9,17 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* No address: declared in the stock debug info, not placed in the image. */
-ACOEMConfigRegion  ACTZOEMConfigRegions[4];
+// TZ OEM configuration XPU regions. Not referenced by the hypervisor code.
+/* 0x85772410 HYP_RW */
+ACOEMConfigRegion  ACTZOEMConfigRegions[4] = {
+  { .rgId = 11, .xpuId = 26 },
+  { .rgId = 12, .xpuId = 26 },
+  { .rgId = 13, .xpuId = 26 },
+  { .rgId = 14, .xpuId = 26 },
+};
 
-/* No address: declared in the stock debug info, not placed in the image. */
-const uint32  ACTZOEMConfigRegionsCount;
+/* 0x8575ce30 HYP_CODE1 */
+const uint32  ACTZOEMConfigRegionsCount = 4;
 
 /* 0x8575ce08 HYP_CODE1 */
 const uint32  uDebugWhiteListCount;

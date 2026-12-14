@@ -228,6 +228,10 @@ in the core, or in `Target/Sdm855/`. The SDM1000 build is unchanged by them
 | Image manager | No DCC assignment to HLOS; PIL and MPSS EFS regions are SK-mapped; the header major/minor version is checked; `hyp_manager_map_memory_el2_to_hlos` runs after the map loop, its result ignored (as in stock) |
 | hyp_mm / devcfg | Reads `hyp_mpss_efs_*`, no DCC, debug, protected, SK-map or socdata-exclude ranges; `AC_VM_HYP` translation is enabled right after the SHM bridge map; `clean_evict_rw_workaround` records the PIL region |
 | ACPI dynamic AC data | No excluded-window filter |
+| ACPI XSDT | Six tables (IORT, APIC, CSRT, GTDT, FACP, MCFG), no SDEV; any missing table fails the XSDT build |
+| 00182 changes | None of them: TZ.XF.5.2.2 predates 00182, so every row of the table in "Stock version" except the version string is `#if !QHYP_SDM855` and SDM855 keeps the 00041 behaviour |
+| hyp_assign limits | 93 source VMs (0x177 bytes) and 93 destination entries (0x467 bytes), instead of 95 |
+| Data | Own version (`TZ.XF.5.2.2`) and variant (`YAQAANAA`) strings, `hyp_enable_smc_log` in ZI (0), SMMU TLB / context interrupt / global fault tables, four `ACTZOEMConfigRegions`, `bam_ac_map` |
 | Logging | Many error logs are followed by a separate newline record (`HYP_LOGN`) |
 | libc | The 8150 routines (`QhypLibc.S`) |
 

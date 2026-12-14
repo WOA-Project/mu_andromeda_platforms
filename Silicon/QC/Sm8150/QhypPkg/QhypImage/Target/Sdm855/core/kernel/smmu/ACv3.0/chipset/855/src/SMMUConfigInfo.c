@@ -51,14 +51,52 @@ validate_and_program_pair (
   uint32_t  reg_idx
   );
 
-/* No address: declared in the stock debug info, not placed in the image. */
-struct smmu_tlb_info_s  smmu_tlb_info_table[2];
+//
+// The tables below are not referenced by the hypervisor code; stock keeps
+// them in the image.
+//
 
-/* No address: declared in the stock debug info, not placed in the image. */
-SMMU_CBIntrInfo_t  aSMMU_CBIntrInfo[2];
+/* 0x85766418 HYP_RW */
+struct smmu_tlb_info_s  smmu_tlb_info_table[2] = {
+  { .num_flows = 0, .max_tc1_tlb = 0,     .max_tc1_bfb = 0,    .max_tc2_bfb = 0    },
+  { .num_flows = 2, .max_tc1_tlb = 0x120, .max_tc1_bfb = 0x60, .max_tc2_bfb = 0x30 },
+};
 
-/* No address: declared in the stock debug info, not placed in the image. */
-SMMU_GlbFaultMap_t  aSMMU_GlbFault2DevID[13];
+/* 0x85766438 HYP_RW: context bank interrupt (bits 15:0) and context bank
+   index (bits 31:16) per SMMU, terminated by 0xFFFFFFFF. */
+SMMU_CBIntrInfo_t  aSMMU_CBIntrInfo[2] = {
+  {
+    .aCBIntrInfo ={
+      0x004f01b9, 0x004e01b8, 0x004d01b7, 0x004c01b6, 0x004b01b5,
+      0x004a01b4, 0x004901b3, 0x004801b2, 0x004701b1, 0x004601b0,
+      0x004501af, 0x004401ae, 0x004301ad, 0x004201ac, 0x004101ab,
+      0x00400179, 0x003f0178, 0x003e0177, 0x003d0176, 0x003c0175,
+      0x003b0174, 0x003a0173, 0x00390172, 0x00380171, 0xffffffff,
+    }
+  },
+  {
+    .aCBIntrInfo ={
+      0x000702cf, 0x000602ce, 0x000502cd, 0xffffffff,
+    }
+  },
+};
+
+/* 0x85766500 HYP_RW: global fault status bit to SMMU device (-1: none). */
+SMMU_GlbFaultMap_t  aSMMU_GlbFault2DevID[13] = {
+  { .bitPos = 0,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 1,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 2,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 3,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 4,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 5,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 6,  .devID = SMMU_MMSS_OXILI    },
+  { .bitPos = 7,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 8,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 9,  .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 10, .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 11, .devID = (SMMUDeviceId_t)-1 },
+  { .bitPos = 12, .devID = (SMMUDeviceId_t)-1 },
+};
 
 /* No address: declared in the stock debug info, not placed in the image. */
 tbu_tlb_info_t  TbuTlbInfo_SMMU_APPS[9];

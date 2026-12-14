@@ -82,6 +82,23 @@ hyp_acpi_update_checksum (
 // Data
 //
 
+#if QHYP_SDM855
+
+//
+// Every table is required.
+//
+/* SDM855 0x85760d4c HYP_RW */
+static XSDT_TABLE  XSDT_TABLES_INFO[6] = {
+  { .signature = ACPI_SIGNATURE_32 ('I', 'O', 'R', 'T') },
+  { .signature = ACPI_SIGNATURE_32 ('A', 'P', 'I', 'C') },
+  { .signature = ACPI_SIGNATURE_32 ('C', 'S', 'R', 'T') },
+  { .signature = ACPI_SIGNATURE_32 ('G', 'T', 'D', 'T') },
+  { .signature = ACPI_SIGNATURE_32 ('F', 'A', 'C', 'P') },
+  { .signature = ACPI_SIGNATURE_32 ('M', 'C', 'F', 'G') }
+};
+
+#else
+
 //
 // SDEV is optional: an image without it gets an XSDT without it.
 //
@@ -95,6 +112,8 @@ static XSDT_TABLE  XSDT_TABLES_INFO[7] = {
   { .signature = ACPI_SIGNATURE_32 ('F', 'A', 'C', 'P') },
   { .signature = ACPI_SIGNATURE_32 ('M', 'C', 'F', 'G') }
 };
+
+#endif
 
 /* 0x858a9d78 HYP_ZI */
 static XSDT_INFORMATION  XSDT_INFO;
@@ -409,8 +428,8 @@ hyp_acpi_update_checksum (
 
 /**
   Record the address and sizes of every XSDT_TABLES_INFO table found, and
-  the size of the XSDT to build over copies of them. A missing SDEV is
-  skipped; any other missing table is an error.
+  the size of the XSDT to build over copies of them. On SDM1000 a missing
+  SDEV is skipped; any other missing table is an error.
   Inlined into acpi_bring_up in stock (no symbol).
 **/
 static inline __attribute__ ((always_inline)) int
@@ -428,6 +447,25 @@ hyp_get_xsdt_info (
   acpi_table_info = NULL;
   table_addr      = 0;
 
+ #if QHYP_SDM855
+  {
+    unsigned int  i;
+
+    for (i = 0; i < ARRAY_SIZE (XSDT_TABLES_INFO); i++) {
+      ret = hyp_get_acpi_info (subsys_info_ptr, XSDT_TABLES_INFO[i].signature, &acpi_table_info, &table_addr);
+      if (ret != 0) {
+        return ret;
+      }
+
+      XSDT_TABLES_INFO[i].baseAddress = table_addr;
+      XSDT_TABLES_INFO[i].memsize     = acpi_table_info->memsize;
+      XSDT_TABLES_INFO[i].filesize    = acpi_table_info->filesize;
+      xsdt_table_size                += acpi_table_info->memsize;
+    }
+  }
+
+  XSDT_INFO.number_of_tables = ARRAY_SIZE (XSDT_TABLES_INFO);
+ #else
   XSDT_INFO.number_of_tables = 0;
 
   {
@@ -450,6 +488,7 @@ hyp_get_xsdt_info (
       XSDT_INFO.number_of_tables++;
     }
   }
+ #endif
 
   //
   // As in stock, ret is that of the last table looked up.
@@ -517,6 +556,30 @@ hyp_acpi_build_xsdt (
   //
   addr = (uint64_t)(xsdt_table_start_addr + XSDT_INFO.number_of_tables);
 
+ #if QHYP_SDM855
+  {
+    unsigned int  i;
+
+    for (i = 0; i < XSDT_INFO.number_of_tables; i++) {
+      if ((XSDT_TABLES_INFO[i].baseAddress == 0) ||
+          (XSDT_TABLES_INFO[i].memsize == 0))
+      {
+        return 1;
+      }
+
+      memscpy (
+        (void *)addr,
+        XSDT_TABLES_INFO[i].memsize,
+        (void *)XSDT_TABLES_INFO[i].baseAddress,
+        XSDT_TABLES_INFO[i].memsize
+        );
+
+      xsdt_acpi_table->description_header[i] = (UINT64 *)addr;
+
+      addr += XSDT_TABLES_INFO[i].memsize;
+    }
+  }
+ #else
   //
   // i walks XSDT_TABLES_INFO, j the XSDT entries. As in stock, an SDEV
   // entry recorded by an earlier bring-up keeps its address.
@@ -552,6 +615,7 @@ hyp_acpi_build_xsdt (
       addr += XSDT_TABLES_INFO[i].memsize;
     }
   }
+ #endif
 
   ret = hyp_acpi_update_checksum (xsdt_header, xsdt_header->Length);
 

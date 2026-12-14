@@ -15,11 +15,13 @@
 #define AC_PERM_W  0x2
 #define AC_PERM_R  0x4
 
+#if !QHYP_SDM855
 //
 // ACFatalError code for a range to remove that overflows (not an
 // AC_ERROR_CODE value).
 //
 #define AC_ERR_REMOVE_RANGE_OVERFLOW  ((AC_ERROR_CODE)0x1001CA)
+#endif
 
 //
 // Code
@@ -336,11 +338,15 @@ ACRemoveAndModifyPartialNode (
   ACMemoryInfoType  *pNewNode;
 
   //
-  // As in stock, an overflowing range is only reported.
+  // As in stock, an overflowing range is only reported. SDM855 does not
+  // check it.
   //
+ #if !QHYP_SDM855
   if (uStartAddr > ~(uint64)uSize) {
     ACFatalError (AC_ERR_REMOVE_RANGE_OVERFLOW);
   }
+
+ #endif
 
   pNewNode = (ACMemoryInfoType *)ACAllocateMemory (sizeof (ACMemoryInfoType));
   if (pNewNode == NULL) {

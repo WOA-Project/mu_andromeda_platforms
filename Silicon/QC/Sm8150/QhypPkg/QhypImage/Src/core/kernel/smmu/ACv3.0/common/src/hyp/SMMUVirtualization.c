@@ -5,6 +5,8 @@
   space trap to EL2 and are emulated here, so that HLOS cannot take over
   stage 2 context banks or streams owned by other VMs.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -36,14 +38,24 @@
 #define SMMU_HYP_IDR0_OFFSET            0x20
 #define SMMU_HYP_IDR1_OFFSET            0x24
 #define SMMU_HYP_SMR_OFFSET             0x800    // SMRn
-#define SMMU_HYP_SMR_LAST               0xBFC
 #define SMMU_HYP_S2CR_OFFSET            0xC00    // S2CRn
-#define SMMU_HYP_S2CR_LAST              0xFCC
 #define SMMU_HYP_CBAR_OFFSET            0x1000   // CBARn
 #define SMMU_HYP_CBAR_LAST              0x11FC
 #define SMMU_HYP_CBFRSYNRA_OFFSET       0x1400   // CBFRSYNRAn
 #define SMMU_HYP_CBFRSYNRA_LAST         0x15FC
 #define SMMU_HYP_MICRO_MMU_CTRL_OFFSET  0x6000
+
+//
+// Last SMRn and S2CRn: 128 of each on SDM855 (TZ.XF.5.2.2), 256 SMRn and
+// 244 S2CRn on SDM1000.
+//
+#if QHYP_SDM855
+#define SMMU_HYP_SMR_LAST   0x9FC
+#define SMMU_HYP_S2CR_LAST  0xDFC
+#else
+#define SMMU_HYP_SMR_LAST   0xBFC
+#define SMMU_HYP_S2CR_LAST  0xFCC
+#endif
 
 //
 // CR0 bits kept from the hardware on HLOS writes: CLIENTPD, EXIDENABLE,
@@ -1008,8 +1020,8 @@ SMMU_HYP_ValidateGS0 (
   //
   // SMRn and S2CRn: writes are emulated.
   //
-  if (  ((regOffset >= 0x800) && (regOffset <= 0xBFC))
-     || ((regOffset >= 0xC00) && (regOffset <= 0xFCC)))
+  if (  ((regOffset >= SMMU_HYP_SMR_OFFSET) && (regOffset <= SMMU_HYP_SMR_LAST))
+     || ((regOffset >= SMMU_HYP_S2CR_OFFSET) && (regOffset <= SMMU_HYP_S2CR_LAST)))
   {
     if (eOp == SMMU_HYP_WRITE) {
       *bVirtualize = TRUE;

@@ -113,8 +113,13 @@ uint32  hyp_secure_device_state = 0xffffffff;
 /* 0x8575a9c0 HYP_RW */
 uint32  hyp_enable_dvm = 1;
 
+#if QHYP_SDM855
+/* SDM855 0x858a4918 HYP_ZI */
+uint32  hyp_enable_smc_log;
+#else
 /* 0x8575a9c4 HYP_RW */
 uint32  hyp_enable_smc_log = 1;
+#endif
 
 /* 0x8575a9c8 HYP_RW */
 const void  *hyp_log_base = hyp_log_area;
@@ -1783,13 +1788,14 @@ hyp_devcfg_init (
   if (DALSYS_GetPropertyValue ((DALSYSPropertyHandle)hProps, "hyp_fusion_remap_regions_table", 0, &PropVar) != DAL_SUCCESS) {
     HYP_LOGN (HYP_LOG_ERROR, "hyp_devcfg_init: Could not find property: hyp_fusion_remap_regions_table");
   } else {
-    for (range_count = 0; range_count < hyp_fusion_plat_types_count; range_count++) {
-      if ((range_count >= ARRAY_SIZE (hyp_fusion_remap_regions_table)) || (range_count >= PropVar.dwLen / 2)) {
-        break;
-      }
-
+    range_count = 0;
+    while (  (range_count < hyp_fusion_plat_types_count)
+          && (range_count < ARRAY_SIZE (hyp_fusion_remap_regions_table))
+          && (range_count < PropVar.dwLen / 2))
+    {
       hyp_fusion_remap_regions_table[range_count][0] = PropVar.Val.pdwVal[2 * range_count];
       hyp_fusion_remap_regions_table[range_count][1] = PropVar.Val.pdwVal[2 * range_count + 1];
+      range_count++;
     }
   }
 

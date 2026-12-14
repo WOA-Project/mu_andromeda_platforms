@@ -118,13 +118,16 @@ ACHypCreateSHMBridge (
   IpaInfo.IPAaddr  = uIPAddress;
 
   //
-  // Only identity (PFN == IPFN) bridges are supported.
+  // Only identity (PFN == IPFN) bridges are supported. SDM855 does not
+  // check it.
   //
+ #if !QHYP_SDM855
   if ((uPFNAndNSPermFlags & ~SHM_PAGE_MASK) != (uIPFNAndSecurePermFlags & ~SHM_PAGE_MASK)) {
     eRetVal = AC_ERR_MAPPING_TYPE_NOT_SUPPORTED;
     goto exit;
   }
 
+ #endif
   if (uIdx > SHM_MAX_NS_VMS) {
     eRetVal = AC_ERR_VM_SIZE_OVERFLOW;
     goto exit;

@@ -5,6 +5,8 @@
   firmware image into hypervisor memory, locates the hash segment and checks
   the memory area the image is loaded to.
 
+  The #if QHYP_SDM855 parts follow the SM8150 hyp.elf (TZ.XF.5.2.2) instead.
+
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
 
@@ -157,7 +159,8 @@ PILSource_ctor (
 
 /**
   ElfSource getData for a PILSource: return a pointer into the copy. The
-  range must not overflow and must end within the copy.
+  range must not overflow and must end within the copy. SDM855 only checks
+  for overflow.
 
   Original: 0x85724008
 **/
@@ -179,9 +182,13 @@ PILSource_getData (
     uintptr_t  offset_addr;
 
     base = (uintptr_t)me->ptr;
+ #if QHYP_SDM855
+    if ((size > ~offset) || (offset + size > ~base)) {
+ #else
     if (  (size > ~offset) || (offset + size > ~base)
        || (base + offset + size > base + me->size))
     {
+ #endif
       ret = PIL_ERR_SOURCE_RANGE;
       PIL_LOG_ERR (ret);
 

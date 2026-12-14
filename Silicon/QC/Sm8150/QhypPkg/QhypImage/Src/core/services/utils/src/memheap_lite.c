@@ -35,12 +35,12 @@
 //
 // Log a failed check and return 0 (NULL) from the calling function.
 //
-#define MEMHEAP_ASSERT(xx_exp)                                       \
-  do {                                                               \
-    if (!(xx_exp)) {                                                 \
-      HYP_LOGN (HYP_LOG_FATAL, "Memheap Assertion " #xx_exp " failed");         \
-      return 0;                                                      \
-    }                                                                \
+#define MEMHEAP_ASSERT(xx_exp)                                         \
+  do {                                                                 \
+    if (!(xx_exp)) {                                                   \
+      HYP_LOGN (HYP_LOG_FATAL, "Memheap Assertion " #xx_exp " failed"); \
+      return 0;                                                        \
+    }                                                                  \
   } while (0)
 
 #define BEGIN_CRITICAL_SECTION(heap)        \
@@ -260,7 +260,9 @@ mem_get_next_block (
   MEMHEAP_ASSERT (block_ptr != NULL);
   MEMHEAP_ASSERT (heap_ptr != NULL);
   MEMHEAP_ASSERT (block_ptr->forw_offset != 0);
-  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (block_ptr, heap_ptr));
+  // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(block_ptr, heap_ptr));
+  // END_UNCRUSTIFY_DISABLE
   MEMHEAP_ASSERT (!((block_ptr->forw_offset)%kMinChunkSize));
 
   if (heap_ptr->number_of_sections > 1) {
@@ -280,9 +282,13 @@ mem_get_next_block (
   pblk = (uint16 *)nextBlkPtr;
 
   if (nextBlkPtr->free_flag) {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
+    // END_UNCRUSTIFY_DISABLE
   } else {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+    // END_UNCRUSTIFY_DISABLE
   }
 
   return nextBlkPtr;
@@ -492,13 +498,17 @@ memheap_addNodeToBin (
         break;
       }
 
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
+      // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+      // END_UNCRUSTIFY_DISABLE
       tempPrev = temp;
       temp     = tempNext;
     }
 
     pblk = (uint16 *)temp;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    // END_UNCRUSTIFY_DISABLE
 
     if (temp == binToUpdate->firstNode) {
       if (freeBlock_size <= temp->forw_offset) {
@@ -651,7 +661,9 @@ findNRemoveFreeBlockInBINs (
     }
 
     pblk = (uint16 *)binToSearch->lastNode;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    // END_UNCRUSTIFY_DISABLE
 
     //
     // Even the largest node is too small: use the bin serving the next
@@ -669,7 +681,9 @@ findNRemoveFreeBlockInBINs (
     while ((temp->forw_offset < size_needed) && (temp != MEMHEAP_NEXT_FREE_BLOCK (temp))) {
       prevTemp = temp;
       temp     = MEMHEAP_NEXT_FREE_BLOCK (temp);
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
+      // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+      // END_UNCRUSTIFY_DISABLE
     }
 
     if (temp->forw_offset < size_needed) {
@@ -677,7 +691,9 @@ findNRemoveFreeBlockInBINs (
     }
 
     pblk = (uint16 *)temp;
-    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+    // END_UNCRUSTIFY_DISABLE
     memheap_remove_block (heap_ptr, temp, prevTemp, bin);
     temp->next_freeBlk_forw_offset = 0;
     answer                         = temp;
@@ -691,14 +707,18 @@ findNRemoveFreeBlockInBINs (
     temp        = binToSearch->firstNode;
     if (temp != NULL) {
       while ((temp != (mem_block_header_type *)mem_ptr) && (temp != MEMHEAP_NEXT_FREE_BLOCK (temp))) {
-        MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS ((mem_block_header_type *)(temp), heap_ptr));
+        // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+        MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS((mem_block_header_type*)(temp), heap_ptr));
+        // END_UNCRUSTIFY_DISABLE
         prevTemp = temp;
         temp     = MEMHEAP_NEXT_FREE_BLOCK (temp);
       }
 
       if (temp == (mem_block_header_type *)mem_ptr) {
         pblk = (uint16 *)temp;
-        MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk)));
+        // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+        MEMHEAP_ASSERT (!(INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk)));
+        // END_UNCRUSTIFY_DISABLE
         memheap_remove_block (heap_ptr, temp, prevTemp, bin);
         temp->next_freeBlk_forw_offset = 0;
         answer                         = temp;
@@ -1214,14 +1234,20 @@ mem_free (
   theBlock = (mem_block_header_type *)((char *)ptr - sizeBlockHeader);
 
   MEMHEAP_ASSERT ((((uint32)theBlock)%kMinChunkSize) == 0);
-  MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS (theBlock, heap_ptr));
+  // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+  MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS(theBlock, heap_ptr));
+  // END_UNCRUSTIFY_DISABLE
   MEMHEAP_ASSERT (!theBlock->free_flag);
   MEMHEAP_ASSERT (theBlock->forw_offset >= sizeBlockHeader);
   MEMHEAP_ASSERT (theBlock->extra < kMinChunkSize);
-  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (theBlock, heap_ptr));
+  // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+  MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(theBlock, heap_ptr));
+  // END_UNCRUSTIFY_DISABLE
 
   pblk = (uint16 *)theBlock;
-  MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
+  // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+  MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+  // END_UNCRUSTIFY_DISABLE
 
   MEMHEAP_ASSERT ((theBlock->forw_offset - sizeBlockHeader - theBlock->extra) <= heap_ptr->used_bytes);
   heap_ptr->used_bytes -= theBlock->forw_offset - sizeBlockHeader - theBlock->extra;
@@ -1278,9 +1304,11 @@ mem_free (
     pblk          = (uint16 *)nextFreeBlock;
 
     if (nextFreeBlock->free_flag) {
-      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
-      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS (nextFreeBlock, heap_ptr));
-      MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS (pblk, heap_ptr));
+      // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
+      MEMHEAP_ASSERT (BOUNDARY_CHECK_SECTIONS(nextFreeBlock, heap_ptr));
+      MEMHEAP_ASSERT (FRD_OFFSET_CHECK_SECTIONS(pblk,heap_ptr));
+      // END_UNCRUSTIFY_DISABLE
 
       if (heap_ptr->legacy_check & MEMHEAP_BINS_ENABLED) {
         findNRemoveFreeBlockInBINs (heap_ptr, nextFreeBlock, 0);
@@ -1304,7 +1332,9 @@ mem_free (
 
       heap_ptr->total_blocks--;
     } else {
-      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
+      // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+      MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+      // END_UNCRUSTIFY_DISABLE
     }
   }
 
@@ -1347,9 +1377,13 @@ mem_find_free_block (
   pblk = (uint16 *)heap_ptr->next_block;
 
   if (heap_ptr->next_block->free_flag) {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER (heap_ptr->magic_num_free, pblk));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_FREE_HEADER(heap_ptr->magic_num_free, pblk));
+    // END_UNCRUSTIFY_DISABLE
   } else {
-    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER (heap_ptr->magic_num_used, pblk));
+    // BEGIN_UNCRUSTIFY_DISABLE: the condition text is the stock assert string
+    MEMHEAP_ASSERT (!INTEGRITY_CHECK_ON_USED_HEADER(heap_ptr->magic_num_used, pblk));
+    // END_UNCRUSTIFY_DISABLE
   }
 
   searchBlocks = heap_ptr->total_blocks;
