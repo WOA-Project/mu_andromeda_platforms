@@ -120,12 +120,6 @@ ReinitializeUfs (
   }
 }
 
-EFI_STATUS
-EFIAPI
-JumpToEL2 (
-  VOID
-  );
-
 /**
   Prepare the hardware for UEFI. Only called once UEFI is known to start, so
   a dual-boot kernel gets the hardware as the boot loader left it.
@@ -135,8 +129,6 @@ PlatformPrepareUefi (
   VOID
   )
 {
-  JumpToEL2();
-
   ShowDisplayTestImage ();
   ReinitializeUfs ();
 

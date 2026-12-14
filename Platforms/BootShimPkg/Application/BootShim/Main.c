@@ -41,6 +41,13 @@
 
 #include "BootShim.h"
 
+EFI_STATUS
+EFIAPI
+JumpToEL2 (
+  IN UINTN         ShimBase,
+  IN CONST UINT64  *BootArgs
+  );
+
 /**
   BootShim C entry point, called from Start.S at EL2 or EL1.
 
@@ -56,6 +63,8 @@ BootShimMain (
   UINTN  BootConfigSize;
 
   SelfRelocate (ShimBase + SHIM_LOADER_OFFSET);
+
+  JumpToEL2(ShimBase, BootArgs);
 
   //
   // Dual boot: DualBootLib selects the appended kernel (Android) over UEFI.

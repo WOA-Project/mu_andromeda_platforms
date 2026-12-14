@@ -79,7 +79,7 @@
 !include AndromedaPkg/Frontpage.dsc.inc
 
 [LibraryClasses.common.SEC]
-  EL2HandoffLib|QcomPkg/Library/EL2HandoffLib/EL2HandoffLib.inf
+  EL2HandoffLib|AndromedaPkg/Library/EL2HandoffNullLib/EL2HandoffNullLib.inf
   EL3HandoffLib|AndromedaPkg/Library/EL3HandoffNullLib/EL3HandoffNullLib.inf
 
 [Components.common]
