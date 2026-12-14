@@ -55,6 +55,12 @@ BootShimMain (
   IN CONST UINT64  *BootArgs
   );
 
+VOID
+BootShimMainNoKernel (
+  IN UINTN         ShimBase,
+  IN CONST UINT64  *BootArgs
+  );
+
 //
 // Memory.c: Device-memory access (the MMU is off: no unaligned accesses).
 //
@@ -206,6 +212,17 @@ PlatformBootMenu (
 VOID
 PlatformPrepareUefi (
   VOID
+  );
+
+//
+// EL2Handoff.c: appended kernel, selected by DualBootLib.
+//
+
+EFI_STATUS
+EFIAPI
+JumpToEL2 (
+  IN UINTN         ShimBase,
+  IN CONST UINT64  *BootArgs
   );
 
 #endif // BOOTSHIM_H_

@@ -41,12 +41,36 @@
 
 #include "BootShim.h"
 
-EFI_STATUS
-EFIAPI
-JumpToEL2 (
+/**
+  BootShim C no kernel entry point, called from Start.S at EL2 or EL1.
+
+  @param[in] ShimBase  Run-time address of FD.SHIM.
+  @param[in] BootArgs  x0-x3 from the boot loader (x0 = FDT).
+**/
+VOID
+BootShimMainNoKernel (
   IN UINTN         ShimBase,
   IN CONST UINT64  *BootArgs
-  );
+  )
+{
+  UINTN  BootConfigSize;
+
+  //
+  // UEFI is booted from here on.
+  //
+  PlatformPrepareUefi ();
+
+  BootConfigSize = LoadUefi (ShimBase);
+
+ #ifdef ENABLE_HYP
+  //
+  // UEFI at EL1 under Qhyp. Returns only if not running at EL2.
+  //
+  StartHypervisor (ShimBase, BootConfigSize);
+ #endif
+
+  StartUefi (BootConfigSize);
+}
 
 /**
   BootShim C entry point, called from Start.S at EL2 or EL1.
@@ -64,8 +88,6 @@ BootShimMain (
 
   SelfRelocate (ShimBase + SHIM_LOADER_OFFSET);
 
-  JumpToEL2(ShimBase, BootArgs);
-
   //
   // Dual boot: DualBootLib selects the appended kernel (Android) over UEFI.
   // Checked before anything is copied, installed or reinitialized.
@@ -74,19 +96,10 @@ BootShimMain (
 
   PlatformBootMenu (ShimBase, BootArgs);
 
+  JumpToEL2(ShimBase, BootArgs);
+
   //
   // UEFI is booted from here on.
   //
-  PlatformPrepareUefi ();
-
-  BootConfigSize = LoadUefi (ShimBase);
-
- /*#ifdef ENABLE_HYP
-  //
-  // UEFI at EL1 under Qhyp. Returns only if not running at EL2.
-  //
-  StartHypervisor (ShimBase, BootConfigSize);
- #endif*/
-
-  StartUefi (BootConfigSize);
+  BootShimMainNoKernel(ShimBase, BootArgs);
 }

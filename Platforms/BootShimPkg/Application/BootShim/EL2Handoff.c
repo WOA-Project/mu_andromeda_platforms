@@ -35,8 +35,8 @@ __asm__ (
   "  dsb   sy\n"
 
   // Pass the boot configuration to PrePi's entry point in x0 and x1.
-  "  ldr   x0, HypPayloadConfigAddress\n"
-  "  ldr   x1, HypPayloadConfigSize\n"
+  "  ldr   x0, HypPayloadShimBase\n"
+  "  ldr   x1, HypPayloadBootArgs\n"
 
   // Enter the EL2 setup block, which then enters PrePi's entry point.
   "  ldr   x16, HypPayloadSetup\n"
@@ -53,11 +53,11 @@ __asm__ (
   ".globl HypPayloadHandlerBefore\n"
   "HypPayloadHandlerBefore:\n"
   "  .quad 0\n"
-  ".globl HypPayloadConfigAddress\n"
-  "HypPayloadConfigAddress:\n"
+  ".globl HypPayloadShimBase\n"
+  "HypPayloadShimBase:\n"
   "  .quad 0\n"
-  ".globl HypPayloadConfigSize\n"
-  "HypPayloadConfigSize:\n"
+  ".globl HypPayloadBootArgs\n"
+  "HypPayloadBootArgs:\n"
   "  .quad 0\n"
   ".globl HypPayloadSetup\n"
   "HypPayloadSetup:\n"
@@ -117,7 +117,7 @@ __asm__ (
   "  msr   ich_hcr_el2, xzr\n"
   "  isb\n"
 
-  "  b     BootShimMain\n"
+  "  b     BootShimMainNoKernel\n"
   ".popsection\n"
   );
 
@@ -126,8 +126,8 @@ extern CONST UINT8  HypPayloadEnd[];
 extern CONST UINT8  HypPayloadStackTop[];
 extern CONST UINT8  HypPayloadHandlerSlot[];
 extern CONST UINT8  HypPayloadHandlerBefore[];
-extern CONST UINT8  HypPayloadConfigAddress[];
-extern CONST UINT8  HypPayloadConfigSize[];
+extern CONST UINT8  HypPayloadShimBase[];
+extern CONST UINT8  HypPayloadBootArgs[];
 extern CONST UINT8  HypPayloadSetup[];
 extern CONST UINT8  HypEl2Setup[];
 
@@ -344,8 +344,8 @@ JumpToEL2 (
   UINT64   HandlerAddress = HYP_SYSCALL_ENTRY_ADDRESS + HYP_SYSCALL_HANDLER_OFFSET;
   UINT64   HandlerBefore;
   UINT32   EntryWord;
-  UINT32   StackBase = 0x9ffb0000; // Hardcoded
-  UINT32   StackSize = 0x00020000;
+  UINT32   StackBase = STACK_BASE;
+  UINT32   StackSize = STACK_SIZE;
   UINTN    PayloadWords;
   UINTN    Index;
   BOOLEAN  Writable;
@@ -417,8 +417,8 @@ JumpToEL2 (
 
   // PrePi's entry point reads the boot configuration from x0/x1 on every
   // entry, so the EL2 re-entry must carry the configuration published by EL1.
-  SetPayloadLiteral (HypPayloadConfigAddress, (UINT64)(UINTN)ShimBase);
-  SetPayloadLiteral (HypPayloadConfigSize, (UINT64)(UINTN)BootArgs);
+  SetPayloadLiteral (HypPayloadShimBase, (UINT64)(UINTN)ShimBase);
+  SetPayloadLiteral (HypPayloadBootArgs, (UINT64)(UINTN)BootArgs);
   SetPayloadLiteral (HypPayloadSetup, (UINT64)(UINTN)HypEl2Setup);
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
@@ -430,7 +430,7 @@ JumpToEL2 (
 
   // Stage0 turns off the EL2 MMU, so EL2 reads DRAM directly. Push our image
   // and stack out of the caches first.
-  FlushRangeAndIcache (0x9FC01000, 0x002EF000); // Hardcoded
+  FlushRangeAndIcache (UEFI_BASE, UEFI_SIZE);
 
   FlushRangeAndIcache (StackBase, StackSize);
 

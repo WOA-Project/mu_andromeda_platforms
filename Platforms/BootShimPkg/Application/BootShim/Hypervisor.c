@@ -197,9 +197,9 @@ StartHypervisor (
     return;
   }
 
-  if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
+  /*if (!InstallHypervisor (ShimBase + SHIM_HYP_OFFSET)) {
     Halt ();
-  }
+  }*/
 
   WriteEl1EntryStub (SHIM_CONFIG_TARGET_ADDR, BootConfigSize);
   SyncInstructionCache ();
@@ -208,8 +208,8 @@ StartHypervisor (
   // hyp_main cold boot: x0 = EL1 entry point, x1 = EL1 execution state,
   // x2 = 0 (full initialisation). It does not return.
   //
-  ((HYP_ENTRY_POINT)SHIM_HYP_ENTRY_ADDR)(SHIM_EL1_STUB_ADDR, HYP_EXEC_MODE_AARCH64, 0);
-  Halt ();
+  //((HYP_ENTRY_POINT)SHIM_HYP_ENTRY_ADDR)(SHIM_EL1_STUB_ADDR, HYP_EXEC_MODE_AARCH64, 0);
+  //Halt ();
 }
 
 #endif // ENABLE_HYP
