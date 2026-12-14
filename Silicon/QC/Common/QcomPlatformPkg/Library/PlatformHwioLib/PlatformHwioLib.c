@@ -21,7 +21,7 @@ UINTN EFIAPI GetPlatformDisplayConsoleOffset(VOID)
   UINTN FrameBufferSize = (UINTN)FixedPcdGet32(PcdMipiFrameBufferWidth) *
                           FixedPcdGet32(PcdMipiFrameBufferHeight) *
                           FixedPcdGet32(PcdMipiFrameBufferPixelBpp) / 8;
-  return FrameBufferSize * (FixedPcdGetBool(PcdPrePiSecondaryDisplay) ? 2 : 1);
+  return FrameBufferSize * (FixedPcdGetBool(PcdSecondaryDisplay) ? 2 : 1);
 }
 
 EFI_STATUS EFIAPI GetPlatformLogBuffer(ARM_MEMORY_REGION_DESCRIPTOR_EX *MemoryDescriptor)

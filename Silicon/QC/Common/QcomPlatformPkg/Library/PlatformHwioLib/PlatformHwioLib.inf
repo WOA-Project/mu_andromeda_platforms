@@ -13,7 +13,6 @@
   MdePkg/MdePkg.dec
   QcomPkg/QcomPkg.dec
   AndromedaPkg/AndromedaPkg.dec
-  PlatformReinitPkg/PlatformReinitPkg.dec
   QcomCommonPkg/QcomCommonPkg.dec
 
 [LibraryClasses]
@@ -25,4 +24,4 @@
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiSecondaryDisplay
+  gAndromedaPkgTokenSpaceGuid.PcdSecondaryDisplay

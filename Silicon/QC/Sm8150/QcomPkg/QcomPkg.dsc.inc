@@ -25,10 +25,7 @@
 
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorModel|"Snapdragon (TM) 855 @ 2.84 GHz"
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorRetailModel|"SM8150"
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiSecondaryDisplay|FALSE
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiDisplayTestImage|FALSE
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiUfsReinit|FALSE
-  gBootMenuPkgTokenSpaceGuid.PcdPrePiBootMenu|FALSE
+  gAndromedaPkgTokenSpaceGuid.PcdSecondaryDisplay|FALSE
 
   gArmPlatformTokenSpaceGuid.PcdCoreCount|8
   gArmPlatformTokenSpaceGuid.PcdClusterCount|3
@@ -36,23 +33,11 @@
   # UART
   gQcomCommonPkgTokenSpaceGuid.PcdUartSerialBase|0x00A90000
 
-  # Keep no Stream IDs attached by default
-  gQcomCommonPkgTokenSpaceGuid.PcdSMMUSIDsToKeep|{0x0}
-
 [LibraryClasses.common]
   AndromedaMemoryMapLib|QcomPkg/Library/AndromedaMemoryMapLib/AndromedaMemoryMapLib.inf
   PlatformDdrBankMapLib|QcomPkg/Library/PlatformDdrBankMapLib/PlatformDdrBankMapLib.inf
   PlatformPeiLib|QcomPkg/PlatformPei/PlatformPeiLib.inf
-  PrePiBootMenuLib|BootMenuPkg/Library/PrePiBootMenuLib/PrePiBootMenuLib.inf
   PrePiDisplayDiagnosticLib|DisplayDiagnosticPkg/Library/Sm8150/PrePiDisplayDiagnosticLib/PrePiDisplayDiagnosticLib.inf
-  PrePiDisplayLib|PlatformReinitPkg/Library/Sm8150/PrePiDisplayLib/PrePiDisplayLib.inf
-  PrePiMenuLib|BootMenuPkg/Library/PrePiMenuLib/PrePiMenuLib.inf
-  PrePiMenuButtonsLib|BootMenuPkg/Library/Sm8150/PrePiMenuButtonsLib/PrePiMenuButtonsLib.inf
-  PrePiMenuDisplayLib|BootMenuPkg/Library/Andromeda/PrePiMenuDisplayLib/PrePiMenuDisplayLib.inf
-  PrePiSpmiLib|BootMenuPkg/Library/Sm8150/PrePiSpmiLib/PrePiSpmiLib.inf
-  PrePiUfsLib|PlatformReinitPkg/Library/Sm8150/PrePiUfsLib/PrePiUfsLib.inf
-  PrePiUfsBrowserLib|BootMenuPkg/Library/PrePiUfsBrowserLib/PrePiUfsBrowserLib.inf
-  PrePiUfsReadLib|BootMenuPkg/Library/PrePiUfsReadLib/PrePiUfsReadLib.inf
   AslUpdateLib|AndromedaPkg/Library/DxeAslUpdateLib/DxeAslUpdateLib.inf
   RFSProtectionLib|QcomPkg/Library/RFSProtectionLib/RFSProtectionLib.inf
   QcScmSipLib|QcomPkg/Library/QcScmSipLib/QcScmSipLib.inf

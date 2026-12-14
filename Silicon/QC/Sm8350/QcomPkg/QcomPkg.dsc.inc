@@ -25,17 +25,12 @@
 
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorModel|"Snapdragon (TM) 888 @ 2.84 GHz"
   gAndromedaPkgTokenSpaceGuid.PcdSmbiosProcessorRetailModel|"SM8350"
-  gPlatformReinitPkgTokenSpaceGuid.PcdPrePiUfsReinit|FALSE
-  gBootMenuPkgTokenSpaceGuid.PcdPrePiBootMenu|FALSE
 
   gArmPlatformTokenSpaceGuid.PcdCoreCount|8
   gArmPlatformTokenSpaceGuid.PcdClusterCount|3
 
   # UART
   gQcomCommonPkgTokenSpaceGuid.PcdUartSerialBase|0x0098C000
-
-  # Keep MDP Stream IDs attached by default
-  gQcomCommonPkgTokenSpaceGuid.PcdSMMUSIDsToKeep|{0x20, 0x08,    0x21, 0x08,    0x21, 0x0C}
 
 [PcdsDynamicDefault.common.DEFAULT]
   # Zeta Product ID: 68
@@ -50,15 +45,6 @@
   PlatformDdrBankMapLib|QcomPkg/Library/PlatformDdrBankMapLib/PlatformDdrBankMapLib.inf
   PlatformPeiLib|QcomPkg/PlatformPei/PlatformPeiLib.inf
   PrePiDisplayDiagnosticLib|DisplayDiagnosticPkg/Library/PrePiDisplayDiagnosticLibNull/PrePiDisplayDiagnosticLibNull.inf
-  PrePiDisplayLib|PlatformReinitPkg/Library/Sm8350/PrePiDisplayLib/PrePiDisplayLib.inf
-  PrePiUfsLib|PlatformReinitPkg/Library/Sm8350/PrePiUfsLib/PrePiUfsLib.inf
-  PrePiBootMenuLib|BootMenuPkg/Library/PrePiBootMenuLib/PrePiBootMenuLib.inf
-  PrePiMenuLib|BootMenuPkg/Library/PrePiMenuLib/PrePiMenuLib.inf
-  PrePiMenuButtonsLib|BootMenuPkg/Library/Sm8350/PrePiMenuButtonsLib/PrePiMenuButtonsLib.inf
-  PrePiMenuDisplayLib|BootMenuPkg/Library/Andromeda/PrePiMenuDisplayLib/PrePiMenuDisplayLib.inf
-  PrePiSpmiLib|BootMenuPkg/Library/Sm8350/PrePiSpmiLib/PrePiSpmiLib.inf
-  PrePiUfsBrowserLib|BootMenuPkg/Library/PrePiUfsBrowserLib/PrePiUfsBrowserLib.inf
-  PrePiUfsReadLib|BootMenuPkg/Library/PrePiUfsReadLib/PrePiUfsReadLib.inf
   AslUpdateLib|AndromedaPkg/Library/DxeAslUpdateLib/DxeAslUpdateLib.inf
   RFSProtectionLib|QcomPkg/Library/RFSProtectionLib/RFSProtectionLib.inf
 
