@@ -17,16 +17,14 @@
 
 [Packages]
   MdePkg/MdePkg.dec
-  ArmPkg/ArmPkg.dec
-  QcomCommonPkg/QcomCommonPkg.dec
   BootShimPkg/BootShimPkg.dec
 
 [LibraryClasses]
   SmmuDetachLib
 
 [FixedPcd]
-  gArmTokenSpaceGuid.PcdGicRedistributorsBase
-  gQcomCommonPkgTokenSpaceGuid.PcdSMMUSIDsToKeep
+  gBootShimPkgTokenSpaceGuid.PcdBootShimGicRedistributorsBase
+  gBootShimPkgTokenSpaceGuid.PcdBootShimSmmuStreamIdsToKeep
 
 [BuildOptions]
   # Runs in BootShim with the MMU off: see BootShim.inf.

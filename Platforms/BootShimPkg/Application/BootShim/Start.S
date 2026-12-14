@@ -13,13 +13,14 @@
 //
 // This image runs in place from FD.SHIM, at whatever address the boot loader
 // put it: it is linked with equal file and section alignment, and only uses
-// PC-relative addressing. It has no .bss: the stack and the saved boot
-// arguments live in .data, so the file holds them as zeros.
+// PC-relative addressing. The stack and the saved boot arguments live in
+// .data, so the file holds them and they are usable at once; C uninitialized
+// data (.bss) is zeroed by SelfRelocate before it is used.
 //
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 //
 
-#define BOOTSHIM_STACK_SIZE  0x4000
+#define BOOTSHIM_STACK_SIZE  0x10000
 
   .text
   .balign 4

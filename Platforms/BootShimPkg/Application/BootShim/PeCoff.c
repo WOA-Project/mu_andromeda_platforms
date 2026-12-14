@@ -125,9 +125,10 @@ PeApplyRelocations (
 }
 
 /**
-  Apply this image's own base relocations, if it has any, for the address
-  the boot loader put it at. The code is PC-relative, so this only matters
-  for pointers stored in data. It runs before anything reads such data.
+  Prepare this image to run in place: zero its uninitialized data, then
+  apply its own base relocations, if it has any, for the address the boot
+  loader put it at. The code is PC-relative, so relocations only matter for
+  pointers stored in data. It runs before anything uses static data.
 
   @param[in] Image  Run-time address of this image (memory layout).
 **/
@@ -141,14 +142,35 @@ SelfRelocate (
   UINT32  Count;
   UINT32  RelocRva;
   UINT32  RelocSize;
+  UINT32  Index;
+  UINTN   Section;
+  UINT32  VirtualAddress;
+  UINT32  VirtualSize;
+  UINT32  RawSize;
 
   if (!PeGetHeaders (Image, &Opt, &Sections, &Count) ||
-      (Read32 (Opt + PE_OPT_SECTION_ALIGNMENT) != Read32 (Opt + PE_OPT_FILE_ALIGNMENT)))
+      (Read32 (Opt + PE_OPT_SECTION_ALIGNMENT) != Read32 (Opt + PE_OPT_FILE_ALIGNMENT)) ||
+      (Read32 (Opt + PE_OPT_SIZE_OF_IMAGE) > SHIM_LOADER_SIZE))
   {
     //
-    // Not runnable in place: the build must link with equal alignments.
+    // Not runnable in place: the build must link with equal alignments, and
+    // the image, uninitialized data included, must fit its FD.SHIM region.
     //
     Halt ();
+  }
+
+  //
+  // Zero uninitialized data (.bss): running in place, it lies over the
+  // padding that follows the file in its FD.SHIM region.
+  //
+  for (Index = 0; Index < Count; Index++) {
+    Section        = Sections + Index * PE_SECTION_HEADER_SIZE;
+    VirtualAddress = Read32 (Section + PE_SECTION_VIRTUAL_ADDRESS);
+    VirtualSize    = Read32 (Section + PE_SECTION_VIRTUAL_SIZE);
+    RawSize        = Read32 (Section + PE_SECTION_RAW_SIZE);
+    if (VirtualSize > RawSize) {
+      ZeroBytes (Image + VirtualAddress + RawSize, VirtualSize - RawSize);
+    }
   }
 
   if (Read32 (Opt + PE_OPT_NUM_RVA_AND_SIZES) <= PE_DIRECTORY_BASERELOC) {

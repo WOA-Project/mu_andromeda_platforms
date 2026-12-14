@@ -3,8 +3,9 @@
 
   An arm64 Linux Image (the Android kernel) may be appended to FD.SHIM
   (cat FD.SHIM Image > kernel). When DualBootLib selects the secondary OS
-  (IsSecondaryBoot; on SM8150/SM8350, the dual-boot GPIO), BootShim boots
-  that kernel, in place, with the boot loader's x0-x3, instead of UEFI.
+  (IsSecondaryBoot; on SM8150/SM8350, the dual-boot GPIO), or "Continue to
+  Android" is chosen in the boot menu, BootShim boots that kernel, in place,
+  with the boot loader's x0-x3, instead of UEFI.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -46,9 +47,16 @@ typedef VOID (*LINUX_ENTRY_POINT)(
   @param[in] ShimBase  Run-time address of FD.SHIM.
   @param[in] BootArgs  x0-x3 from the boot loader.
 **/
-STATIC
+BOOLEAN
+DualBootHasKernel (
+  IN UINTN  ShimBase
+  )
+{
+  return (BOOLEAN)(Read32 (ShimBase + SHIM_SIZE + LINUX_IMAGE_MAGIC) == LINUX_IMAGE_MAGIC_ARM64);
+}
+
 VOID
-BootAppendedKernel (
+DualBootBootKernel (
   IN UINTN         ShimBase,
   IN CONST UINT64  *BootArgs
   )
@@ -58,10 +66,11 @@ BootAppendedKernel (
   UINT64  ImageSize;
   UINTN   Base;
 
-  Kernel = ShimBase + SHIM_SIZE;
-  if (Read32 (Kernel + LINUX_IMAGE_MAGIC) != LINUX_IMAGE_MAGIC_ARM64) {
+  if (!DualBootHasKernel (ShimBase)) {
     return;
   }
+
+  Kernel = ShimBase + SHIM_SIZE;
 
   TextOffset = Read64 (Kernel + LINUX_IMAGE_TEXT_OFFSET);
   ImageSize  = Read64 (Kernel + LINUX_IMAGE_IMAGE_SIZE);
@@ -92,8 +101,7 @@ BootAppendedKernel (
 
 /**
   Boot the appended kernel if DualBootLib selects the secondary OS and there
-  is one.
-  Called first, before anything is copied or installed.
+  is one. Called before anything is copied, installed or reinitialized.
 
   Returns if UEFI is to be started instead.
 
@@ -107,7 +115,7 @@ DualBootTryKernel (
   )
 {
   if (IsSecondaryBoot ()) {
-    BootAppendedKernel (ShimBase, BootArgs);
+    DualBootBootKernel (ShimBase, BootArgs);
   }
 }
 

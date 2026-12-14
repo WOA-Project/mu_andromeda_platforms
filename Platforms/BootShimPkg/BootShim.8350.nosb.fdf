@@ -2,7 +2,7 @@
 #  FD.SM8350_SHIM: the image the boot loader starts as an arm64 Linux kernel
 #  (at EL1 on SM8350; no hypervisor is installed).
 #
-#  Layout (offsets and sizes must match BootShim.8350.nosb.dsc):
+#  Layout (offsets and sizes must match BootShim.8350.dsc.inc):
 #
 #   offset                                                        size
 #   0x00000000  +----------------------------------------------+
@@ -12,16 +12,16 @@
 #               | stub: jump to the BootShim entry point       |  0x00000FC0
 #               |   (AddressOfEntryPoint in its PE header)     |
 #   0x00001000  +----------------------------------------------+
-#               | BootShim.dll                                 |  0x0000F000
-#               |   run in place                               |
-#   0x00010000  +----------------------------------------------+
+#               | BootShim.dll                                 |  0x000FF000
+#               |   run in place (SizeOfImage, .bss included)  |
+#   0x00100000  +----------------------------------------------+
 #               | FD.SM8350_EFI (UEFI FD)                      |  0x002AE000
 #               |   copied to 0x9FC42000                       |
-#   0x002BE000  +----------------------------------------------+
+#   0x003AE000  +----------------------------------------------+
 #               | boot configuration (UefiPlatZeta*.cfg)       |  0x00010000
 #               |   copied to 0x9FEF0000                       |
-#   0x002CE000  +----------------------------------------------+
-#               | (unused)                                     |  0x00132000
+#   0x003BE000  +----------------------------------------------+
+#               | (unused)                                     |  0x00042000
 #   0x00400000  +==============================================+  end of FD.SM8350_SHIM
 #               : arm64 Linux Image (optional, dual boot)      :
 #               :   appended: cat SM8350_SHIM.fd Image         :
@@ -83,7 +83,7 @@ DATA = {
   0x60, 0x01, 0x1f, 0xd6                          # br  x11
 }
 
-$(LOADER_OFFSET)|0x0000F000
+$(LOADER_OFFSET)|$(LOADER_SIZE)
 FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/DEBUG/BootShim.dll
 
 $(FD_OFFSET)|$(FD_SIZE)

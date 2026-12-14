@@ -2,7 +2,7 @@
   PlatformReinitLib for SM8350 (Surface Duo 2):
 
   - wake the GIC redistributors of the CPUs XBL brought up;
-  - detach the APPS SMMU streams, except PcdSMMUSIDsToKeep.
+  - detach the APPS SMMU streams, except PcdBootShimSmmuStreamIdsToKeep.
 
   Copyright (c) 2022-2024 DuoWoA authors
 
@@ -52,15 +52,15 @@ PlatformReinit (
   //
   for (Cpu = 0; Cpu < EARLY_INIT_CORE_COUNT; Cpu++) {
     ShimMmioAnd32 (
-      (UINTN)FixedPcdGet64 (PcdGicRedistributorsBase) + Cpu * GICR_FRAME_SIZE + GICR_WAKER,
+      (UINTN)FixedPcdGet64 (PcdBootShimGicRedistributorsBase) + Cpu * GICR_FRAME_SIZE + GICR_WAKER,
       ~(UINT32)GICR_WAKER_PROCESSORSLEEP
       );
   }
 
-  KeepSize = FixedPcdGetSize (PcdSMMUSIDsToKeep);
+  KeepSize = FixedPcdGetSize (PcdBootShimSmmuStreamIdsToKeep);
   SmmuDetach (
     APPS_SMMU_BASE,
-    (CONST UINT16 *)FixedPcdGetPtr (PcdSMMUSIDsToKeep),
+    (CONST UINT16 *)FixedPcdGetPtr (PcdBootShimSmmuStreamIdsToKeep),
     ((KeepSize % sizeof (UINT16)) == 0) ? KeepSize / sizeof (UINT16) : 0
     );
 }

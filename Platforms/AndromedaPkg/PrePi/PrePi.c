@@ -261,7 +261,6 @@ PrePiMain (
   // SEC phase needs to run library constructors by hand.
   ProcessLibraryConstructorList ();
 
-  PrePiShowBootMenu ();
   PrePiExecutePriorToDxeCoreHandoff ();
 
   // Assume the FV that contains the SEC (our code) also contains a compressed FV.

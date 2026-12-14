@@ -5,7 +5,7 @@
   BootShim calls it once it knows it is starting UEFI, never before booting
   a dual-boot kernel: that kernel gets the hardware as the boot loader left
   it. Each SoC has its own instance (Library/PlatformReinitLib<Soc>),
-  selected by BootShim.<soc>.dsc.
+  selected by BootShim.<soc>.dsc.inc.
 
   Instances run in BootShim: MMU and D-cache off (Device memory, aligned
   accesses only), no constructors, no other libraries, at EL2 or EL1.

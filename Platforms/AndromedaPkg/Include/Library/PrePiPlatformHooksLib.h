@@ -9,7 +9,6 @@
 
 VOID EFIAPI PrePiExecuteEarlyDisplayDiagnostics (VOID);
 VOID EFIAPI PrePiExecutePriorToCpuHob (VOID);
-VOID EFIAPI PrePiShowBootMenu (VOID);
 VOID EFIAPI PrePiExecutePriorToDxeCoreHandoff (VOID);
 
 #endif

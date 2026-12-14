@@ -48,6 +48,8 @@
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth|1350|UINT32|0x0000a401
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight|1800|UINT32|0x0000a402
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp|32|UINT32|0x0000a403
+  # TRUE when the framebuffer spans both panels (twice the size above)
+  gAndromedaPkgTokenSpaceGuid.PcdSecondaryDisplay|FALSE|BOOLEAN|0x0000a404
 
   ## This PCD points to the file name GUID of the UFPMenuApp
   #  Platform can customize the PCD to point to different application for UFP Menu

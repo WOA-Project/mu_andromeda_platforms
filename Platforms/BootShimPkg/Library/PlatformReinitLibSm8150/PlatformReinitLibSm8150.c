@@ -3,7 +3,7 @@
 
   - stop the DSI controllers the boot loader left scanning out;
   - disable the APSS watchdog;
-  - detach the APPS SMMU streams, except PcdSMMUSIDsToKeep.
+  - detach the APPS SMMU streams, except PcdBootShimSmmuStreamIdsToKeep.
 
   Addresses are those of the SM8150 memory map (AndromedaMemoryMapLib).
 
@@ -71,13 +71,13 @@ PlatformReinit (
   ShimMmioWrite32 (APSS_WDT_TMR1_BASE + APSS_WDT_ENABLE, 0);
 
   //
-  // PcdSMMUSIDsToKeep is an array of UINT16 stream IDs; any other size
+  // PcdBootShimSmmuStreamIdsToKeep is an array of UINT16 stream IDs; any other size
   // (the SM8150 default {0x0} is 1 byte) keeps none.
   //
-  KeepSize = FixedPcdGetSize (PcdSMMUSIDsToKeep);
+  KeepSize = FixedPcdGetSize (PcdBootShimSmmuStreamIdsToKeep);
   SmmuDetach (
     APPS_SMMU_BASE,
-    (CONST UINT16 *)FixedPcdGetPtr (PcdSMMUSIDsToKeep),
+    (CONST UINT16 *)FixedPcdGetPtr (PcdBootShimSmmuStreamIdsToKeep),
     ((KeepSize % sizeof (UINT16)) == 0) ? KeepSize / sizeof (UINT16) : 0
     );
 }
