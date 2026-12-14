@@ -45,12 +45,10 @@
   BootShim C no kernel entry point, called from Start.S at EL2 or EL1.
 
   @param[in] ShimBase  Run-time address of FD.SHIM.
-  @param[in] BootArgs  x0-x3 from the boot loader (x0 = FDT).
 **/
 VOID
 BootShimMainNoKernel (
-  IN UINTN         ShimBase,
-  IN CONST UINT64  *BootArgs
+  IN UINTN         ShimBase
   )
 {
   UINTN  BootConfigSize;
@@ -84,8 +82,6 @@ BootShimMain (
   IN CONST UINT64  *BootArgs
   )
 {
-  UINTN  BootConfigSize;
-
   SelfRelocate (ShimBase + SHIM_LOADER_OFFSET);
 
   //
@@ -96,10 +92,10 @@ BootShimMain (
 
   PlatformBootMenu (ShimBase, BootArgs);
 
-  JumpToEL2(ShimBase, BootArgs);
+  JumpToEL2(ShimBase);
 
   //
   // UEFI is booted from here on.
   //
-  BootShimMainNoKernel(ShimBase, BootArgs);
+  BootShimMainNoKernel(ShimBase);
 }

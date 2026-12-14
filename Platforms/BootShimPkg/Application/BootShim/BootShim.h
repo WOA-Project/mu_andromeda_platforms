@@ -57,8 +57,7 @@ BootShimMain (
 
 VOID
 BootShimMainNoKernel (
-  IN UINTN         ShimBase,
-  IN CONST UINT64  *BootArgs
+  IN UINTN         ShimBase
   );
 
 //
@@ -221,8 +220,7 @@ PlatformPrepareUefi (
 EFI_STATUS
 EFIAPI
 JumpToEL2 (
-  IN UINTN         ShimBase,
-  IN CONST UINT64  *BootArgs
+  IN UINTN         ShimBase
   );
 
 #endif // BOOTSHIM_H_

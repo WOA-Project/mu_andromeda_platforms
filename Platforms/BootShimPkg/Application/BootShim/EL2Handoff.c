@@ -36,7 +36,6 @@ __asm__ (
 
   // Pass the boot configuration to PrePi's entry point in x0 and x1.
   "  ldr   x0, HypPayloadShimBase\n"
-  "  ldr   x1, HypPayloadBootArgs\n"
 
   // Enter the EL2 setup block, which then enters PrePi's entry point.
   "  ldr   x16, HypPayloadSetup\n"
@@ -55,9 +54,6 @@ __asm__ (
   "  .quad 0\n"
   ".globl HypPayloadShimBase\n"
   "HypPayloadShimBase:\n"
-  "  .quad 0\n"
-  ".globl HypPayloadBootArgs\n"
-  "HypPayloadBootArgs:\n"
   "  .quad 0\n"
   ".globl HypPayloadSetup\n"
   "HypPayloadSetup:\n"
@@ -127,7 +123,6 @@ extern CONST UINT8  HypPayloadStackTop[];
 extern CONST UINT8  HypPayloadHandlerSlot[];
 extern CONST UINT8  HypPayloadHandlerBefore[];
 extern CONST UINT8  HypPayloadShimBase[];
-extern CONST UINT8  HypPayloadBootArgs[];
 extern CONST UINT8  HypPayloadSetup[];
 extern CONST UINT8  HypEl2Setup[];
 
@@ -336,8 +331,7 @@ BuildRticMpBlob (
 EFI_STATUS
 EFIAPI
 JumpToEL2 (
-  IN UINTN         ShimBase,
-  IN CONST UINT64  *BootArgs
+  IN UINTN         ShimBase
   )
 {
   INT64    Result;
@@ -418,7 +412,6 @@ JumpToEL2 (
   // PrePi's entry point reads the boot configuration from x0/x1 on every
   // entry, so the EL2 re-entry must carry the configuration published by EL1.
   SetPayloadLiteral (HypPayloadShimBase, (UINT64)(UINTN)ShimBase);
-  SetPayloadLiteral (HypPayloadBootArgs, (UINT64)(UINTN)BootArgs);
   SetPayloadLiteral (HypPayloadSetup, (UINT64)(UINTN)HypEl2Setup);
 
   FlushRangeAndIcache (HYP_SYSCALL_PAGE_ADDRESS, HYP_SYSCALL_PAGE_SIZE);
