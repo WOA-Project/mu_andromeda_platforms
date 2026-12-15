@@ -108,6 +108,47 @@ DALSYS_ReadSocHwInfo (
   memscpy (&gtcsrSOCHWVersion, 4u, ((volatile void *)0x1FC8000ULL), 4u);
 }
 
+/* In-image OEM override segment (QhypDalOem.c), resolved on first use. */
+DALProps  *OEM_Override_PropInfo;
+
+/**
+  Select the in-image OEM override segment whose soc_number matches TCSR, and
+  cache it. Mirrors DALSYS_OEM_PropsSymLookUp but reads the build-time
+  devcfg_target_oem_info_hyp table instead of the device devcfg.mbn.
+
+  Not a stock routine: part of the hyp_config_oem override.
+**/
+DALProps *
+DALSYS_GetHypOemOverride (
+  void
+  )
+{
+  DEVCFG_TARGET_INFO  *pTargetInfoTableIter;
+
+  if (OEM_Override_PropInfo != NULL) {
+    return OEM_Override_PropInfo;
+  }
+
+  //
+  // The override is keyed by the real TCSR soc_number, exactly like the SoC
+  // and device-OEM tables. gtcsrSOCHWVersion is latched by DevCfg_Init before
+  // any OEM lookup, but latch defensively in case this is the first reader.
+  //
+  if (gtcsrSOCHWVersion.soc_number == 0) {
+    DALSYS_ReadSocHwInfo ();
+  }
+
+  for (pTargetInfoTableIter = devcfg_target_oem_info_hyp;
+       pTargetInfoTableIter->plinker_soc_seg_sym != NULL;
+       pTargetInfoTableIter++)
+  {
+    if (pTargetInfoTableIter->tcsr_soc_info == gtcsrSOCHWVersion.soc_number) {
+      OEM_Override_PropInfo = pTargetInfoTableIter->plinker_soc_seg_sym;
+    }
+  }
+
+  return OEM_Override_PropInfo;
+}
 /**
   Property segment of the given kind (SoC or OEM), looked up on first use.
 
