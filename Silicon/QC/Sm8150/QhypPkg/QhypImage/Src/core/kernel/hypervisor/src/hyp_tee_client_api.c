@@ -74,8 +74,11 @@ hypSharedMemoryBridgeInit (
   }
 
   ret = ACCreateSHMBridge (&hypShmAddr, &hypDstVMList, 1, VM_PERM_R, FALSE, &sharedBridgeHandle);
-  if (ret != AC_SUCCESS) {
-    HYP_LOGN (HYP_LOG_FATAL, "Failed to create the  hyp shared memory bridge region");
+  // Edit for reload
+  if (ret != AC_ERR_OVERLAPPING_MEMORY) {
+    if (ret != AC_SUCCESS) {
+      HYP_LOGN (HYP_LOG_FATAL, "Failed to create the  hyp shared memory bridge region");
+    }
   }
 }
 
