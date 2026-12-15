@@ -115,6 +115,11 @@ CleanDataCacheRange (
   );
 
 VOID
+CleanInvalidateDataCacheAll (
+  VOID
+  );
+
+VOID
 SyncInstructionCache (
   VOID
   );
