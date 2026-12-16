@@ -647,20 +647,14 @@ smmu_update_stream_ids (
     // dereference).
     //
     p_sid_info = smmu_get_master_sid_info (master);
- #if QHYP_SDM855
     if (p_sid_info == NULL) {
       HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: Could not find Sid information.");
       return FALSE;
     }
 
- #endif
     p_old_cb_entry = SMMU_GetCBConfigEntry (p_sid_info->devid, p_sid_info->current_owner_cb_idx);
     if (p_old_cb_entry == NULL) {
- #if QHYP_SDM855
-      HYP_LOGN (HYP_LOG_ERROR, "SMMU reconf. failed: Could not find CB.");
- #else
       hyp_log (HYP_LOG_ERROR, "SMMU reconf. failed: Could not find CB.");
- #endif
       return FALSE;
     }
 

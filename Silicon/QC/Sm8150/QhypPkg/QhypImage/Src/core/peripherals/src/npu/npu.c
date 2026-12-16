@@ -9,9 +9,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* Only part of the SDM855 build. */
-#if QHYP_SDM855
-
 //
 // Local definitions
 //
@@ -306,12 +303,10 @@ pil_npu_mem_assign (
 
   start = PILSubsys_getMemStart (me);
   end   = PILSubsys_getMemEnd (me);
-  if (pil_map_memory (&src_vm, 1, &dst_vm, 1, start, start, end - start, 7 /* RWX */)) {
+  if (pil_map_memory (&src_vm, 1, &dst_vm, 1, start, start, end - start, 7 /* RWX */ PIL_MAP_NO_VADDR)) {
     HYP_LOGN (HYP_LOG_ERROR, "%s Map subsys region failed", __func__);
     return 1;
   }
 
   return 0;
 }
-
-#endif

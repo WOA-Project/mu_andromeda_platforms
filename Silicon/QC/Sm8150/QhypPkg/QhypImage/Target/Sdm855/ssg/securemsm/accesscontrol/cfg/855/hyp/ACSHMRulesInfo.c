@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of ssg/securemsm/accesscontrol/cfg/855/hyp/ACSHMRulesInfo.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
+  QHYP port of ssg/securemsm/accesscontrol/cfg/855/hyp/ACSHMRulesInfo.c (SM8150 hyp.elf, TZ.XF.5.7): data only.
 
   Access control SHM bridge rules: the rule hash table that validates shared
   memory bridge requests.
@@ -30,7 +30,7 @@ static ACDestinationInfo  AC_SHM_DEST_PERM_HYP_TZ[1];
 /* No address: declared in the stock debug info, not placed in the image. */
 const uint32  uACSHMRuleHashTableSize;
 
-/* 0x85775710 HYP_RW */
+/* 0x85774528 HYP_RW */
 static ACRulesInfo  AC_SHM_RULE_KEY_4[4] = {
   {
     .uRuleIndex            = 4,
@@ -58,7 +58,7 @@ static ACRulesInfo  AC_SHM_RULE_KEY_4[4] = {
   }
 };
 
-/* 0x857757d0 HYP_RW */
+/* 0x857745e8 HYP_RW */
 static ACRulesInfo  AC_SHM_RULE_KEY_8[3] = {
   {
     .uRuleIndex            = 7,
@@ -75,7 +75,7 @@ static ACRulesInfo  AC_SHM_RULE_KEY_8[3] = {
   { .uRuleIndex = 0xc, .pDestinationVmAndPerm = &AC_SHM_DEST_PERM_TZ_MSA, .uNumDestinations = 1 }
 };
 
-/* 0x85775860 HYP_RW */
+/* 0x85774678 HYP_RW */
 static ACRulesInfo  AC_SHM_RULE_KEY_12[4] = {
   {
     .bAllowExternalCalls   = 1,
@@ -102,7 +102,7 @@ static ACRulesInfo  AC_SHM_RULE_KEY_12[4] = {
   }
 };
 
-/* 0x85775920 HYP_RW */
+/* 0x85774738 HYP_RW */
 static ACRulesInfo  AC_SHM_RULE_KEY_16[2] = {
   {
     .uRuleIndex            = 2,
@@ -113,7 +113,7 @@ static ACRulesInfo  AC_SHM_RULE_KEY_16[2] = {
   { .uRuleIndex = 9, .pDestinationVmAndPerm = &AC_SHM_DEST_PERM_HYP_TZ, .uNumDestinations = 1 }
 };
 
-/* 0x85775980 HYP_RW */
+/* 0x85774798 HYP_RW */
 ACRulesGroup  ACSHMRuleHashTable[20] = {
   { 0 },
   { 0 },
@@ -134,67 +134,67 @@ ACRulesGroup  ACSHMRuleHashTable[20] = {
   { .pRule = &AC_SHM_RULE_KEY_16, .uNumRules = 2}
 };
 
-/* 0x85775ac0 HYP_RW */
+/* 0x857748d8 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_5[1] = {
   { .eDestinationVm = AC_VM_CP_PIXEL, .uPermission = 0xff }
 };
 
-/* 0x85775ac8 HYP_RW */
+/* 0x857748e0 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_7[1] = {
   { .eDestinationVm = AC_VM_CP_APP, .uPermission = 0xff }
 };
 
-/* 0x85775ad0 HYP_RW */
+/* 0x857748e8 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_TZ_SPSS_RULE[1] = {
   { .eDestinationVm = AC_VM_SPSS_SP_SHARED, .uPermission = 0xff }
 };
 
-/* 0x85775ad8 HYP_RW */
+/* 0x857748f0 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_HLOS_UNMAP_TZ[1] = {
   { .eDestinationVm = AC_VM_HLOS_UNMAPPED, .uPermission = 0xff }
 };
 
-/* 0x85775ae0 HYP_RW */
+/* 0x857748f8 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_8[1] = {
   { .eDestinationVm = AC_VM_CP_NON_PIXEL, .uPermission = 0xff }
 };
 
-/* 0x85775ae8 HYP_RW */
+/* 0x85774900 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_HLOS_TZ[1] = {
   { .eDestinationVm = AC_VM_HLOS, .uPermission = 0xff }
 };
 
-/* 0x85775af0 HYP_RW */
+/* 0x85774908 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_TZ_MSA[1] = {
   { .eDestinationVm = AC_VM_MSS_MSA, .uPermission = 0xff }
 };
 
-/* 0x85775af8 HYP_RW */
+/* 0x85774910 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_1[1] = {
   { .eDestinationVm = AC_VM_CP_SECDISP, .uPermission = 0xd0 }
 };
 
-/* 0x85775b00 HYP_RW */
+/* 0x85774918 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_2[1] = {
   { .eDestinationVm = AC_VM_CP_CAMERA, .uPermission = 0xff }
 };
 
-/* 0x85775b08 HYP_RW */
+/* 0x85774920 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_4[1] = {
   { .eDestinationVm = AC_VM_CP_BITSTREAM, .uPermission = 0xff }
 };
 
-/* 0x85775b10 HYP_RW */
+/* 0x85774928 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_6[1] = {
   { .eDestinationVm = AC_VM_CP_CAMERA_PREVIEW, .uPermission = 0xff }
 };
 
-/* 0x85775b18 HYP_RW */
+/* 0x85774930 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_CP_RULE_3[1] = {
   { .eDestinationVm = AC_VM_CP_TOUCH, .uPermission = 0xff }
 };
 
-/* 0x85775b20 HYP_RW */
+/* 0x85774938 HYP_RW */
 static ACDestinationInfo  AC_SHM_DEST_PERM_HYP_TZ[1] = {
   { .eDestinationVm = AC_VM_HYP, .uPermission = 0xff }
 };

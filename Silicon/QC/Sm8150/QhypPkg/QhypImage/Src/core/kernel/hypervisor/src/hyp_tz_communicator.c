@@ -465,8 +465,6 @@ hyp_tzComm_is_resume (
   return 0;
 }
 
-#if !QHYP_SDM855
-
 /**
   Records the EL1 stack pointer of a CPU. As in stock, an out-of-range
   cpu_id is only logged.
@@ -486,8 +484,6 @@ hyp_smc_set_el1_spinfo (
 
   g_hyp_el1_spInfo.percore_sp_stg[cpu_id] = sp_percore;
 }
-
-#endif
 
 /**
   Records a CPU's SMC context, percore stack and interrupt return handler.
@@ -512,9 +508,7 @@ hyp_smc_set_ctx_sp (
   g_hyp_tzCommData.percore_stg[cpu_id].sp_percore  = sp_percore;
   g_hyp_tzCommData.percore_stg[cpu_id].int_handler = int_handler;
 
- #if !QHYP_SDM855
   hyp_smc_set_el1_spinfo (cpu_id, sp_percore);
- #endif
 }
 
 /**

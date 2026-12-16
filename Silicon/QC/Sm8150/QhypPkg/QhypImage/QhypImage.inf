@@ -123,7 +123,6 @@
   Src/ssg/securemsm/kernelprotect/src/kp_protect_mp.c
   Src/ssg/securemsm/kernelprotect/src/kp_report.c
   Src/ssg/securemsm/kernelprotect/src/kp_smc.c
-  Src/ssg/securemsm/kernelprotect/src/kp_stub.c
   Src/ssg/securemsm/kernelprotect/src/kp_validate_mp.c
   Src/ssg/securemsm/pil/src/img/hyp/pil_env.c
   Src/ssg/securemsm/pil/src/img/hyp/pilsubsys_env.c

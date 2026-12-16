@@ -81,7 +81,6 @@ hypExcludeRegionFromRamPartition (
   uint32                              *emptyPtIndex
   );
 
-#if !QHYP_SDM855
 IxErrnoType
 get_HLOS_ddrMap (
   struct ram_part_export_table_entry  *ddrMapTable,
@@ -89,7 +88,6 @@ get_HLOS_ddrMap (
   uint32                              ddrMapTableMaxCount
   );
 
-#endif
 IxErrnoType
 hypGetRamPartitionTable (
   struct ram_part_export_table_entry  *out_rampttable,
@@ -133,7 +131,6 @@ protect_oem_ranges (
   void
   );
 
-#if QHYP_SDM855
 void
 hyp_spectre_bhb_init (
   uint32  cpu
@@ -149,27 +146,21 @@ hyp_cpu_has_sb (
   void
   );
 
-#endif
-
-#if !QHYP_SDM855
 void
 map_oem_debug_ranges (
   void
   );
 
-#endif
 void
 hyp_global_consts_init (
   void
   );
 
-#if !QHYP_SDM855
 void
 hyp_config_el1_sp_table_addr (
   el1_register_saving_foramt_version  format
   );
 
-#endif
 void
 hyp_mm_cold_init (
   uint64_t  image_data_start_addr,
@@ -274,22 +265,18 @@ hyp_vprintf (
   va_list     *plistp
   );
 
-#if !QHYP_SDM855
 void
 hyp_append (
   const char  *fmt,
   va_list     *pList
   );
 
-#endif
-#if !QHYP_SDM855
 void
 hyp_log_append (
   const char  *fmt,
   ...
   );
 
-#endif
 void
 hyp_put_log_into_buffer (
   const char  *fmt,
@@ -709,14 +696,12 @@ hyp_tzComm_is_resume (
   uint64  session_id
   );
 
-#if !QHYP_SDM855
 void
 hyp_smc_set_el1_spinfo (
   uint64  cpu_id,
   uint64  sp_percore
   );
 
-#endif
 void
 hyp_smc_set_ctx_sp (
   uint64     cpu_id,
@@ -833,19 +818,11 @@ hyp_prng_getdata (
   uint32  out_len
   );
 
-#if QHYP_SDM855
-void *
-hyp_malloc (
-  uint32  dwSize
-  );
-
-#else
 void *
 hyp_malloc (
   size_t  dwSize
   );
 
-#endif
 void
 hyp_free (
   void  *pmem
@@ -904,21 +881,17 @@ hyp_free_buffer_aligned (
   uint64  size
   );
 
-#if !QHYP_SDM855
 uint64 *
 hyp_alloc_buffer_shm_bridge (
   uint64  size
   );
 
-#endif
-#if !QHYP_SDM855
 void
 hyp_free_buffer_shm_bridge (
   uint64  *buffer,
   uint64  size
   );
 
-#endif
 void
 hyp_buff_region_init (
   void
@@ -1139,7 +1112,6 @@ LPAE_IsMapped (
   VMMapStatus_t       *p_map_status
   );
 
-#if !QHYP_SDM855
 IxErrnoType
 LPAE_IsMappedExt (
   ACVirtualMachineId  vmid,
@@ -1148,7 +1120,6 @@ LPAE_IsMappedExt (
   VMMapPermInfo_t     *p_map_perm_info
   );
 
-#endif
 void
 update_vm_map_status (
   VMMapStatus_t  *map_status,
@@ -1317,7 +1288,6 @@ VMIsMapped (
   VMMapStatus_t       *pMapStatus
   );
 
-#if !QHYP_SDM855
 IxErrnoType
 VMIsMappedExt (
   ACVirtualMachineId  vmid,
@@ -1326,7 +1296,6 @@ VMIsMappedExt (
   VMMapPermInfo_t     *pMapPermInfo
   );
 
-#endif
 ac_vmid_classifier_t
 vm_classify_ac_vmid (
   ACVirtualMachineId  acvm
@@ -1440,7 +1409,6 @@ lpass_program_boot_addr (
   uint64_t  addr
   );
 
-#if !QHYP_SDM855
 int
 video_prescan_seg_info (
   const ElfFile     *pEf,
@@ -1448,7 +1416,6 @@ video_prescan_seg_info (
   size_t            segCount
   );
 
-#endif
 int
 pil_video_mem_assign (
   PILSubsys        *me,
@@ -1548,7 +1515,6 @@ cdsp_tear_down (
   PILSubsys  *subsys
   );
 
-#if !QHYP_SDM855
 int
 pil_acpi_map_memory (
   const ACVirtualMachineId  *srcVM,
@@ -1562,7 +1528,6 @@ pil_acpi_map_memory (
   uintptr_t                 *vaddr
   );
 
-#endif
 int
 hyp_get_xsdt_table_info (
   XSDT_INFORMATION  **xsdt_information
@@ -1890,22 +1855,6 @@ PIL_verifySegments (
   _PIL  *me
   );
 
-#if QHYP_SDM855
-int
-pil_map_memory (
-  const ACVirtualMachineId  *srcVM,
-  int                       num_src_vm,
-  const ACVirtualMachineId  *destVM,
-  int                       num_dest_vm,
-  uint64_t                  inputAddr,
-  uint64_t                  outputAddr,
-  uint64_t                  size,
-  unsigned int              permissions
-  );
-
-/* Trailing pil_map_memory argument for callers that want no address back. */
-#define PIL_MAP_NO_VADDR
-#else
 int
 pil_map_memory (
   const ACVirtualMachineId  *srcVM,
@@ -1921,7 +1870,7 @@ pil_map_memory (
 
 /* Trailing pil_map_memory argument for callers that want no address back. */
 #define PIL_MAP_NO_VADDR  , NULL
-#endif
+
 int
 PILMetadataProtector_ctor (
   PILMemProtector         *me,
@@ -3353,22 +3302,18 @@ SMMUHAL_GetMicroMMUCtrl (
   SMMU_HAL_MICRO_MMU_CTRL_t  *uMMUCtrl
   );
 
-#if !QHYP_SDM855
 SMMUResult_t
 SMMUHAL_GetTbuPwrStatus (
   uint32  baseVirtAddr,
   uint32  *value
   );
 
-#endif
-#if !QHYP_SDM855
 SMMUResult_t
 SMMUHAL_GetStatsSyncInvTbuAck (
   uint32  baseVirtAddr,
   uint32  *value
   );
 
-#endif
 SMMUDeviceConfigEntry_t *
 SMMU_GetDeviceConfigEntry (
   SMMUDeviceId_t  smmuDeviceID
@@ -3949,8 +3894,6 @@ pm_get_ship_mode_data (
   void
   );
 
-#if QHYP_SDM855
-
 const pm_sui_periph_type *
 pm_get_sui_periph_data (
   uint32  *count
@@ -3968,8 +3911,6 @@ SpmiBusCfg_FindChannel (
   uint8   periphId,
   uint16  *channel
   );
-
-#endif
 
 Spmi_Result
 SpmiPic_SetInterruptEnabled (
@@ -4726,16 +4667,6 @@ ACIODeviceAssign (
   ACVirtualMachineId  uDestinationVm
   );
 
-#if QHYP_SDM855
-uint32
-ACGetMemoryPermCommon (
-  uint64          uStart,
-  uint64          uSize,
-  ACMemoryVmInfo  *pVMInfo,
-  uint32          uVMInfoSize
-  );
-
-#else
 uint32
 ACGetMemoryPermCommon (
   uint64          uStart,
@@ -4745,14 +4676,11 @@ ACGetMemoryPermCommon (
   bool32          checkTzMemoryList
   );
 
-#endif
-#if !QHYP_SDM855
 int
 ACResetSharedChannel (
   ACVirtualMachineId  uChannelVm
   );
 
-#endif
 AC_ERROR_CODE
 ACAssignCompareWithRule (
   ACRulesInfo                          *pCurrent,
@@ -5220,13 +5148,10 @@ hyp_blsp_modify_ownership (
   uint32  subsystem_id
   );
 
-#if !QHYP_SDM855
 void
 hyp_blsp_handle_ssr (
   ClockProcessorType  eProcessorType
   );
-
-#endif
 
 DALResult
 DALGLBCTXT_Init (
@@ -5449,7 +5374,6 @@ ChipInfo_GetDefectiveCPUs (
 //
 // SDM855 only
 //
-#if QHYP_SDM855
 boolean
 hyp_config_download_mode_backup (
   uint64_t  src_start,
@@ -5499,8 +5423,6 @@ ext_dsp_set_state (
   uint32_t   state
   );
 
-  #if QHYP_SDM855
-
 int
 ext_dsp_2_bring_up (
   PILSubsys  *subsys
@@ -5516,8 +5438,6 @@ ext_dsp_2_set_state (
   PILSubsys  *subsys,
   uint32_t   state
   );
-
-  #endif
 
 int
 pil_is_subsystem_supported_api_ns (
@@ -5901,7 +5821,5 @@ CameraSS_DynamicPHYProtectLanes (
   uintptr_t  protect,
   uintptr_t  phy_id_mask
   );
-
-#endif
 
 #endif

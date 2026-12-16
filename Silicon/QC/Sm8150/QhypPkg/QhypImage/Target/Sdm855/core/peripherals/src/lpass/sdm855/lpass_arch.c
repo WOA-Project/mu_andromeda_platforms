@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/lpass/sdm855/lpass_arch.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/peripherals/src/lpass/sdm855/lpass_arch.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   Audio DSP (LPASS) boot address programming.
 
@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x8572014c
+// Original: 0x8571f03c
 void
 lpass_program_boot_addr (
   uint64_t  addr

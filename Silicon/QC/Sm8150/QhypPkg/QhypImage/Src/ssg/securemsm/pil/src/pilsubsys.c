@@ -883,11 +883,7 @@ PILSourceNS_getData (
     } else {
       offset_addr = base + offset;
 
- #if QHYP_SDM855
-      ret = me->mdt_protect.protect (&me->mdt_protect, offset_addr, size);
- #else
       ret = me->mdt_protect.protect (&me->mdt_protect, offset_addr, size, &offset_addr);
- #endif
       if (ret == 0) {
         *meOut = (void *)offset_addr;
       }

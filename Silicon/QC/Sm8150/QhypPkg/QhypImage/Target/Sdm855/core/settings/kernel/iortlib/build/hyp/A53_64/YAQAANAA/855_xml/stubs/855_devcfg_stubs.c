@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/settings/kernel/iortlib/build/hyp/A53_64/YAQAANAA/855_xml/stubs/855_devcfg_stubs.c (SM8150 hyp.elf, TZ.XF.5.2-577283): data only.
+  QHYP port of core/settings/kernel/iortlib/build/hyp/A53_64/YAQAANAA/855_xml/stubs/855_devcfg_stubs.c (SM8150 hyp.elf, TZ.XF.5.7): data only.
 
   IORT table blob for this target.
 
@@ -8,7 +8,7 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* 0x85766c20 HYP_RW */
+/* 0x8575e7d8 HYP_RW */
 IORT  IORT_TABLE_855_hyp = {
   .Signature             = 0x54524f49,
   .Length                = 0x8de,

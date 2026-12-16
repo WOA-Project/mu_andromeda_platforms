@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/peripherals/src/spss/sdm855/spss.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/peripherals/src/spss/sdm855/spss.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   Secure processor (SPSS) subsystem: bring up and tear down callbacks for PIL.
 
@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x85720c18
+// Original: 0x85720afc
 int
 spss_bring_up (
   PILSubsys  *subsys
@@ -28,7 +28,7 @@ spss_bring_up (
 
   if (Clock_SetupProcessor (CLOCK_PROCESSOR_SPSS)) {
     if (hyp_make_smc (0x2000C02u, 2u, 0x7FFFFFFFu, 1u, 0, 33, 0)) {
-      HYP_LOGN (HYP_LOG_ERROR, "%s PIL_EC_RESTORE_SEC_STATE_FAIL", "spss_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s PIL_EC_RESTORE_SEC_STATE_FAIL", "spss_bring_up");
     } else {
       ((volatile uint32 *)0x163008ULL)[6060030] = MemOffset + entry;
       ((volatile uint32 *)0x163008ULL)[6060031] = (uint16)((MemOffset + entry) >> 32);
@@ -42,16 +42,16 @@ spss_bring_up (
         return 0;
       }
 
-      HYP_LOGN (HYP_LOG_ERROR, "%s ClockEnable failed", "spss_bring_up");
+      hyp_log (HYP_LOG_ERROR, "%s ClockEnable failed", "spss_bring_up");
     }
   } else {
-    HYP_LOGN (HYP_LOG_ERROR, "%s ClockSetup failed", "spss_bring_up");
+    hyp_log (HYP_LOG_ERROR, "%s ClockSetup failed", "spss_bring_up");
   }
 
   return 1;
 }
 
-// Original: 0x85720d40
+// Original: 0x85720c0c
 int
 spss_tear_down (
   PILSubsys  *subsys
@@ -61,7 +61,7 @@ spss_tear_down (
     return 0;
   }
 
-  HYP_LOGN (HYP_LOG_ERROR, "%s ClockReset failed", "spss_tear_down");
+  hyp_log (HYP_LOG_ERROR, "%s ClockReset failed", "spss_tear_down");
 
   return 1;
 }

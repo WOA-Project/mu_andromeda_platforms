@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/impl/QSMMU/855/src/HALSMMU_ImplDef.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/kernel/smmu/ACv3.0/impl/QSMMU/855/src/HALSMMU_ImplDef.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   SMMU implementation-defined registers: halt control, QoS and prefetch
   settings.
@@ -13,7 +13,7 @@
 // Code
 //
 
-// Original: 0x8572e88c
+// Original: 0x8572caac
 SMMUResult_t
 SMMUHAL_GetLocalHaltCtrl (
   uint32                      baseVirtAddr,
@@ -33,7 +33,7 @@ SMMUHAL_GetLocalHaltCtrl (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572e928
+// Original: 0x8572cb48
 SMMUResult_t
 SMMUHAL_SetLocalHaltCtrl (
   uint32                      baseVirtAddr,
@@ -54,7 +54,7 @@ SMMUHAL_SetLocalHaltCtrl (
   return 0;
 }
 
-// Original: 0x8572e9c4
+// Original: 0x8572cbe4
 SMMUResult_t
 SMMUHAL_SetRegSMMUQOSARBCtrl (
   uint32  baseVirtAddr,
@@ -65,7 +65,7 @@ SMMUHAL_SetRegSMMUQOSARBCtrl (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572e9ec
+// Original: 0x8572cc0c
 SMMUResult_t
 SMMUHAL_SetRegSMMUQOSARBFPCtrl (
   uint32  baseVirtAddr,
@@ -76,7 +76,7 @@ SMMUHAL_SetRegSMMUQOSARBFPCtrl (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572ea14
+// Original: 0x8572cc34
 SMMUResult_t
 SMMUHAL_SetRegSMMUQOSTransSchedulerReservation (
   uint32  baseVirtAddr,
@@ -87,7 +87,7 @@ SMMUHAL_SetRegSMMUQOSTransSchedulerReservation (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572ea3c
+// Original: 0x8572cc5c
 SMMUResult_t
 SMMUHAL_SetRegSMMUQOSMSDemandHTWReservation (
   uint32  baseVirtAddr,
@@ -98,7 +98,7 @@ SMMUHAL_SetRegSMMUQOSMSDemandHTWReservation (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572ea64
+// Original: 0x8572cc84
 SMMUResult_t
 SMMUHAL_SetRegSMMUQOSMSPrefetchHTWReservation (
   uint32  baseVirtAddr,
@@ -109,7 +109,7 @@ SMMUHAL_SetRegSMMUQOSMSPrefetchHTWReservation (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572ea8c
+// Original: 0x8572ccac
 SMMUResult_t
 SMMUHAL_SetRegSMMUOTReservationn (
   uint32  baseVirtAddr,
@@ -121,7 +121,7 @@ SMMUHAL_SetRegSMMUOTReservationn (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572eab4
+// Original: 0x8572ccd4
 SMMUResult_t
 SMMUHAL_SetRegSMMUPLVLCtrl0 (
   uint32  baseVirtAddr,
@@ -132,7 +132,7 @@ SMMUHAL_SetRegSMMUPLVLCtrl0 (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572eadc
+// Original: 0x8572ccfc
 SMMUResult_t
 SMMUHAL_SetRegSMMUuPLVLCtrl1 (
   uint32  baseVirtAddr,
@@ -143,7 +143,7 @@ SMMUHAL_SetRegSMMUuPLVLCtrl1 (
   return SMMU_ERR_OK;
 }
 
-// Original: 0x8572eb04
+// Original: 0x8572cd24
 SMMUResult_t
 SMMUHAL_SetRegSMMUPLVLHTWCtrln (
   uint32  baseVirtAddr,

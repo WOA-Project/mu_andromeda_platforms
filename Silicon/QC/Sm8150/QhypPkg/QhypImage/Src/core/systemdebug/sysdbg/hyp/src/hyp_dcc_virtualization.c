@@ -48,29 +48,6 @@
 //
 // Data
 //
-#if QHYP_SDM855
-//
-// SDM855 keeps the DCC list registers here (SDM1000: dcc_lists_cfg.c of the
-// target library).
-//
-/* 0x85772680 HYP_RW */
-uint32  DCC_LL_CONFIGn[6] = { 0x10a2020, 0x10a20a0, 0x10a2120, 0x10a21a0, 0x10a2220, 0x10a22a0 };
-
-/* 0x85772698 HYP_RW */
-uint32  DCC_LL_LOCKn[6] = { 0x10a201c, 0x10a209c, 0x10a211c, 0x10a219c, 0x10a221c, 0x10a229c };
-
-/* 0x85772700 HYP_RW */
-static hyp_mutex_t  dcc_lock;
-
-/* 0x858bb380 HYP_ZI */
-static int  dcc_ll_base;
-
-/* 0x858bb384 HYP_ZI */
-static int  counter;
-
-/* 0x858bb388 HYP_ZI (accessed as a byte in stock) */
-static int  enable_blacklist_check;
-#else
 /* 0x85771800 HYP_RW */
 static hyp_mutex_t  dcc_lock;
 
@@ -82,7 +59,6 @@ static int  counter;
 
 /* 0x858becc8 HYP_ZI (accessed as a byte in stock) */
 static int  enable_blacklist_check;
-#endif
 
 //
 // Code

@@ -99,9 +99,7 @@ extern DEVCFG_TARGET_INFO         devcfg_target_oem_info_hyp[];
 extern uint32                     hyp_psci_version;
 extern uint32                     hyp_secure_device_state;
 extern uint32                     hyp_enable_dvm;
-#if !QHYP_SDM855
 extern uint32  hyp_enable_smc_log;
-#endif
 extern const void       *hyp_log_base;
 extern const void       *hyp_log_limit;
 extern const void       *hyp_buff_region_base;
@@ -126,20 +124,12 @@ extern uint32  (*pVirtualizationReadHandlerTable[2])(
   );
 extern void  *hyp_buffer_region_base;
 extern void  *hyp_shm_heap_base;
-#if QHYP_SDM855
-extern char  QC_IMAGE_VERSION_STRING_AUTO_UPDATED[41];
-#else
 extern char  QC_IMAGE_VERSION_STRING_AUTO_UPDATED[40];
-#endif
 extern char     IMAGE_VARIANT_STRING_AUTO_UPDATED[31];
 extern char     OEM_IMAGE_VERSION_STRING_AUTO_UPDATED[29];
 extern boolean  one_table_entry_supported;
 #if QHYP_SDM855
- #if QHYP_ACPI_PIL
 extern PILSubsys     subsys_info[16];
- #else
-extern PILSubsys     subsys_info[15];
- #endif
 extern uint8         hyp_spectre_bhb_loop_count[QHYP_MAX_CPUS];
 extern ACDeviceInfo  device_qup_0i0_855_hyp;
 extern ACDeviceInfo  device_qup_0i0i_855_hyp;
@@ -657,10 +647,6 @@ extern const uint32                      ssc_qupv3_clocks_arr_size_855_hyp;
 extern const char                        *ssc_qupv3_clocks_arr_855_hyp[4];
 extern ACTZSubsysMSAChannel              ACIPADatabuffer[3];
 extern uint32                            uACIPADatabufferSize;
-extern uint32                            hyp_mpss_efs_start;
-extern uint32                            hyp_mpss_efs_len;
-extern uint32                            hyp_PILregion_base_address_phys;
-extern uint32                            hyp_PILregion_address_space_size;
 extern ACDeviceInfo                      device_qup_si0_855_hyp;
 extern ACDeviceInfo                      device_qup_si0i_855_hyp;
 extern ACDeviceInfo                      device_qup_si1_855_hyp;

@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMUInit.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/hyp/SMMUInit.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   SMMU initialization: context bank and stream match table setup, nested SIDs
   and per-device init.
@@ -57,16 +57,16 @@ SMMU_ConfigSMT (
 // Data
 //
 
-/* 0x85778288 HYP_RW */
+/* 0x85776f88 HYP_RW */
 uint32  numNestedSIDs[2];
 
-/* 0x85778290 HYP_RW */
+/* 0x85776f90 HYP_RW */
 uint32  numS2andBypassSIDs[2];
 
-/* 0x858b24f8 HYP_ZI */
+/* 0x858b1b40 HYP_ZI */
 static boolean  bHavePropHandle;
 
-/* 0x858b2500 HYP_ZI */
+/* 0x858b1b48 HYP_ZI */
 static DevCfgMemAddr  ghPropSMMU[2];
 
 //
@@ -76,7 +76,7 @@ static DevCfgMemAddr  ghPropSMMU[2];
 /**
   Number of nested stream IDs found on an SMMU at init.
 
-  Original: 0x8572d5dc
+  Original: 0x8572b7f0
 **/
 uint32
 get_nested_sids (
@@ -156,7 +156,7 @@ SMMU_SearchFreeSMREntry (
   @retval SMMU_ERR_OUT_OF_RANGE         Bad VM or context list full.
   @retval SMMU_ERR_REGISTER_MMU_FAILED  LPAE_RegisterMMU failed.
 
-  Original: 0x8572d5ec
+  Original: 0x8572b800
 **/
 SMMUResult_t
 SMMU_ConstructMMUContext (
@@ -217,7 +217,7 @@ SMMU_ConstructMMUContext (
   Initialize a non-secure context bank (translation off, faults reported,
   AArch64, owning VMID, type and interrupt), then map its stream IDs to it.
 
-  Original: 0x8572d724
+  Original: 0x8572b938
 **/
 SMMUResult_t
 SMMU_ContextBankInit (
@@ -284,7 +284,7 @@ SMMU_ContextBankInit (
 
   @retval SMMU_ERR_OUT_OF_RANGE  Out of stream match entries.
 
-  Original: 0x8572d898
+  Original: 0x8572baac
 **/
 static SMMUResult_t
 SMMU_ConfigSMT (
@@ -689,7 +689,7 @@ SMMU_ConfigImplDef1 (
   As in stock, with no context bank to set up the result of the earlier
   register writes decides whether the bypass streams get mapped.
 
-  Original: 0x8572dae8
+  Original: 0x8572bcfc
 **/
 SMMUResult_t
 SMMU_InitDevice (

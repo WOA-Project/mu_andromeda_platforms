@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfigInfo.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/kernel/smmu/ACv3.0/chipset/855/src/SMMUConfigInfo.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   SMMU configuration access: device config entry lookup by SoC version, GPU
   aperture and PRR programming, TLB and interrupt info tables, and TZ / SMMU
@@ -20,6 +20,7 @@
 
 #define SMMU_GPU_CLOCK_ERR      14  /* SMMU_enable_clock / SMMU_disable_clock failure */
 #define GPU_APERTURE_REG_COUNT  4u
+#define GPU_APERTURE_ADDR_MASK  0xFFFFFu
 
 #define GPU_APERTURE_CNTL_LO_ADDR  0x02C60000u
 #define GPU_APERTURE_CNTL_HI_ADDR  0x02C60004u
@@ -110,12 +111,12 @@ tcu_tlb_info_t  TcuTlbInfo_SMMU_APPS[4];
 /* No address: declared in the stock debug info, not placed in the image. */
 tcu_tlb_info_t  TcuTlbInfo_SMMU_GPU[4];
 
-/* 0x85767658 HYP_RW */
+/* 0x8575f208 HYP_RW */
 SMMU_Clock_t  aSMMUClocks[2] = {
   { .szClkName = "gcc_mmu_tcu_clk" }, { .szClkName = "gpucc_gpu_smmu_clk" }
 };
 
-/* 0x85767678 HYP_RW */
+/* 0x8575f2c0 HYP_RW */
 static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4] = {
   { .reg_addr = 0x2c60000, .cb_idx = 0xffffffff },
   { .reg_addr = 0x2c60004, .cb_idx = 0xffffffff },
@@ -131,7 +132,7 @@ static struct aperture_reg_map_element  g_tzbsp_gpu_aperture_reg_map[4] = {
   Returns the configuration entry of an SMMU instance, from the table that
   matches the SoC hardware version.
 
-  Original: 0x8572a170. Also inlined into smmu_tz_dyn_gpu_aper_reg_syscall
+  Original: 0x857285fc. Also inlined into smmu_tz_dyn_gpu_aper_reg_syscall
   and SMMU_Program_GPU_PRR in stock.
 **/
 __attribute__ ((always_inline))
@@ -157,7 +158,7 @@ SMMU_GetDeviceConfigEntry (
   Each reg_cb_pair_n packs two (context bank, aperture register) pairs:
   cb1 in bits 7:0, reg1 in 15:8, cb2 in 23:16, reg2 in 31:24.
 
-  Original: 0x8572a040
+  Original: 0x857284c4
 **/
 int
 smmu_tz_dyn_gpu_aper_reg_syscall (
@@ -237,7 +238,7 @@ SMMU_HAL_CTX_BANK0_OFFSET (
   Points GPU aperture register reg_idx at S1 context bank cb_idx, when the
   bank is an S1 bank and the register exists.
 
-  Original: 0x8572a1b4
+  Original: 0x85728640
 **/
 static void
 validate_and_program_pair (
@@ -256,7 +257,7 @@ validate_and_program_pair (
 
   if ((cb_idx < first_s2cb_idx) && (reg_idx < GPU_APERTURE_REG_COUNT)) {
     regaddr                                      = g_tzbsp_gpu_aperture_reg_map[reg_idx].reg_addr;
-    *(volatile uint32_t *)(uintptr_t)regaddr     = s1cbaddr;
+    *(volatile uint32_t *)(uintptr_t)regaddr     = s1cbaddr & GPU_APERTURE_ADDR_MASK;
     g_tzbsp_gpu_aperture_reg_map[reg_idx].cb_idx = cb_idx;
   }
 }
@@ -269,7 +270,7 @@ validate_and_program_pair (
   @retval -1 .. -4            OEM devcfg handle or property missing.
   @retval SMMU_GPU_CLOCK_ERR  SMMU clock failure.
 
-  Original: 0x8572a268
+  Original: 0x857286f8
 **/
 int
 SMMU_Program_GPU_PRR (
@@ -320,12 +321,8 @@ SMMU_Program_GPU_PRR (
     return SMMU_GPU_CLOCK_ERR;
   }
 
-  //
-  // SM8150 stock writes the halves crossed: the high word goes to the low
-  // register and vice versa.
-  //
-  *prr_cfg_reg_addr_hi = prr_base_addr_phys_lo;
-  *prr_cfg_reg_addr_lo = prr_base_addr_phys_hi;
+  *prr_cfg_reg_addr_lo = prr_base_addr_phys_lo;
+  *prr_cfg_reg_addr_hi = prr_base_addr_phys_hi;
 
   SMMUHAL_GetSecureIDR1 (baseVirtAddr, &idr1Val);
 
@@ -345,7 +342,7 @@ SMMU_Program_GPU_PRR (
 /**
   Programs the GPU aperture control registers.
 
-  Original: 0x8572a410
+  Original: 0x857288a4
 **/
 void
 SMMU_ProgramGPUAPRegisters (
@@ -360,7 +357,7 @@ SMMU_ProgramGPUAPRegisters (
 /**
   Returns the number of secure SMMU masters.
 
-  Original: 0x8572a430
+  Original: 0x857288c4
 **/
 uint32
 SMMU_GetMaxSecureMIDs (
@@ -373,7 +370,7 @@ SMMU_GetMaxSecureMIDs (
 /**
   Maps a TZ device to the SMMU instance that translates it.
 
-  Original: 0x8572a438
+  Original: 0x857288cc
 **/
 SMMUDeviceId_t
 SMMU_map_tzDev_to_smmuDev (
@@ -404,7 +401,7 @@ SMMU_map_tzDev_to_smmuDev (
 /**
   Maps an SMMU instance back to its TZ device (only the GPU SMMU has one).
 
-  Original: 0x8572a458
+  Original: 0x8572890c
 **/
 tz_device_e_type
 SMMU_map_smmuDev_to_tzDev (

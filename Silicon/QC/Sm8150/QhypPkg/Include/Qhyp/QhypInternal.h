@@ -35,14 +35,6 @@
 // message with a "\n" record carrying the same arguments; the SDM1000 build
 // emits the message alone.
 //
-#if QHYP_SDM855
-#define HYP_LOGN(Pri, Fmt, ...)                 \
-  do {                                          \
-    hyp_log ((Pri), Fmt, ##__VA_ARGS__);        \
-    hyp_log ((Pri), "\n", ##__VA_ARGS__);       \
-  } while (0)
-#else
 #define HYP_LOGN(Pri, Fmt, ...)  hyp_log ((Pri), Fmt, ##__VA_ARGS__)
-#endif
 
 #endif

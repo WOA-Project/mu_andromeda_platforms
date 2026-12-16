@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockHyp.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockHyp.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   Clock driver image hooks: initialization at boot and after TZ init.
 
@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x857349fc
+// Original: 0x85732794
 DALResult
 Clock_InitImage (
   ClockDrvCtxtType  *pDrvCtxt
@@ -21,7 +21,7 @@ Clock_InitImage (
   return 0;
 }
 
-// Original: 0x85734a04
+// Original: 0x8573279c
 DALResult
 Clock_PostInitImage (
   ClockDrvCtxtType  *pDrvCtxt
