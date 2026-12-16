@@ -1605,17 +1605,6 @@ enum __anon_IxErrnoType {
 };
 
 enum __anon_VMPerm_t {
- #if QHYP_SDM855
-  VM_PERM_X                 = 1,
-  VM_PERM_W                 = 2,
-  VM_PERM_R                 = 4,
-  VM_PERM_RWX               = 7,
-  VM_PERM_RW                = 6,
-  VM_PERM_RX                = 5,
-  VM_PERM_WX                = 3,
-  VM_PERM_DEFAULT           = 7,
-  VM_PERM_FORCE_ENUM_32_BIT = 2147483647,
- #else
   VM_PERM_X                 = 1,
   VM_PERM_W                 = 2,
   VM_PERM_R                 = 4,
@@ -1626,17 +1615,9 @@ enum __anon_VMPerm_t {
   VM_PERM_DEFAULT           = 7,
   VM_PERM_TYPE_END          = 8,
   VM_PERM_FORCE_ENUM_32_BIT = 2147483647,
- #endif
 };
 
 enum __anon_VMShare_t {
- #if QHYP_SDM855
-  VM_SHARE_NONE              = 0,
-  VM_SHARE_OUTER             = 2,
-  VM_SHARE_INNER             = 3,
-  VM_SHARE_DEFAULT           = 0,
-  VM_SHARE_FORCE_ENUM_32_BIT = 2147483647,
- #else
   VM_SHARE_NONE              = 0,
   VM_SHARE_OUTER             = 2,
   VM_SHARE_INNER             = 3,
@@ -1644,27 +1625,9 @@ enum __anon_VMShare_t {
   VM_SHARE_PARTIAL           = 4,
   VM_SHARE_TYPE_END          = 5,
   VM_SHARE_FORCE_ENUM_32_BIT = 2147483647,
- #endif
 };
 
 enum __anon_VMCache_t {
- #if QHYP_SDM855
-  VM_CACHE_DEVICE_nGnRnE     = 0,
-  VM_CACHE_DEVICE_nGnRE      = 1,
-  VM_CACHE_DEVICE_nGRE       = 2,
-  VM_CACHE_DEVICE_GRE        = 3,
-  VM_CACHE_OUTER_NC_INNER_NC = 5,
-  VM_CACHE_OUTER_NC_INNER_WT = 6,
-  VM_CACHE_OUTER_NC_INNER_WB = 7,
-  VM_CACHE_OUTER_WT_INNER_NC = 9,
-  VM_CACHE_OUTER_WT_INNER_WT = 10,
-  VM_CACHE_OUTER_WT_INNER_WB = 11,
-  VM_CACHE_OUTER_WB_INNER_NC = 13,
-  VM_CACHE_OUTER_WB_INNER_WT = 14,
-  VM_CACHE_OUTER_WB_INNER_WB = 15,
-  VM_CACHE_DEFAULT           = 15,
-  VM_CACHE_FORCE_ENUM_32_BIT = 2147483647,
- #else
   VM_CACHE_DEVICE_nGnRnE     = 0,
   VM_CACHE_DEVICE_nGnRE      = 1,
   VM_CACHE_DEVICE_nGRE       = 2,
@@ -1682,7 +1645,6 @@ enum __anon_VMCache_t {
   VM_CACHE_PARTIAL           = 16,
   VM_CACHE_TYPE_END          = 17,
   VM_CACHE_FORCE_ENUM_32_BIT = 2147483647,
- #endif
 };
 
 enum __anon_VMFlags_t {
