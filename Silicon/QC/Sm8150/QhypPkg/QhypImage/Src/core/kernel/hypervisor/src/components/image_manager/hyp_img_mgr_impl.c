@@ -164,7 +164,8 @@ hyp_manager_tzapp_send (
   }
 
   if ((status != E_SUCCESS) || (gMSSecAppID == 0)) {
-    return status;
+    //return status;
+    goto exit; // Hack for SDM855 lacking MSSECAPP
   }
 
   switch (action) {
@@ -239,6 +240,16 @@ hyp_manager_tzapp_send (
       status     = hyp_manager_update_perm (&imgauth_rsp->pEL2MappingTable, imgauth_rsp->tableSize);
       *entryAddr = imgauth_rsp->imgLaunchAddr;
     }
+  }
+
+exit:
+  // Hack for SDM855 lacking MSSECAPP
+  if (status != E_SUCCESS) {
+    if (action == HYP_IMG_LAUNCH) {
+      *entryAddr = params->Launch.ImageEntry;
+    }
+
+    status = E_SUCCESS;
   }
 
   if (imgauth_req != NULL) {
