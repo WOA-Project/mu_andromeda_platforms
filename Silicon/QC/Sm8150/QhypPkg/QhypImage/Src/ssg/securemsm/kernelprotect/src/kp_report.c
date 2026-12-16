@@ -9,6 +9,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Only part of the SDM855 build. */
+#if QHYP_SDM855
+
 //
 // Local definitions
 //
@@ -263,3 +266,5 @@ kp_write_report (
     kp_write_report_to_qsee (&gEL2ReportForQSEE, report);
   }
 }
+
+#endif

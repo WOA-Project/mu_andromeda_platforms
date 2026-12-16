@@ -147,6 +147,8 @@ video_enable_clks (
   busywait (1u);
 }
 
+#if !QHYP_SDM855
+
 /**
   Read the ELF segments into vidseginfo and decide which ones need their own
   stage-2 mapping.
@@ -246,6 +248,8 @@ video_prescan_seg_info (
   return 0;
 }
 
+#endif
+
 /**
   Move the video firmware region between its owners.
 
@@ -263,6 +267,118 @@ pil_video_mem_assign (
   pil_mem_owner_t  to
   )
 {
+ #if QHYP_SDM855
+  ACVirtualMachineId  vmids[1];
+  pil_mem_owner_t     from;
+  ACVirtualMachineId  hlos_vm;
+  ACVirtualMachineId  img_vm;
+  ACVirtualMachineId  intermediateVM;
+  const ElfFile       *ef;
+  size_t              phNum;
+  uintptr_t           start;
+  uintptr_t           end;
+  ptrdiff_t           diff;
+  ACVirtualMachineId  *fromVM;
+  ACVirtualMachineId  *toVM;
+  unsigned int        permissions;
+  size_t              i;
+  ElfSegment          seg;
+
+  from           = PILSubsys_getMemOwner (me);
+  img_vm         = AC_VM_VIDEO_FW;
+  vmids[0]       = AC_VM_HYP;
+  hlos_vm        = AC_VM_HLOS;
+  intermediateVM = AC_VM_HLOS_UNMAPPED;
+
+  ef    = PILSubsys_getELF (me);
+  phNum = ElfFile_getSegmentCount (ef);
+  start = PILSubsys_getMemStart (me);
+  end   = PILSubsys_getMemEnd (me);
+  diff  = PILSubsys_getMemOffset (me);
+
+  if (to == PIL_SUBSYS) {
+    if (from == PIL_HLOS) {
+      fromVM = &hlos_vm;
+    } else if (from == PIL_IMAGE) {
+      fromVM = vmids;
+    } else {
+      fromVM = NULL;
+    }
+
+    if (pil_map_memory (fromVM, 1, &intermediateVM, 1, start, start, end - start, 7)) {
+      HYP_LOGN (HYP_LOG_ERROR, "%s Map to intermediate VM failed", __func__);
+      return 1;
+    }
+
+    for (i = 0; i < phNum; i++) {
+      if (ElfFile_getSegmentInfo (ef, i, &seg)) {
+        HYP_LOGN (HYP_LOG_ERROR, "%s Segment info failed", __func__);
+        return 1;
+      }
+
+      if (!pil_is_valid_segment (&seg) || !seg.memsz) {
+        continue;
+      }
+
+      //
+      // The last segment is filled with random data before the firmware
+      // VM gets it.
+      //
+      if (i == phNum - 1) {
+        if (pil_video_prng_fill (seg.paddr + diff, seg.memsz)) {
+          HYP_LOGN (HYP_LOG_ERROR, "%s PRNG fill failed", __func__);
+          return 1;
+        }
+      }
+
+      if (pil_map_memory (&intermediateVM, 1, &img_vm, 1, seg.vaddr, seg.paddr + diff, seg.memsz, elf_to_ac_permissions ((uint32_t)seg.flags))) {
+        HYP_LOGN (HYP_LOG_ERROR, "%s Map to subsys VM failed", __func__);
+        return 1;
+      }
+    }
+
+    return 0;
+  }
+
+  if (from != PIL_SUBSYS) {
+    return 0;
+  }
+
+  if (to == PIL_HLOS) {
+    permissions = 7;
+    toVM        = &hlos_vm;
+  } else if (to == PIL_IMAGE) {
+    permissions = 6;
+    toVM        = vmids;
+  } else {
+    //
+    // As in stock, any other owner passes its own value as the permissions.
+    //
+    permissions = (unsigned int)to;
+    toVM        = NULL;
+  }
+
+  for (i = 0; i < phNum; i++) {
+    if (ElfFile_getSegmentInfo (ef, i, &seg)) {
+      HYP_LOGN (HYP_LOG_ERROR, "%s Segment info failed", __func__);
+      return 1;
+    }
+
+    if (pil_is_valid_segment (&seg) && seg.memsz) {
+      if (pil_map_memory (&img_vm, 1, &intermediateVM, 1, seg.vaddr, seg.paddr + diff, seg.memsz, 7)) {
+        HYP_LOGN (HYP_LOG_ERROR, "%s Map to intermediate VM failed", __func__);
+        return 1;
+      }
+    }
+  }
+
+  if (pil_map_memory (&intermediateVM, 1, toVM, 1, start, start, end - start, permissions)) {
+    HYP_LOGN (HYP_LOG_ERROR, "%s Map to HLOS failed", __func__);
+    return 1;
+  }
+
+  return 0;
+ #else
   video_seg_info_t    vidseginfo[SEG_LIST_SIZE];
   ACVirtualMachineId  vmids[1];
   int                 ret;
@@ -407,6 +523,7 @@ pil_video_mem_assign (
   }
 
   return ret;
+ #endif
 }
 
 /**

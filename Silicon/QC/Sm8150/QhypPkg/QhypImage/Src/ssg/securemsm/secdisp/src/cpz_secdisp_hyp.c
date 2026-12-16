@@ -56,7 +56,9 @@ cpz_secdisp_validate (
 
   if (SMMU_Is_Secure_Display_Active ()) {
     if (  bIsSecDisplayUseCase
+ #if QHYP_SDM855
        && ACIsVminVmList (AC_VM_CP_SECDISP, destinationVMList, (uint32)dstVMlistcnt)
+ #endif
           )
     {
       return CPZ_HYP_SECDISP_ASSIGN_NOT_ALLOWED;

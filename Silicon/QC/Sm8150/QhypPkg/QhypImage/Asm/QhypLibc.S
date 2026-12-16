@@ -22,6 +22,454 @@
   .globl strlen
   .globl strncmp
 
+#if QHYP_SDM855
+
+strlcpy:
+  mov      x8, x1
+  cbz      x2, L_85741340
+  mov      x8, x1
+L_85741324:
+  sub      x2, x2, #1
+  cbz      x2, L_8574133c
+  ldrb     w9, [x8], #1
+  strb     w9, [x0], #1
+  cbnz     w9, L_85741324
+  b        L_85741348
+L_8574133c:
+  strb     wzr, [x0]
+L_85741340:
+  ldrb     w9, [x8], #1
+  cbnz     w9, L_85741340
+L_85741348:
+  mvn      x9, x1
+  add      x0, x9, x8
+  ret      
+memcmp:
+  b        L_85741374
+L_85741358:
+  ldrb     w8, [x0]
+  ldrb     w9, [x1]
+  subs     w8, w8, w9
+  b.ne     L_8574137c
+  sub      x2, x2, #1
+  add      x0, x0, #1
+  add      x1, x1, #1
+L_85741374:
+  cbnz     x2, L_85741358
+  mov      w8, wzr
+L_8574137c:
+  mov      w0, w8
+  ret      
+memcpy:
+  cbz      x2, L_857413b0
+  and      x8, x1, #3
+  cbz      x8, L_857413b0
+  mov      x11, x0
+L_85741394:
+  ldrb     w8, [x1], #1
+  sub      x2, x2, #1
+  strb     w8, [x11], #1
+  cbz      x2, L_857413b4
+  and      x8, x1, #3
+  cbnz     x8, L_85741394
+  b        L_857413b4
+L_857413b0:
+  mov      x11, x0
+L_857413b4:
+  and      x8, x11, #3
+  cbz      x8, L_8574146c
+  cmp      x2, #0x20
+  b.lo     L_85741458
+  and      w8, w11, #3
+  cmp      w8, #3
+  b.eq     L_8574150c
+  cmp      w8, #2
+  b.eq     L_85741540
+  cmp      w8, #1
+  b.ne     L_85741458
+  ldr      w12, [x1]
+  add      x8, x11, #3
+  ldrb     w10, [x1, #1]
+  sub      x9, x2, #3
+  ldrb     w13, [x1, #2]
+  cmp      x9, #0x11
+  strb     w12, [x11]
+  strb     w10, [x11, #1]
+  strb     w13, [x11, #2]
+  b.lo     L_857415b0
+  sub      x10, x2, #0x14
+  and      x14, x10, #0xfffffffffffffff0
+  add      x15, x14, #0x13
+  sub      x13, x2, #0x13
+  add      x10, x1, x15
+  add      x16, x1, #0x10
+L_85741420:
+  ldp      w17, w18, [x16, #-0xc]
+  ldur     w1, [x16, #-4]
+  sub      x9, x9, #0x10
+  cmp      x9, #0x10
+  extr     w2, w17, w12, #0x18
+  ldr      w12, [x16], #0x10
+  extr     w17, w18, w17, #0x18
+  extr     w18, w1, w18, #0x18
+  extr     w1, w12, w1, #0x18
+  stp      w2, w17, [x8]
+  stp      w18, w1, [x8, #8]
+  add      x8, x8, #0x10
+  b.hi     L_85741420
+  b        L_85741608
+L_85741458:
+  mov      x9, x2
+  mov      x8, x11
+  mov      x10, x1
+  tbz      w9, #4, L_8574152c
+  b        L_85741620
+L_8574146c:
+  subs     x9, x2, #0x10
+  b.lo     L_857414b8
+  and      x10, x9, #0xfffffffffffffff0
+  add      x12, x10, #0x10
+  add      x8, x11, x12
+  mov      x13, x1
+L_85741484:
+  ldp      w14, w15, [x13]
+  ldp      w16, w17, [x13, #8]
+  sub      x2, x2, #0x10
+  stp      w14, w15, [x11]
+  add      x13, x13, #0x10
+  stp      w16, w17, [x11, #8]
+  add      x11, x11, #0x10
+  cmp      x2, #0xf
+  b.hi     L_85741484
+  add      x1, x1, x12
+  sub      x2, x9, x10
+  tbnz     w2, #3, L_857414c0
+  b        L_857414c8
+L_857414b8:
+  mov      x8, x11
+  tbz      w2, #3, L_857414c8
+L_857414c0:
+  ldp      w9, w10, [x1], #8
+  stp      w9, w10, [x8], #8
+L_857414c8:
+  tbnz     w2, #2, L_857414d8
+  tbnz     w2, #1, L_857414e4
+L_857414d0:
+  tbnz     w2, #0, L_85741504
+  b        L_8574153c
+L_857414d8:
+  ldr      w9, [x1], #4
+  str      w9, [x8], #4
+  tbz      w2, #1, L_857414d0
+L_857414e4:
+  ldrb     w9, [x1]
+  add      x11, x8, #2
+  ldrb     w10, [x1, #1]
+  add      x1, x1, #2
+  strb     w9, [x8]
+  strb     w10, [x8, #1]
+  mov      x8, x11
+  tbz      w2, #0, L_8574153c
+L_85741504:
+  ldrb     w9, [x1]
+  b        L_85741754
+L_8574150c:
+  mov      x10, x1
+  mov      x8, x11
+  sub      x9, x2, #1
+  ldr      w12, [x10], #1
+  cmp      x9, #0x13
+  strb     w12, [x8], #1
+  b.hs     L_857415bc
+  tbnz     w9, #4, L_85741620
+L_8574152c:
+  tbnz     w9, #3, L_857416b0
+L_85741530:
+  tbnz     w9, #2, L_85741700
+L_85741534:
+  tbnz     w9, #1, L_85741730
+L_85741538:
+  tbnz     w9, #0, L_85741750
+L_8574153c:
+  ret      
+L_85741540:
+  ldr      w12, [x1]
+  add      x8, x11, #2
+  ldrb     w10, [x1, #1]
+  sub      x9, x2, #2
+  cmp      x9, #0x12
+  strb     w12, [x11]
+  strb     w10, [x11, #1]
+  b.lo     L_85741618
+  sub      x10, x2, #0x14
+  and      x14, x10, #0xfffffffffffffff0
+  add      x15, x14, #0x12
+  sub      x13, x2, #0x12
+  add      x10, x1, x15
+  add      x16, x1, #0x10
+L_85741578:
+  ldp      w17, w18, [x16, #-0xc]
+  ldur     w1, [x16, #-4]
+  sub      x9, x9, #0x10
+  cmp      x9, #0x11
+  extr     w2, w17, w12, #0x10
+  ldr      w12, [x16], #0x10
+  extr     w17, w18, w17, #0x10
+  extr     w18, w1, w18, #0x10
+  extr     w1, w12, w1, #0x10
+  stp      w2, w17, [x8]
+  stp      w18, w1, [x8, #8]
+  add      x8, x8, #0x10
+  b.hi     L_85741578
+  b        L_85741608
+L_857415b0:
+  add      x10, x1, #3
+  tbz      w9, #4, L_8574152c
+  b        L_85741620
+L_857415bc:
+  sub      x10, x2, #0x14
+  and      x14, x10, #0xfffffffffffffff0
+  add      x15, x14, #0x11
+  sub      x13, x2, #0x11
+  add      x10, x1, x15
+  add      x16, x1, #0x10
+L_857415d4:
+  ldp      w17, w18, [x16, #-0xc]
+  ldur     w1, [x16, #-4]
+  sub      x9, x9, #0x10
+  cmp      x9, #0x12
+  extr     w2, w17, w12, #8
+  ldr      w12, [x16], #0x10
+  extr     w17, w18, w17, #8
+  extr     w18, w1, w18, #8
+  extr     w1, w12, w1, #8
+  stp      w2, w17, [x8]
+  stp      w18, w1, [x8, #8]
+  add      x8, x8, #0x10
+  b.hi     L_857415d4
+L_85741608:
+  add      x8, x11, x15
+  sub      x9, x13, x14
+  tbz      w9, #4, L_8574152c
+  b        L_85741620
+L_85741618:
+  add      x10, x1, #2
+  tbz      w9, #4, L_8574152c
+L_85741620:
+  ldrb     w11, [x10]
+  ldrb     w12, [x10, #1]
+  ldrb     w13, [x10, #2]
+  ldrb     w14, [x10, #3]
+  strb     w11, [x8]
+  ldrb     w11, [x10, #4]
+  strb     w12, [x8, #1]
+  strb     w13, [x8, #2]
+  strb     w14, [x8, #3]
+  ldrb     w12, [x10, #5]
+  ldrb     w13, [x10, #6]
+  ldrb     w14, [x10, #7]
+  strb     w11, [x8, #4]
+  ldrb     w11, [x10, #8]
+  strb     w12, [x8, #5]
+  strb     w13, [x8, #6]
+  strb     w14, [x8, #7]
+  ldrb     w12, [x10, #9]
+  ldrb     w13, [x10, #0xa]
+  ldrb     w14, [x10, #0xb]
+  strb     w11, [x8, #8]
+  ldrb     w11, [x10, #0xc]
+  strb     w12, [x8, #9]
+  strb     w13, [x8, #0xa]
+  strb     w14, [x8, #0xb]
+  ldrb     w12, [x10, #0xd]
+  ldrb     w13, [x10, #0xe]
+  ldrb     w14, [x10, #0xf]
+  add      x10, x10, #0x10
+  strb     w11, [x8, #0xc]
+  add      x11, x8, #0x10
+  strb     w12, [x8, #0xd]
+  strb     w13, [x8, #0xe]
+  strb     w14, [x8, #0xf]
+  mov      x8, x11
+  tbz      w9, #3, L_85741530
+L_857416b0:
+  ldrb     w11, [x10]
+  ldrb     w12, [x10, #1]
+  ldrb     w13, [x10, #2]
+  ldrb     w14, [x10, #3]
+  strb     w11, [x8]
+  ldrb     w11, [x10, #4]
+  strb     w12, [x8, #1]
+  strb     w13, [x8, #2]
+  strb     w14, [x8, #3]
+  ldrb     w12, [x10, #5]
+  ldrb     w13, [x10, #6]
+  ldrb     w14, [x10, #7]
+  add      x10, x10, #8
+  strb     w11, [x8, #4]
+  add      x11, x8, #8
+  strb     w12, [x8, #5]
+  strb     w13, [x8, #6]
+  strb     w14, [x8, #7]
+  mov      x8, x11
+  tbz      w9, #2, L_85741534
+L_85741700:
+  ldrb     w11, [x10]
+  ldrb     w12, [x10, #1]
+  ldrb     w13, [x10, #2]
+  ldrb     w14, [x10, #3]
+  add      x10, x10, #4
+  strb     w11, [x8]
+  add      x11, x8, #4
+  strb     w12, [x8, #1]
+  strb     w13, [x8, #2]
+  strb     w14, [x8, #3]
+  mov      x8, x11
+  tbz      w9, #1, L_85741538
+L_85741730:
+  ldrb     w11, [x10]
+  add      x13, x8, #2
+  ldrb     w12, [x10, #1]
+  add      x10, x10, #2
+  strb     w11, [x8]
+  strb     w12, [x8, #1]
+  mov      x8, x13
+  tbz      w9, #0, L_8574153c
+L_85741750:
+  ldrb     w9, [x10]
+L_85741754:
+  strb     w9, [x8]
+  ret      
+memset:
+  cbz      x2, L_85741828
+  add      x8, x0, x2
+  cmp      x2, #3
+  sturb    w1, [x8, #-1]
+  strb     w1, [x0]
+  b.lo     L_85741828
+  cmp      x2, #7
+  sturb    w1, [x8, #-2]
+  strb     w1, [x0, #1]
+  sturb    w1, [x8, #-3]
+  strb     w1, [x0, #2]
+  b.lo     L_85741828
+  cmp      x2, #9
+  sturb    w1, [x8, #-4]
+  strb     w1, [x0, #3]
+  b.lo     L_85741828
+  neg      w8, w0
+  and      w9, w1, #0xff
+  mov      w10, #0x1010101
+  and      x11, x8, #3
+  add      x8, x0, x11
+  mul      w9, w9, w10
+  sub      x11, x2, x11
+  and      x10, x11, #0xfffffffffffffffc
+  add      x11, x8, x10
+  cmp      x10, #9
+  str      w9, [x8]
+  stur     w9, [x11, #-4]
+  b.lo     L_85741828
+  cmp      x10, #0x19
+  stp      w9, w9, [x8, #4]
+  stp      w9, w9, [x11, #-0xc]
+  b.lo     L_85741828
+  and      x12, x8, #4
+  stp      w9, w9, [x8, #0xc]
+  orr      x12, x12, #0x18
+  stp      w9, w9, [x8, #0x14]
+  sub      x10, x10, x12
+  stp      w9, w9, [x11, #-0x1c]
+  cmp      x10, #0x20
+  stp      w9, w9, [x11, #-0x14]
+  b.lo     L_85741828
+  mov      w9, w9
+  add      x8, x8, x12
+  bfi      x9, x9, #0x20, #0x20
+L_85741810:
+  stp      x9, x9, [x8]
+  sub      x10, x10, #0x20
+  stp      x9, x9, [x8, #0x10]
+  add      x8, x8, #0x20
+  cmp      x10, #0x1f
+  b.hi     L_85741810
+L_85741828:
+  ret      
+strcmp:
+  ldrb     w9, [x1]
+  ldrb     w8, [x0]
+  cmp      w9, #0
+  ccmp     w8, #0, #4, ne
+  ccmp     w8, w9, #0, ne
+  b.ne     L_85741864
+  add      x10, x1, #1
+  add      x11, x0, #1
+L_8574184c:
+  ldrb     w8, [x11], #1
+  ldrb     w9, [x10], #1
+  cbz      w9, L_85741864
+  cbz      w8, L_85741864
+  cmp      w8, w9
+  b.eq     L_8574184c
+L_85741864:
+  sub      w0, w8, w9
+  ret      
+strlen:
+  and      x9, x0, #7
+  mov      x8, x0
+  cbz      x9, L_85741890
+  mov      x8, x0
+L_8574187c:
+  ldrb     w9, [x8]
+  cbz      w9, L_857418c0
+  add      x8, x8, #1
+  and      x9, x8, #7
+  cbnz     x9, L_8574187c
+L_85741890:
+  mov      x9, #-0x101010101010102
+  sub      x8, x8, #8
+  movk     x9, #0xfeff
+L_8574189c:
+  ldr      x10, [x8, #8]!
+  add      x11, x10, x9
+  bic      x11, x11, x10
+  and      x11, x11, #0x8080808080808080
+  cbz      x11, L_8574189c
+  and      w9, w10, #0xff
+  cbz      w9, L_857418c0
+L_857418b8:
+  ldrb     w9, [x8, #1]!
+  cbnz     w9, L_857418b8
+L_857418c0:
+  sub      x0, x8, x0
+  ret      
+strncmp:
+  cbz      x2, L_85741910
+  ldrb     w8, [x0]
+  cbz      w8, L_85741900
+  add      x9, x0, #1
+L_857418d8:
+  ldrb     w10, [x1]
+  and      w11, w8, #0xff
+  sub      x2, x2, #1
+  cmp      w11, w10
+  ccmp     x2, #0, #4, eq
+  ccmp     w10, #0, #4, ne
+  b.eq     L_85741900
+  ldrb     w8, [x9], #1
+  add      x1, x1, #1
+  cbnz     w8, L_857418d8
+L_85741900:
+  ldrb     w9, [x1]
+  and      w8, w8, #0xff
+  sub      w0, w8, w9
+  ret      
+L_85741910:
+  mov      w0, wzr
+  ret      
+
+#else
+
 memset:
   cbz      x2, L_85758c68
   add      x8, x0, x2
@@ -567,3 +1015,5 @@ L_8575935c:
 L_85759364:
   mov      w0, wzr
   ret
+
+#endif

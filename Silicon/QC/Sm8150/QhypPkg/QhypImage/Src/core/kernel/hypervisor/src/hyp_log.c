@@ -676,6 +676,8 @@ hyp_log (
   }
 }
 
+#if !QHYP_SDM855
+
 /**
   Appends formatted text plus a space to the current DIAG log line.
 
@@ -713,6 +715,8 @@ hyp_log_append (
   __dsb (0xFu);
 }
 
+#endif
+
 /**
   Writes one log line: "<cpu> <seconds>.<microseconds> <message>\r\n"
   (on SDM855 "<message>\r\n", with no prefix).
@@ -729,21 +733,25 @@ hyp_put_log_into_buffer (
 {
   if ((hyp_logging_initialized == TRUE) && (fmt != NULL) && (g_pHyp_log != NULL)) {
     uint64  mask;
+ #if !QHYP_SDM855
     uint64  time;
     uint64  time_in_sec;
     uint32  curr_cpu;
     uint64  time_in_us;
+ #endif
 
     mask = hyp_int_disable_all ();
 
     hyp_mutex_lock ((uint32 *)&log_lock.lock);
 
+ #if !QHYP_SDM855
     time        = hyp_get_uptime_usecs ();
     time_in_sec = time / 1000000;
     time_in_us  = time % 1000000;
     curr_cpu    = (uint32)hyp_current_cpu ();
 
     hyp_log_append ("%d % 7lu.%06lu", curr_cpu, time_in_sec, time_in_us);
+ #endif
     hyp_vprintf (fmt, pList);
     char_out ('\r');
     char_out ('\n');

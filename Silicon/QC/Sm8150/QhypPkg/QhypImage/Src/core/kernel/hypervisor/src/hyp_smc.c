@@ -141,11 +141,15 @@ hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_ASSIGN_IO_RANGE = { .smc_id = 0x2
 /* 0x85759430 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockHYP_PRNG_GETDATA_ID = { .smc_id = 0x2000a02, .param_id = 0x22, .func = hyp_block_hlos_smc_call };
 
+#if !QHYP_SDM855
+
 /* 0x85759448 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SMMU_TRANSFER_NS_FAULT_INT_ID = { .smc_id = 0x2001504, .func = hyp_block_hlos_smc_call };
 
 /* 0x85759460 HYP_CODE2 */
 hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SECURE_MOR_REGIONS_ID = { .smc_id = 0x200090b, .param_id = 0x13, .func = hyp_block_hlos_smc_call };
+
+#endif
 
 //
 // 0x8575abf0 / 0x8575abf8 HYP_RW: hyp_syscall_start/end.

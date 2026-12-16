@@ -81,14 +81,20 @@ hyp_prng_getdata (
 **/
 void *
 hyp_malloc (
+#if QHYP_SDM855
+  uint32  dwSize
+#else
   size_t  dwSize
+#endif
   )
 {
+ #if !QHYP_SDM855
   if (dwSize > 0xFFFFFFFFu) {
     hyp_log (HYP_LOG_ERROR, "size requested more than 32 bits");
     return NULL;
   }
 
+ #endif
   if (!heapHasInit) {
     mem_magic_number.magic_num             = magic_num;
     mem_magic_number.magic_num_index_array = magic_num_index_array;

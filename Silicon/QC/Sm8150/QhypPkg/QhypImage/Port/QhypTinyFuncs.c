@@ -25,6 +25,10 @@ uint8  hyp_is_init;
 /* 0x8575a019 */
 uint8  hyp_s2_fatal_flag;
 
+#if QHYP_SDM855
+
 /* SDM855 0x85761020: per gold-core (CPU 4-7) SSBD state, set by the
    SMCCC_ARCH_WORKAROUND_2 path and reapplied by QhypEntrySdm855.S before entering EL1. */
 uint32  spv4_flag[4];
+
+#endif

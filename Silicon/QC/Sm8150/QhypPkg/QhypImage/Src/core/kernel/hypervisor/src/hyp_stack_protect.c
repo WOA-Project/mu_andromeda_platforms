@@ -42,7 +42,11 @@ generate_random_canary (
 {
   uint64  *canary_buf;
 
+ #if QHYP_SDM855
+  canary_buf = hyp_alloc_buffer_aligned (0x1000u, VM_PERM_RW, VM_SHARE_NONE, VM_CACHE_OUTER_WB_INNER_WB);
+ #else
   canary_buf = hyp_alloc_buffer_shm_bridge (0x1000u);
+ #endif
   save_random_buf = canary_buf;
 
   if (!canary_buf) {
@@ -69,7 +73,11 @@ __init_stack_chk_guard (
 {
   if (save_random_buf) {
     __stack_chk_guard[0] = *save_random_buf;
+ #if QHYP_SDM855
+    hyp_free_buffer_aligned (save_random_buf, 0x1000u);
+ #else
     hyp_free_buffer_shm_bridge (save_random_buf, 0x1000u);
+ #endif
   }
 }
 
