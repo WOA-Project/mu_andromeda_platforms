@@ -14,7 +14,7 @@
 //
 
 /* 0x857469f4 HYP_CODE1 */
-const ACVirtualMachineId  smem_host_to_vm_table[10] = {
+const ACVirtualMachineId  smem_host_to_vm_table[11] = {
   AC_VM_HLOS,
   AC_VM_MSS_MSA,
   AC_VM_ADSP_Q6_ELF,
@@ -24,7 +24,8 @@ const ACVirtualMachineId  smem_host_to_vm_table[10] = {
   AC_VM_NONE,
   AC_VM_TZ,
   AC_VM_SPSS_SP,
-  AC_VM_HYP
+  AC_VM_HYP,
+  AC_VM_NONE
 };
 
 /* 0x85746a20 HYP_CODE1 */
@@ -46,7 +47,7 @@ smem_ac_host_to_vm_get (
   smem_host_type  host
   )
 {
-  if ((uint32)host > SMEM_HYP) {
+  if ((uint32)host > SMEM_NPU) {
     return AC_VM_NONE;
   } else {
     return smem_host_to_vm_table[host];

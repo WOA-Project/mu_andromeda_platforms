@@ -10,9 +10,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* Only part of the SDM855 build. */
-#if QHYP_SDM855
-
 //
 // Local definitions
 //
@@ -485,5 +482,3 @@ hyp_invalidate_el2_report_mem_hlos (
 
   return 0;
 }
-
-#endif

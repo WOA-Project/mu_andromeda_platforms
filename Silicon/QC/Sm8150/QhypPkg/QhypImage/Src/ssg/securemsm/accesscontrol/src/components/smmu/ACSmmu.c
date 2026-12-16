@@ -1135,11 +1135,7 @@ ACSmmuAllocateMemory_UnCached (
   uint64  uSize
   )
 {
- #if QHYP_SDM855
-  return hyp_alloc_buffer_aligned (uSize, VM_PERM_RW, VM_SHARE_INNER, VM_CACHE_OUTER_NC_INNER_NC);
- #else
   return hyp_alloc_buffer_shm_bridge (uSize);
- #endif
 }
 
 /**
@@ -1153,11 +1149,7 @@ ACSmmuFreeMemory_Aligned (
   uint64  uSize
   )
 {
- #if QHYP_SDM855
-  hyp_free_buffer_aligned (pBuffer, uSize);
- #else
   hyp_free_buffer_shm_bridge (pBuffer, uSize);
- #endif
 }
 
 /**
@@ -2340,11 +2332,7 @@ ACHypGetMemoryPerm (
   pHLOSROMemoryList = ACCheckMemoryInMemoryList (pHlosROMemoryTableHead, uStart, uSize, &eStatus);
 
   if (eStatus != AC_ABSENT) {
- #if QHYP_SDM855
-    eRetVal = AC_FAILURE;
- #else
     eRetVal = AC_ERR_OVERLAPPING_MEMORY;
- #endif
     goto Exit;
   }
 

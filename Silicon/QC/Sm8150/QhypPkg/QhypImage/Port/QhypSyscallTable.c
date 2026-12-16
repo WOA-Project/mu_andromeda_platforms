@@ -20,10 +20,8 @@ extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_MEM_PROTECT_TAGVM;
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_MEM_PROTECT_SD_CTRL;
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_ASSIGN_IO_RANGE;
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockHYP_PRNG_GETDATA_ID;
-#if !QHYP_SDM855
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SMMU_TRANSFER_NS_FAULT_INT_ID;
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SECURE_MOR_REGIONS_ID;
-#endif
 extern hyp_syscall_entry_t  hyp_syscall_entry_smc_mode_switch;
 extern hyp_syscall_entry_t  hyp_syscall_entry_smc_set_boot_addr;
 extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_handle_tlb_fault;
@@ -45,7 +43,6 @@ extern hyp_syscall_entry_t  hyp_syscall_entry_pil_is_subsystem_mandated_syscall;
 extern hyp_syscall_entry_t  hyp_syscall_entry_pil_set_state_syscall;
 extern hyp_syscall_entry_t  hyp_syscall_entry_smmu_hyp_boost_tcu_and_close_s1_gate;
 extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_blsp_modify_ownership;
-#if QHYP_SDM855
 extern hyp_syscall_entry_t  hyp_syscall_entry_CameraSS_DynamicPHYProtect;
 extern hyp_syscall_entry_t  hyp_syscall_entry_CameraSS_DynamicPHYProtectLanes;
 extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_notify_rtic_dtb_location;
@@ -53,7 +50,6 @@ extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_share_el2_report_mem_hlos;
 extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_enable_hlos_mem_protection;
 extern hyp_syscall_entry_t  hyp_syscall_entry_blockTZ_SHARE_EL2_REPORT_MEM_RTIC;
 extern hyp_syscall_entry_t  hyp_syscall_entry_hyp_invalidate_el2_report_mem_hlos;
-#endif
 
 hyp_syscall_entry_t *const  hyp_syscall_table[] = {
   &hyp_syscall_entry_smc_is_svc_avail,
@@ -65,10 +61,8 @@ hyp_syscall_entry_t *const  hyp_syscall_table[] = {
   &hyp_syscall_entry_blockTZ_MEM_PROTECT_SD_CTRL,
   &hyp_syscall_entry_blockTZ_ASSIGN_IO_RANGE,
   &hyp_syscall_entry_blockHYP_PRNG_GETDATA_ID,
- #if !QHYP_SDM855
   &hyp_syscall_entry_blockTZ_SMMU_TRANSFER_NS_FAULT_INT_ID,
   &hyp_syscall_entry_blockTZ_SECURE_MOR_REGIONS_ID,
- #endif
   &hyp_syscall_entry_smc_mode_switch,
   &hyp_syscall_entry_smc_set_boot_addr,
   &hyp_syscall_entry_hyp_handle_tlb_fault,
@@ -88,7 +82,6 @@ hyp_syscall_entry_t *const  hyp_syscall_table[] = {
   &hyp_syscall_entry_pil_is_subsystem_supported_syscall,
   &hyp_syscall_entry_pil_is_subsystem_mandated_syscall,
   &hyp_syscall_entry_pil_set_state_syscall,
- #if QHYP_SDM855
   &hyp_syscall_entry_CameraSS_DynamicPHYProtect,
   &hyp_syscall_entry_CameraSS_DynamicPHYProtectLanes,
   &hyp_syscall_entry_smmu_hyp_boost_tcu_and_close_s1_gate,
@@ -97,16 +90,9 @@ hyp_syscall_entry_t *const  hyp_syscall_table[] = {
   &hyp_syscall_entry_hyp_enable_hlos_mem_protection,
   &hyp_syscall_entry_blockTZ_SHARE_EL2_REPORT_MEM_RTIC,
   &hyp_syscall_entry_hyp_invalidate_el2_report_mem_hlos,
- #else
-  &hyp_syscall_entry_smmu_hyp_boost_tcu_and_close_s1_gate,
- #endif
   &hyp_syscall_entry_hyp_blsp_modify_ownership,
 };
 
 const uint32  hyp_syscall_table_count = sizeof (hyp_syscall_table) / sizeof (hyp_syscall_table[0]);
 
-#if QHYP_SDM855
-_Static_assert (sizeof (hyp_syscall_table) / sizeof (hyp_syscall_table[0]) == 37, "stock table has 37 entries");
-#else
-_Static_assert (sizeof (hyp_syscall_table) / sizeof (hyp_syscall_table[0]) == 32, "stock table has 32 entries");
-#endif
+_Static_assert (sizeof (hyp_syscall_table) / sizeof (hyp_syscall_table[0]) == 39, "stock table has 39 entries");

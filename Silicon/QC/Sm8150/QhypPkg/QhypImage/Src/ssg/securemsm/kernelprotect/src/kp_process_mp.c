@@ -11,9 +11,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* Only part of the SDM855 build. */
-#if QHYP_SDM855
-
 //
 // Local definitions
 //
@@ -635,5 +632,3 @@ kp_process_mp_data (
 
   return 0;
 }
-
-#endif

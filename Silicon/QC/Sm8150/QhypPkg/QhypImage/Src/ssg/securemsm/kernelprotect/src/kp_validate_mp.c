@@ -12,9 +12,6 @@
 
 #include <Qhyp/QhypInternal.h>
 
-/* Only part of the SDM855 build. */
-#if QHYP_SDM855
-
 //
 // Local definitions
 //
@@ -1194,5 +1191,3 @@ kp_get_incident_actor_data (
 
   return (uint8_t)count;
 }
-
-#endif

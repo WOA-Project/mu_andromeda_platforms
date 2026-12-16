@@ -182,13 +182,9 @@ PILSource_getData (
     uintptr_t  offset_addr;
 
     base = (uintptr_t)me->ptr;
- #if QHYP_SDM855
-    if ((size > ~offset) || (offset + size > ~base)) {
- #else
     if (  (size > ~offset) || (offset + size > ~base)
        || (base + offset + size > base + me->size))
     {
- #endif
       ret = PIL_ERR_SOURCE_RANGE;
       PIL_LOG_ERR (ret);
 
