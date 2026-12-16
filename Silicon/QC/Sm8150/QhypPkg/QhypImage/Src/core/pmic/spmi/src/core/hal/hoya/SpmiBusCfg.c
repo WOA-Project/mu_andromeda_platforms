@@ -468,6 +468,8 @@ SpmiBusCfg_GetNumChannels (
   return SPMI_SUCCESS;
 }
 
+#if QHYP_SDM855
+
 /**
   Find the channel of the peripheral slaveId/periphId for this bus owner.
 
@@ -501,3 +503,5 @@ SpmiBusCfg_FindChannel (
 
   return rslt;
 }
+
+#endif

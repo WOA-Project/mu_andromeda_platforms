@@ -201,7 +201,9 @@ hyp_manager_init_memory_regions (
     return E_NO_MEMORY;
   }
 
+ #if !QHYP_SDM855
   memset (ImgParams.MemoryRegions, 0, ImgParams.MemoryRegionsEntrySize * HYP_MANAGER_MAX_MEMORY_REGIONS);
+ #endif
 
   if (ACSmmuIsDeviceNonSecure (&bIsNonSecureDevice) != AC_SUCCESS) {
     bIsNonSecureDevice = 0;
@@ -314,14 +316,19 @@ hyp_manager_map_memory_el2_to_hlos (
 {
   int  status;
 
+ #if !QHYP_SDM855
   VMMapPermInfo_t  uVMInfo = { 0 };
+ #endif
   VMMapAttr_t  vmMemoryAttr;
 
+ #if !QHYP_SDM855
   status = VMIsMappedExt (AC_VM_HYP, addr, size, &uVMInfo);
   if (status != E_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "VMIsMappedExt Failed");
     return status;
   }
+
+ #endif
 
   //
   // As in stock, vmParam is left unset.
@@ -333,10 +340,12 @@ hyp_manager_map_memory_el2_to_hlos (
   vmMemoryAttr.shareAttr  = VM_SHARE_NONE;
   vmMemoryAttr.cacheAttr  = VM_CACHE_OUTER_WB_INNER_WB;
 
+ #if !QHYP_SDM855
   if ((uVMInfo.perm & VM_PERM_W) != 0) {
     memset ((void *)addr, 0, size);
   }
 
+ #endif
   status = hyp_manager_map (AC_VM_HLOS, &vmMemoryAttr);
   if (status != E_SUCCESS) {
     hyp_log (
@@ -389,10 +398,13 @@ hyp_manager_handle_map_memory (
   el2_map_size = memmap->MemoryMappingSize * memmap->MemoryMappingCount;
 
   status = hyp_manager_map_memory_hlos_to_el2 ((uint64_t)memmap->MemoryMappings, el2_map_size, VM_PERM_R);
+ #if !QHYP_SDM855
   if (status != E_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_map_memory: hyp_manager_map_memory_hlos_to_el2 failed\n");
     return status;
   }
+
+ #endif
 
   {
     UINT32  i;
@@ -440,10 +452,19 @@ hyp_manager_handle_map_memory (
     }
   }
 
+ #if QHYP_SDM855
+  //
+  // As in stock, the result is ignored: the status of the EL2 mapping (or of
+  // the last hyp_manager_map call) is returned.
+  //
+  hyp_manager_map_memory_el2_to_hlos ((uint64_t)memmap->MemoryMappings, el2_map_size);
+ #else
   status = hyp_manager_map_memory_el2_to_hlos ((uint64_t)memmap->MemoryMappings, el2_map_size);
   if (status != E_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_map_memory: hyp_manager_map_memory_el2_to_hlos failed\n");
   }
+
+ #endif
 
   return status;
 }
@@ -458,6 +479,10 @@ hyp_manager_validate_params (
   )
 {
   if (  (params == NULL)
+ #if QHYP_SDM855
+     || (params->Header.MajorVersion != HYP_MANAGER_MAJOR_VERSION)
+     || (params->Header.MinorVersion != HYP_MANAGER_MINOR_VERSION)
+ #endif
      || (params->Header.Size != sizeof (SMC_TABLE_HEADER))
      || (params->Header.Action >= HYP_IMG_INVALID))
   {
@@ -601,6 +626,10 @@ hyp_manager_prepare_ns_mem (
   status  = hyp_manager_add_region (hyp_mdp_db_start, hyp_mdp_db_len, HYP_MANAGER_REGION_FLAG_MDP_DB);
   status |= hyp_manager_add_region (HYP_MANAGER_HYP_REGION_BASE, HYP_MANAGER_HYP_REGION_SIZE, HYP_MANAGER_REGION_FLAG_HYP);
   status |= hyp_manager_add_region (g_hyp_pt_addr, g_hyp_pt_space_size, HYP_MANAGER_REGION_FLAG_HYP);
+ #if QHYP_SDM855
+  status |= hyp_manager_add_region (hyp_PILregion_base_address_phys, hyp_PILregion_address_space_size, HYP_MANAGER_REGION_FLAG_SK_MAP);
+  status |= hyp_manager_add_region (hyp_mpss_efs_start, hyp_mpss_efs_len, HYP_MANAGER_REGION_FLAG_SK_MAP);
+ #else
   {
     uint32  i;
 
@@ -612,6 +641,7 @@ hyp_manager_prepare_ns_mem (
                   );
     }
   }
+ #endif
 
   region_count = 0;
   ddr_region   = hyp_get_available_regions (&region_count);
@@ -779,6 +809,8 @@ hyp_manager_handle_auth (
   return status;
 }
 
+#if !QHYP_SDM855
+
 /**
   Map the DCC SRAM and config regions to HLOS (non-secure devices).
   Inlined into hyp_image_manager in stock (no symbol).
@@ -826,6 +858,8 @@ hyp_manager_assign_dcc_to_hlos (
 
   return E_SUCCESS;
 }
+
+#endif
 
 /**
   HYP_IMG_LAUNCH: have the TZ app launch the authenticated image, configure
@@ -875,6 +909,7 @@ hyp_manager_handle_launch (
     return status;
   }
 
+ #if !QHYP_SDM855
   if (bIsNonSecureDevice) {
     status = hyp_manager_assign_dcc_to_hlos ();
     if (status != E_SUCCESS) {
@@ -883,6 +918,7 @@ hyp_manager_handle_launch (
     }
   }
 
+ #endif
   status = hyp_manager_entry_params (launch);
   if (status != E_SUCCESS) {
     hyp_log (HYP_LOG_ERROR, "hyp_manager_handle_launch: hyp_manager_entry_params failed\n");
@@ -959,8 +995,13 @@ hyp_image_manager (
     return status;
   }
 
+ #if !QHYP_SDM855
   status = hyp_manager_get_version (smcParams);
+ #endif
   if (action == HYP_IMG_VERSION) {
+ #if QHYP_SDM855
+    status = hyp_manager_get_version (smcParams);
+ #endif
     gHypManagerState |= HYP_MANAGER_STATE_VERSION;
     goto Exit;
   }

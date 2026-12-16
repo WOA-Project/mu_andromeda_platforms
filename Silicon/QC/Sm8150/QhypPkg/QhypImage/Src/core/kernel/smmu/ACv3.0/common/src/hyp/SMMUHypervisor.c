@@ -14,7 +14,11 @@
 //
 // Local definitions
 //
+#if QHYP_SDM855
 #define SMMU_MAX_CTX_BANKS  80
+#else
+#define SMMU_MAX_CTX_BANKS  128
+#endif
 #define SMMU_MAX_VMIDS  AC_VM_LAST
 
 #define SMMU_SID_TYPE_BYPASS  0xFFFFFFFFu

@@ -12,6 +12,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Only in the SDM855 build. */
+#if QHYP_SDM855
+
 #define AC_PERM_W  0x2
 #define AC_PERM_R  0x4
 
@@ -79,3 +82,5 @@ pm_app_sui_protect_pmic (
 
   return PM_ERR_FLAG_SUCCESS;
 }
+
+#endif

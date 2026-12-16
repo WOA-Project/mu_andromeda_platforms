@@ -712,6 +712,8 @@ VMIsMapped (
   return LPAE_IsMapped (vmid, inputAddr, size, pMapStatus);
 }
 
+#if !QHYP_SDM855
+
 /**
   As VMIsMapped, also returning the permissions of the mapping.
 
@@ -730,6 +732,8 @@ VMIsMappedExt (
 
   return LPAE_IsMappedExt (vmid, inputAddr, size, pMapPermInfo);
 }
+
+#endif
 
 /**
   Classifies an AC VM by how the hypervisor translates it.

@@ -1042,6 +1042,26 @@ ACIODeviceAssign (
   return ACIODeviceAssignMultipleDest (sDeviceName, &uSourceVm, 1, &destinationInfo, 1);
 }
 
+#if QHYP_SDM855
+
+/**
+  Common memory permission query: tail-calls ACHypGetMemoryPerm.
+
+  Original: 0x85737088
+**/
+uint32
+ACGetMemoryPermCommon (
+  uint64          uStart,
+  uint64          uSize,
+  ACMemoryVmInfo  *pVMInfo,
+  uint32          uVMInfoSize
+  )
+{
+  return ACHypGetMemoryPerm (uStart, uSize, pVMInfo, uVMInfoSize);
+}
+
+#else
+
 /**
   Common memory permission query. As in stock, checkTzMemoryList is
   ignored and the query tail-calls ACHypGetMemoryPerm.
@@ -1115,3 +1135,5 @@ found:
 
   return AC_SUCCESS;
 }
+
+#endif

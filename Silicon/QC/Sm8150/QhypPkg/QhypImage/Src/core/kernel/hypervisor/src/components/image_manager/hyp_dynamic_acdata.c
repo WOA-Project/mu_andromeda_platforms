@@ -113,6 +113,8 @@ Acpi_LogACNode (
   return ret;
 }
 
+#if !QHYP_SDM855
+
 /**
   TRUE when a range overlaps the PCIe eDMA window that is kept out of the
   ACPI AC data (hyp_socdata_exclude_range[0] is the start, [1] the end).
@@ -146,6 +148,8 @@ IsMarkedForExclude (
   return 0;
 }
 
+#endif
+
 /**
   Append one stage 2 mapping to the current access control node.
 
@@ -175,10 +179,12 @@ Acpi_AddACNode (
     return ret;
   }
 
+ #if !QHYP_SDM855
   if (IsMarkedForExclude (pAddACEntry->lpae_attrib.output_addr, pAddACEntry->lpae_attrib.size)) {
     return E_SUCCESS;
   }
 
+ #endif
   if (pAcEntryCtxt->u32Current < pAcEntryCtxt->u32Max) {
     pAcEntryCtxt->pACEntry->PhysicalAddress = pAddACEntry->lpae_attrib.output_addr;
     pAcEntryCtxt->pACEntry->Size            = pAddACEntry->lpae_attrib.size;

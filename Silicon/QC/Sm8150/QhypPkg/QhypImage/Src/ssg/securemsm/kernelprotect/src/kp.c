@@ -9,6 +9,9 @@
 
 #include <Qhyp/QhypInternal.h>
 
+/* Only part of the SDM855 build. */
+#if QHYP_SDM855
+
 //
 // Local definitions
 //
@@ -320,3 +323,5 @@ kp_register (
 
   return 0;
 }
+
+#endif

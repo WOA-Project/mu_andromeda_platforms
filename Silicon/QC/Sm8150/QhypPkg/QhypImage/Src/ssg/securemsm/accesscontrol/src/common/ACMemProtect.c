@@ -191,8 +191,10 @@ ACMatchWithLockedRegion (
   if (ACIsSHMBridgeEnabled ()) {
     uSrcReadVmMask  &= ~AC_VM_BIT (AC_VM_TZ);
     uSrcWriteVmMask &= ~AC_VM_BIT (AC_VM_TZ);
+ #if !QHYP_SDM855
     uReadVmMask  &= ~AC_VM_BIT (AC_VM_TZ);
     uWriteVmMask &= ~AC_VM_BIT (AC_VM_TZ);
+ #endif
   }
 
   uSrcWriteVmMask &= lockedRegion->uWriteDCVmMask;
@@ -259,7 +261,9 @@ ACLockRegion (
   uint64_t        uReadVmMask;
   AC_ERROR_CODE   eRetVal;
 
+ #if !QHYP_SDM855
   uint32  checkTzMemoryList;
+ #endif
   uint32_t        i;
   uint32_t        uVmId;
   ACLockedRegion  lockedRegion;
@@ -289,7 +293,9 @@ ACLockRegion (
   uWriteDCVmMask = 0;
   uWriteVmMask   = 0;
   uReadVmMask    = 0;
+ #if !QHYP_SDM855
   checkTzMemoryList = FALSE;
+ #endif
 
   for (i = 0; i < vmidPermissions_len; i++) {
     uVmId = vmidPermissions_ptr[i].vmid;
@@ -301,6 +307,12 @@ ACLockRegion (
     // TZ memory can only be locked alone, with exact validation. SDM855 does
     // not lock TZ memory at all.
     //
+ #if QHYP_SDM855
+    if (uVmId == AC_VM_TZ) {
+      return AC_ERR_USECASE_NOT_SUPPORTED;
+    }
+
+ #else
     if (uVmId == AC_VM_TZ) {
       checkTzMemoryList = TRUE;
 
@@ -309,6 +321,7 @@ ACLockRegion (
       }
     }
 
+ #endif
     switch (vmidPermissions_ptr[i].perm) {
       case AC_LOCK_PERM_READ:
         uReadVmMask |= AC_VM_BIT (uVmId);
@@ -332,7 +345,11 @@ ACLockRegion (
     return AC_ERR_MUTEX_ACQUIRE_FAIL;
   }
 
+ #if QHYP_SDM855
+  eRetVal = ACGetMemoryPermCommon (uStart, uSize, VMInfo, AC_LOCK_MAX_VM_INFO);
+ #else
   eRetVal = ACGetMemoryPermCommon (uStart, uSize, VMInfo, AC_LOCK_MAX_VM_INFO, checkTzMemoryList);
+ #endif
   if (eRetVal != AC_SUCCESS) {
     goto exit;
   }
@@ -475,6 +492,9 @@ ACLockedRegionsPermissionsAllowed (
   return eRetVal;
 }
 
+/* Not in the SDM855 build. */
+#if !QHYP_SDM855
+
 /**
   AC_SUCCESS unless [uStart, uStart + uSize) overlaps a locked region.
 
@@ -503,3 +523,5 @@ ACLockedRegionsModificationAllowed (
 
   return eRetVal;
 }
+
+#endif
