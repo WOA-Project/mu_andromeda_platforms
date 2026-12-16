@@ -60,8 +60,6 @@
   ssg/securemsm/accesscontrol/src/hyp/855/AccessControlHypTarget.c
   ssg/securemsm/aop_accesscontrol/src/855/aop_config.c
 
-  ../../../Tools/HardcodedDal/QhypDalOem.c
-
 [BuildOptions]
   # Must match QhypImage.inf: these objects also run with the MMU off.
   CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-lto -fno-asynchronous-unwind-tables -fstack-protector-strong -Wno-switch -Wno-incompatible-pointer-types -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-bitwise-op-parentheses -Wno-logical-op-parentheses -Wno-unused-function -Wno-incompatible-pointer-types-discards-qualifiers -Wno-void-pointer-to-int-cast -Wno-unused-but-set-variable -Wno-pointer-sign -Wno-unused-variable -Wno-enum-conversion -Wno-unused-const-variable -Wno-pointer-to-enum-cast -Wno-int-conversion -Wno-incompatible-function-pointer-types -Wno-compare-distinct-pointer-types

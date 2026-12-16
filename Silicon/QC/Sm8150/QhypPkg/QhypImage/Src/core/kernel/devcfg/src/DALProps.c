@@ -284,34 +284,6 @@ DALSYS_GetDALPropertyHandleStr (
   return ret;
 }
 
-//
-// OEM devcfg devices served from the in-image override (QhypDalOem.c) instead
-// of the device devcfg.mbn. Everything not listed here (QUP/GPII access
-// control, /ac/smmu, DALDEVICEID 0x1, ...) still comes from the device.
-//
-static const char *const  mHypOemOverrideDevices[] = {
-  "/dev/hyp_config_oem",
-};
-
-static boolean
-HypOemDeviceIsOverridden (
-  const char  *pszDevName
-  )
-{
-  uint32  i;
-
-  if (pszDevName == NULL) {
-    return FALSE;
-  }
-
-  for (i = 0; i < sizeof (mHypOemOverrideDevices) / sizeof (mHypOemOverrideDevices[0]); i++) {
-    if (strcmp (pszDevName, mHypOemOverrideDevices[i]) == 0) {
-      return TRUE;
-    }
-  }
-
-  return FALSE;
-}
 /**
   Get the property handle of a device by name from one blob.
 
@@ -327,20 +299,6 @@ DALSYS_GetDALPropertyHandleStrEx (
   DALResult  ret;
   DALProps   *DALPROP_PropsInfo;
 
-  //
-  // For the allow-listed OEM devices, consult the in-image override first.
-  // If the device is not present there, fall through to the device devcfg.mbn
-  // segment below (same two-tier pattern as DALSYS_GetDALPropertyHandleStr).
-  //
-  if ((target_info_type == DEVCFG_PROP_INFO_OEM) && HypOemDeviceIsOverridden (pszDevName)) {
-    DALPROP_PropsInfo = DALSYS_GetHypOemOverride ();
-    if (DALPROP_PropsInfo != NULL) {
-      ret = _DALSYS_GetDALPropertyStrInfo (pszDevName, hDALProps, DALPROP_PropsInfo);
-      if (ret == DAL_SUCCESS) {
-        return ret;
-      }
-    }
-  }
   DALPROP_PropsInfo = DALSYS_GetPropsInfo (target_info_type);
   if (DALPROP_PropsInfo == NULL) {
     return DAL_ERROR;

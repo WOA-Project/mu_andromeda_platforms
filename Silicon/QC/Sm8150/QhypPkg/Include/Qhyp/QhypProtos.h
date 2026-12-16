@@ -2292,10 +2292,6 @@ DALSYS_OEM_PropsSymLookUp (
   );
 
 DALProps *
-DALSYS_GetHypOemOverride (
-  void
-  );
-DALProps *
 DALSYS_GetPropsInfo (
   DEVCFG_PROP_INFO_TYPE  dwInfoType
   );

@@ -90,12 +90,6 @@ extern const ACMapAttributesType  bam_ce1_vm_adsp_q6_elf_maps[3];
 extern const bam_smmu_map_type    bam_ce1_ac_maps[2];
 extern DALREG_DriverInfoList      gDALModDriverInfoList;
 extern DEVCFG_TARGET_INFO         devcfg_target_soc_info_hyp[];
-//
-// In-image OEM devcfg override (QhypPkg/Tools/HardcodedDal/QhypDalOem.c, built
-// from QhypDalValues.h). Consulted ahead of the device devcfg.mbn for the
-// allow-listed OEM devices only; see DALSYS_GetHypOemOverride.
-//
-extern DEVCFG_TARGET_INFO         devcfg_target_oem_info_hyp[];
 extern uint32                     hyp_psci_version;
 extern uint32                     hyp_secure_device_state;
 extern uint32                     hyp_enable_dvm;
