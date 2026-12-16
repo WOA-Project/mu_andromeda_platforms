@@ -38,11 +38,6 @@
     !error "QHYP_TARGET must be Sdm1000 or Sdm855"
   !endif
 
-  DEFINE QHYP_ACPI_PIL           = FALSE
-  !if $(QHYP_ACPI_PIL) == TRUE
-    DEFINE QHYP_SOC_FLAGS          = $(QHYP_SOC_FLAGS) -DQHYP_ACPI_PIL=1
-  !endif
-
 [LibraryClasses.AARCH64]
   QhypTargetLib|QhypPkg/QhypImage/Target/$(QHYP_TARGET)/QhypTargetLib.inf
 
