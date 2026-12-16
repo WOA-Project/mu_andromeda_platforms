@@ -49,13 +49,8 @@
 // Last SMRn and S2CRn: 128 of each on SDM855 (TZ.XF.5.2-577283), 256 SMRn and
 // 244 S2CRn on SDM1000.
 //
-#if QHYP_SDM855
 #define SMMU_HYP_SMR_LAST   0x9FC
 #define SMMU_HYP_S2CR_LAST  0xDFC
-#else
-#define SMMU_HYP_SMR_LAST   0xBFC
-#define SMMU_HYP_S2CR_LAST  0xFCC
-#endif
 
 //
 // CR0 bits kept from the hardware on HLOS writes: CLIENTPD, EXIDENABLE,

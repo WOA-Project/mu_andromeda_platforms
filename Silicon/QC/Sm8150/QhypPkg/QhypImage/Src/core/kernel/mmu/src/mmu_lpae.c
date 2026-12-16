@@ -1154,8 +1154,6 @@ get_map_status (
   return E_SUCCESS;
 }
 
-#if !QHYP_SDM855
-
 /**
   Like LPAE_IsMapped, and also report the union of the permissions and the
   common cacheability and shareability of the mapped part.
@@ -1211,8 +1209,6 @@ LPAE_IsMappedExt (
 
   return ret;
 }
-
-#endif
 
 /**
   Decode the permissions, cacheability and shareability of a hypervisor
@@ -1320,8 +1316,6 @@ decodeStage2PTAttr (
   return E_SUCCESS;
 }
 
-#if !QHYP_SDM855
-
 /**
   Accumulate the map status, permissions, cacheability and shareability of
   [start_addr, end_addr) over one table level, recursing into next level
@@ -1415,8 +1409,6 @@ get_map_status_ext (
 
   return E_SUCCESS;
 }
-
-#endif
 
 /**
   Fold one ipa_table entry into the overall status of VM_Get_Output_Addr:

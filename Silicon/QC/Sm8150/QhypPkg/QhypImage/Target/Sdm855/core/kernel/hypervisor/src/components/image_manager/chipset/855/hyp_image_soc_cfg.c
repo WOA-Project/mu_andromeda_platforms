@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/kernel/hypervisor/src/components/image_manager/chipset/855/hyp_image_soc_cfg.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/kernel/hypervisor/src/components/image_manager/chipset/855/hyp_image_soc_cfg.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   SoC specific image manager setup: programs the GPU SMMU PRR registers.
 
@@ -12,7 +12,7 @@
 // Code
 //
 
-// Original: 0x8571b5a0
+// Original: 0x8571ab08
 int
 hyp_image_soc_config (
   void
@@ -22,7 +22,7 @@ hyp_image_soc_config (
 
   smmuProgramGPUPRR = SMMU_Program_GPU_PRR ();
   if (smmuProgramGPUPRR) {
-    HYP_LOGN (HYP_LOG_ERROR, "SMMU_Program_GPU_PRR: Failed with ecode %d", smmuProgramGPUPRR);
+    hyp_log (HYP_LOG_ERROR, "SMMU_Program_GPU_PRR: Failed with ecode %d", smmuProgramGPUPRR);
   }
 
   return smmuProgramGPUPRR;

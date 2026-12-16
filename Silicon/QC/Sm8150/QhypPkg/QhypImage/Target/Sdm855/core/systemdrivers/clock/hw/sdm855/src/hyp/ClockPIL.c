@@ -1,5 +1,5 @@
 /** @file
-  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockPIL.c (SM8150 hyp.elf, TZ.XF.5.2-577283).
+  QHYP port of core/systemdrivers/clock/hw/sdm855/src/hyp/ClockPIL.c (SM8150 hyp.elf, TZ.XF.5.7).
 
   Clock and reset sequences for the peripheral processors brought up by the
   PIL (LPASS, SSC, SPSS, Turing/CDSP).
@@ -222,7 +222,7 @@ Setup_TURINGProcessor (
   Turn on the clocks a peripheral processor needs before its image is
   loaded. FALSE if a clock fails to turn on or the processor is unknown.
 
-  Original: 0x85734a0c
+  Original: 0x857327a4
 **/
 boolean
 Clock_SetupProcessor (
@@ -274,7 +274,7 @@ Enable_SPSSProcessor (
   Start a peripheral processor. The Q6 start sequences wait up to 1 s for
   the core to report it is running; as in stock, a timeout is not reported.
 
-  Original: 0x85735498
+  Original: 0x857331bc
 **/
 boolean
 Clock_EnableProcessor (
@@ -563,8 +563,8 @@ Reset_SPSSProcessor (
 }
 
 /**
-  Turing (CDSP): stop the Q6, halt its bus port if it is up and pulse the
-  block reset.
+  Turing (CDSP): stop the Q6 and, if its bus port is up, halt it and pulse
+  the block reset.
   Inlined into Clock_ResetProcessor in stock (no symbol).
 **/
 static inline __attribute__ ((always_inline)) boolean
@@ -617,9 +617,9 @@ Reset_TURINGProcessor (
 
 /**
   Put a peripheral processor back into reset. FALSE if the processor is
-  unknown or its NoC does not drain.
+  unknown.
 
-  Original: 0x857355d4
+  Original: 0x857332f8
 **/
 boolean
 Clock_ResetProcessor (

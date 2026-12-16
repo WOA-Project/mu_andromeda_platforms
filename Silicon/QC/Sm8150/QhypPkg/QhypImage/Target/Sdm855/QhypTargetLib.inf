@@ -3,11 +3,9 @@
 #
 #  Holds every chipset-specific source file of the hypervisor: SoC devcfg
 #  tables, the hardcoded OEM DAL properties, clock/PIL register maps, SMMU
-#  chipset config, access-control rule tables, SPMI topology, the external
-#  DSP (PCIe) bring-up and SMEM config. Unlike SDM1000 the DCC lists live in
-#  the core image (hyp_dcc_virtualization.c) and there is no PMIC target
-#  file. Paths below mirror the stock TZ.XF.5.2-577283 tree so each file can be
-#  traced back to its origin.
+#  chipset config, access-control rule tables, PMIC/SPMI topology, DCC lists
+#  and SMEM config. Paths below mirror the stock TZ.XF.5.7 tree so each file
+#  can be traced back to its origin.
 #
 #  To add another target, copy this folder to Target/<Name>, replace the
 #  chipset files and set QHYP_TARGET = <Name> in the platform DSC. The
@@ -52,6 +50,7 @@
   core/settings/buses/qup_accesscontrol/qupv3/build/hyp/A53_64/YAQAANAA/855_xml/855/855_devcfg_QUPAC_regions.c
   core/settings/kernel/iortlib/build/hyp/A53_64/YAQAANAA/855_xml/stubs/855_devcfg_stubs.c
   core/settings/mproc/smem/config/smem_tzhyp_cfg_sdm855.c
+  core/systemdebug/sysdbg/hyp/src/target/sdm855/dcc_lists_cfg.c
   core/systemdrivers/clock/config/sdm855/hyp/ClockBSP.c
   core/systemdrivers/clock/hw/sdm855/src/hyp/ClockHyp.c
   core/systemdrivers/clock/hw/sdm855/src/hyp/ClockPIL.c
