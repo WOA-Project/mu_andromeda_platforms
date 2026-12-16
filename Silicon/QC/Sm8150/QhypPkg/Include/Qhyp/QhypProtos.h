@@ -1139,7 +1139,6 @@ LPAE_IsMapped (
   VMMapStatus_t       *p_map_status
   );
 
-#if !QHYP_SDM855
 IxErrnoType
 LPAE_IsMappedExt (
   ACVirtualMachineId  vmid,
@@ -1148,7 +1147,6 @@ LPAE_IsMappedExt (
   VMMapPermInfo_t     *p_map_perm_info
   );
 
-#endif
 void
 update_vm_map_status (
   VMMapStatus_t  *map_status,
