@@ -375,6 +375,9 @@
 
   PanicLib|MdePkg/Library/BasePanicLibNull/BasePanicLibNull.inf  # MU_CHANGE
 
+  MallocLib|AndromedaPkg/Library/MallocLib/MallocLib.inf
+  LodePngLib|AndromedaPkg/Library/LodePngLib/LodePngLib.inf
+
 [LibraryClasses.common.UEFI_DRIVER, LibraryClasses.common.DXE_DRIVER, LibraryClasses.common.UEFI_APPLICATION]
   # OneCrypto library for DXE drivers and UEFI applications
   BaseCryptLib|CryptoPkg/Library/BaseCryptLibOnOneCrypto/DxeCryptLib.inf
