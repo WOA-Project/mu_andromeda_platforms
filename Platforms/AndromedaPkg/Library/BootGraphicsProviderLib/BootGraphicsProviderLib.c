@@ -62,7 +62,6 @@ QcCleanInvalidateRangeEL2 (
 #define SCM_MAX_NUM_PARAMETERS 10
 #define SCM_MAX_NUM_RESULTS 4
 
-STATIC
 VOID
 QcSmcRaw (
   IN OUT UINT64  Regs[8]
@@ -95,7 +94,6 @@ QcSmcRaw (
   Regs[7] = X7;
 }
 
-STATIC
 EFI_STATUS
 QcScmSipSysCallEL2Common (
   IN  UINT32   SmcId,
