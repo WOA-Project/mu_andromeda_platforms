@@ -175,7 +175,7 @@ IsRunningUnderSnowhee()
   Parameters[2] = 0;
 
   // A plain standard SMC, which the resident hypervisor traps.
-  return !EFI_ERROR (QcScmSipSysCallEL2Std (PIL_SMC_IS_SUPPORTED, PIL_PARAM_ID_ONE_VALUE, Parameters, Results));
+  return !EFI_ERROR (QcScmSipSysCallEL2Common (PIL_SMC_IS_SUPPORTED, PIL_PARAM_ID_ONE_VALUE, Parameters, Results));
 }
 
 /**
