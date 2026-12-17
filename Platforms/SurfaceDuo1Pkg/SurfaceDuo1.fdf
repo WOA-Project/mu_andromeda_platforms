@@ -121,8 +121,8 @@ READ_LOCK_STATUS   = TRUE
   !include AndromedaPkg/Frontpage.fdf.inc
 
   FILE FREEFORM = PCD(gOemPkgTokenSpaceGuid.PcdLogoFile) {
-    SECTION RAW = SurfaceDuo1Pkg/Include/Resources/logo1.png
-    SECTION UI = "logo1.png"
+    SECTION RAW = SurfaceDuo1Pkg/Include/Resources/logo2.png
+    SECTION UI = "logo2.png"
   }
 
   FILE FREEFORM = PCD(gMsCorePkgTokenSpaceGuid.PcdRegulatoryGraphicFileGuid) {
