@@ -98,9 +98,11 @@ VOID EFIAPI PlatformBDSExitBSCallback(IN EFI_EVENT Event, IN VOID *Context)
    * deregister the Listeners, hence FLushing to RPMB/GPT will fail after this
    * point until HLOS SCM driver (only RPMB is supported) is loaded.
    */
-  Status = pSCMProtocol->ScmExitBootServicesHandler(pSCMProtocol);
-  if (EFI_ERROR(Status)) {
-    DEBUG((EFI_D_WARN, "Scm EBS Callback failed\n"));
+  if (pSCMProtocol != NULL) {
+    Status = pSCMProtocol->ScmExitBootServicesHandler(pSCMProtocol);
+    if (EFI_ERROR(Status)) {
+      DEBUG((EFI_D_WARN, "Scm EBS Callback failed\n"));
+    }
   }
 
   ASSERT_EFI_ERROR(Status);
