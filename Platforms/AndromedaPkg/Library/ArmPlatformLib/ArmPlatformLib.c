@@ -150,12 +150,6 @@ ArmPlatformInitialize (
   IN  UINTN  MpId
   )
 {
-  if (!ArmPlatformIsPrimaryCore (MpId)) {
-    return RETURN_SUCCESS;
-  }
-
-  EarlyInitialization();
-
   return RETURN_SUCCESS;
 }
 

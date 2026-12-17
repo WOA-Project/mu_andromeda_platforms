@@ -1,0 +1,24 @@
+## @file
+#  DualBootLib for SM8350 (Surface Duo 2): the dual-boot GPIO.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = DualBootLibSm8350
+  FILE_GUID                      = 5D0A8E31-2B7C-4F64-9A1E-3C8B6D2F7A02
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = DualBootLib
+
+[Sources]
+  DualBootLibSm8350.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

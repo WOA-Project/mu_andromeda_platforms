@@ -1,0 +1,68 @@
+[Defines]
+  DEC_SPECIFICATION              = 0x0001001A
+  PACKAGE_NAME                   = BootShimPkg
+  PACKAGE_GUID                   = 8B2E4F10-9C3A-4E7D-B1A5-6F8E2D0C4A11
+  PACKAGE_VERSION                = 1.0
+
+[Includes]
+  Include
+
+[LibraryClasses]
+  ## @libraryclass  Selects the secondary OS (dual boot) over UEFI.
+  DualBootLib|Include/Library/DualBootLib.h
+
+  ## @libraryclass  Puts the hardware back into the state UEFI expects.
+  PlatformReinitLib|Include/Library/PlatformReinitLib.h
+
+  ## @libraryclass  Detaches the streams of an ARM SMMUv2.
+  SmmuDetachLib|Include/Library/SmmuDetachLib.h
+
+  ## @libraryclass  Drives the panel for the boot menu and display test.
+  ShimDisplayLib|Include/Library/ShimDisplayLib.h
+
+  ## @libraryclass  Polling UFS reinitialization and transport.
+  ShimUfsLib|Include/Library/ShimUfsLib.h
+
+  ## @libraryclass  Boot menu buttons.
+  ShimMenuButtonsLib|Include/Library/ShimMenuButtonsLib.h
+
+  ## @libraryclass  Boot menu.
+  ShimBootMenuLib|Include/Library/ShimBootMenuLib.h
+
+[Guids]
+  gBootShimPkgTokenSpaceGuid = { 0x5d3a9c21, 0x7b4e, 0x4f18, { 0x9a, 0x6c, 0x2e, 0x81, 0x4b, 0x7d, 0x3f, 0x05 } }
+
+[PcdsFixedAtBuild]
+  ## Show the boot menu before starting UEFI.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimBootMenu|FALSE|BOOLEAN|0x00000001
+
+  ## Show color bars for 3 s before starting UEFI.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimDisplayTestImage|FALSE|BOOLEAN|0x00000002
+
+  ## Fully reinitialize UFS before starting UEFI.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimUfsReinit|FALSE|BOOLEAN|0x00000003
+
+  ## RAM BootShim may use before UEFI starts (MemoryAllocationLib): free
+  #  until then, and not holding what the boot loader passes to a dual-boot
+  #  kernel. Set per SoC by BootShim.<soc>.dsc.inc.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimScratchBase|0x0|UINT64|0x00000010
+  gBootShimPkgTokenSpaceGuid.PcdBootShimScratchSize|0x0|UINT64|0x00000011
+
+  ## Framebuffer the boot loader left scanning out ("Display Reserved").
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferBase|0x0|UINT64|0x00000012
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferSize|0x0|UINT64|0x00000013
+
+  ## Geometry of one panel in that framebuffer.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferWidth|0|UINT32|0x00000014
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferHeight|0|UINT32|0x00000015
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferPixelBpp|32|UINT32|0x00000016
+
+  ## TRUE to drive both panels (the framebuffer then holds two of them).
+  gBootShimPkgTokenSpaceGuid.PcdBootShimSecondaryDisplay|FALSE|BOOLEAN|0x00000004
+
+  ## APPS SMMU stream IDs (UINT16 array) left attached by PlatformReinitLib.
+  #  Any size that is not a multiple of 2 keeps none.
+  gBootShimPkgTokenSpaceGuid.PcdBootShimSmmuStreamIdsToKeep|{ 0x0 }|VOID*|0x00000020
+
+  ## GIC redistributors base (PlatformReinitLibSm8350).
+  gBootShimPkgTokenSpaceGuid.PcdBootShimGicRedistributorsBase|0x0|UINT64|0x00000021

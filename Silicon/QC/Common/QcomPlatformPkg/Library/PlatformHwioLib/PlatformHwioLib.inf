@@ -17,5 +17,11 @@
 
 [LibraryClasses]
   BaseLib
+  PcdLib
   QcomUefiCfgMemoryMapHelperLib
-  
+
+[FixedPcd]
+  gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth
+  gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight
+  gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp
+  gAndromedaPkgTokenSpaceGuid.PcdSecondaryDisplay

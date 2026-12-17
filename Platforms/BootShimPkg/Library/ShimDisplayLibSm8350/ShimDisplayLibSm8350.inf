@@ -1,0 +1,36 @@
+## @file
+#  ShimDisplayLib for SM8350 (Surface Duo 2): the panel the boot loader left
+#  scanning out PcdBootShimFrameBufferBase.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = ShimDisplayLibSm8350
+  FILE_GUID                      = A3F1C2D4-5B6E-4F70-8192-A3B4C5D6E703
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ShimDisplayLib
+
+[Sources]
+  ShimDisplay.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  CacheMaintenanceLib
+
+[FixedPcd]
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferWidth
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferHeight
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferPixelBpp
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferBase
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferSize
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

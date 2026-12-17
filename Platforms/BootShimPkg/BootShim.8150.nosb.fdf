@@ -1,0 +1,100 @@
+## @file
+#  FD.SM8150_SHIM: the image the boot loader starts as an arm64 Linux kernel.
+#
+#  Layout (offsets and sizes must match BootShim.8150.dsc.inc):
+#
+#   offset                                                        size
+#   0x00000000  +----------------------------------------------+
+#               | arm64 Image header                           |  0x00000040
+#               |   code0/code1: x9 = FD.SHIM base, b 0x40     |
+#   0x00000040  +----------------------------------------------+
+#               | stub: jump to the BootShim entry point       |  0x00000FC0
+#               |   (AddressOfEntryPoint in its PE header)     |
+#   0x00001000  +----------------------------------------------+
+#               | BootShim.dll                                 |  0x000FF000
+#               |   run in place (SizeOfImage, .bss included)  |
+#   0x00100000  +----------------------------------------------+
+#               | FD.SM8150_EFI (UEFI FD)                      |  0x002EF000
+#               |   copied to 0x9FC01000                       |
+#   0x003EF000  +----------------------------------------------+
+#               | boot configuration (UefiPlatEpsilon*.cfg)    |  0x00010000
+#               |   copied to 0x9FEF0000                       |
+#   0x003FF000  +----------------------------------------------+
+#               | (unused)                                     |  0x00001000
+#   0x00400000  +----------------------------------------------+
+#               | QhypImage.dll (Qhyp hypervisor)              |  0x00200000
+#               |   installed at 0x85710000, EL2 only          |
+#   0x00600000  +==============================================+  end of FD.SM8150_SHIM
+#               : arm64 Linux Image (optional, dual boot)      :
+#               :   appended: cat SM8150_SHIM.fd Image         :
+#               :   booted in place when the dual-boot GPIO    :
+#               :   is set, with the boot loader's x0-x3       :
+#               +..............................................+
+#
+#  FD.SHIM is a multiple of 2 MiB, so an appended kernel with text_offset
+#  0x80000 is at a valid arm64 Image base (BootShim moves other kernels).
+#  image_size in the header reserves FD.SHIM + 48 MiB for that kernel.
+#  Unused space is padding (0xFF, ErasePolarity = 1).
+#
+#  Copyright (c) 2018, Linaro Limited. All rights reserved.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+!include SurfaceDuo1Pkg/SurfaceDuo1.fdf
+
+[FD.SM8150_SHIM]
+BaseAddress   = 0x80000000
+Size          = 0x00600000
+ErasePolarity = 1
+BlockSize     = 0x1000
+NumBlocks     = 0x600
+
+# from ArmVirtPkg/ArmVirtQemuKernel.fdf
+#
+# Implement the Linux kernel header layout so that the loader will identify
+# it as something bootable, and execute it with a FDT pointer in x0 or r2.
+#
+0x00000000|0x00000040
+DATA = {
+  0x09, 0x00, 0x00, 0x10,                         # code0: adr x9, .  (x0-x3 kept for a dual-boot kernel)
+  0x0f, 0x00, 0x00, 0x14,                         # code1: b 0x40
+  0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, # text_offset: 512 KB
+  0x00, 0x00, 0x60, 0x03, 0x00, 0x00, 0x00, 0x00, # image_size: FD.SHIM + 48 MiB for an appended kernel
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # flags
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res2
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res3
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, # res4
+  0x41, 0x52, 0x4d, 0x64,                         # magic: "ARM\x64"
+  0x00, 0x00, 0x00, 0x00                          # res5
+}
+
+#
+# Jump to the BootShim entry point: x9 = FD.SHIM base (set by code0), the
+# PE image starts at x9 + 0x1000. Only x9-x11 are used: x0-x3 (the boot
+# loader's arguments) are preserved.
+#
+0x00000040|0x00000FC0
+DATA = {
+  0x2a, 0x3d, 0x50, 0xb9,                         # ldr w10, [x9, #0x103c]   e_lfanew
+  0x2a, 0x01, 0x0a, 0x8b,                         # add x10, x9, x10
+  0x4b, 0x29, 0x50, 0xb9,                         # ldr w11, [x10, #0x1028]  AddressOfEntryPoint
+  0x6b, 0x01, 0x09, 0x8b,                         # add x11, x11, x9
+  0x6b, 0x05, 0x40, 0x91,                         # add x11, x11, #0x1000
+  0x60, 0x01, 0x1f, 0xd6                          # br  x11
+}
+
+$(LOADER_OFFSET)|$(LOADER_SIZE)
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/BootShimPkg/Application/BootShim/BootShim/DEBUG/BootShim.dll
+
+$(FD_OFFSET)|$(FD_SIZE)
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/FV/SM8150_EFI.fd
+
+$(CONFIG_OFFSET)|$(CONFIG_SIZE)
+FILE = BootConfig/UefiPlatEpsilonNoSb.cfg
+
+$(HYP_OFFSET)|$(HYP_SIZE)
+# QhypImage is USER_DEFINED: its build rule leaves the .dll in the module
+# directory, not in DEBUG/ like BootShim's (SEC).
+FILE = $(OUTPUT_DIRECTORY)/$(TARGET)_$(TOOL_CHAIN_TAG)/AARCH64/QhypPkg/QhypImage/QhypImage/QhypImage.dll

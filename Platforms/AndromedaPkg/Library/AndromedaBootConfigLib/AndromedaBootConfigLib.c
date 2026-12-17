@@ -156,7 +156,9 @@ GetBootConfig (
   OUT  UINTN        *ConfigSize
   )
 {
-  EFI_HOB_GUID_TYPE  *ConfigHob;
+  EFI_HOB_GUID_TYPE                 *ConfigHob;
+  CONST ANDROMEDA_BOOT_CONFIG_HOB_HEADER  *Header;
+  UINTN                             HobDataSize;
 
   if (gAndromedaBootConfigBuffer != NULL) {
     if ((gAndromedaBootConfigBufferSize == 0) ||
@@ -174,12 +176,25 @@ GetBootConfig (
     return EFI_NOT_FOUND;
   }
 
-  *ConfigSize = GET_GUID_HOB_DATA_SIZE (ConfigHob);
-  if ((*ConfigSize == 0) || (*ConfigSize > ANDROMEDA_BOOT_CONFIG_MAX_SIZE)) {
+  //
+  // The HOB length is rounded up to an 8-byte multiple by the HOB producer,
+  // so rely on the exact size recorded in the HOB data header instead of
+  // GET_GUID_HOB_DATA_SIZE(), which may include trailing padding.
+  //
+  HobDataSize = GET_GUID_HOB_DATA_SIZE (ConfigHob);
+  if (HobDataSize < sizeof (*Header)) {
     return EFI_COMPROMISED_DATA;
   }
 
-  *Config = GET_GUID_HOB_DATA (ConfigHob);
+  Header = (CONST ANDROMEDA_BOOT_CONFIG_HOB_HEADER *)GET_GUID_HOB_DATA (ConfigHob);
+  if ((Header->Size == 0) ||
+      (Header->Size > ANDROMEDA_BOOT_CONFIG_MAX_SIZE) ||
+      (Header->Size > (UINT64)(HobDataSize - sizeof (*Header)))) {
+    return EFI_COMPROMISED_DATA;
+  }
+
+  *ConfigSize = (UINTN)Header->Size;
+  *Config     = (CONST CHAR8 *)(Header + 1);
   return EFI_SUCCESS;
 }
 

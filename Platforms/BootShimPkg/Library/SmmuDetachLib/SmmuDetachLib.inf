@@ -1,0 +1,25 @@
+## @file
+#  SmmuDetachLib: detach the streams of an ARM SMMUv2 (BootShim).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = SmmuDetachLib
+  FILE_GUID                      = 6E1B9F42-3C8D-4A75-8B2F-4D9C7E3A8B10
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SmmuDetachLib
+
+[Sources]
+  SmmuDetachLib.c
+  SmmuV2.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

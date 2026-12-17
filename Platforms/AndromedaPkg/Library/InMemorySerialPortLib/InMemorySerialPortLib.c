@@ -18,6 +18,7 @@ be found at http://opensource.org/licenses/bsd-license.php.
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/SerialPortLib.h>
 #include <Library/PlatformHwioLib.h>
+#include <Library/AndromedaPStoreLog.h>
 
 ARM_MEMORY_REGION_DESCRIPTOR_EX PStore;
 
@@ -38,19 +39,6 @@ EFIAPI
 SerialPortInitialize(VOID)
 {
   return GetPlatformPStore(&PStore);
-}
-
-static void mem_putchar(UINT8 c)
-{
-  UINTN              size   = PStore.Length - sizeof(UINTN);
-  UINT8 *            base   = (UINT8 *)PStore.Address;
-  UINTN *            offset = (UINTN *)((UINTN)base + size);
-
-  *offset                   = *offset % size;
-  base[*offset]             = c;
-  *offset                   = (*offset + 1) % size;
-
-  WriteBackInvalidateDataCacheRange(base, size);
 }
 
 /**
@@ -78,9 +66,12 @@ SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
   UINTN InterruptState = ArmGetInterruptState();
   ArmDisableInterrupts();
 
-  for (UINTN i = 0; i < NumberOfBytes; i++) {
-    mem_putchar(Buffer[i]);
+  // DxeCore logs before its library constructors run, so the region may not be set yet
+  if (PStore.Address == 0) {
+    SerialPortInitialize ();
   }
+
+  PStoreLogAppend(&PStore, Buffer, NumberOfBytes);
 
   if (InterruptState)
     ArmEnableInterrupts();

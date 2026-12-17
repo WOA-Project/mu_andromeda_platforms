@@ -21,6 +21,7 @@
 #include <Library/CacheMaintenanceLib.h>
 #include <Library/DebugPrintErrorLevelLib.h>
 #include <Library/PlatformHwioLib.h>
+#include <Library/AndromedaPStoreLog.h>
 
 ARM_MEMORY_REGION_DESCRIPTOR_EX PStore;
 
@@ -50,19 +51,6 @@ BaseDebugLibInMemoryConstructor (
   return GetPlatformPStore(&PStore);
 }
 
-static void mem_putchar(UINT8 c)
-{
-  UINTN              size   = PStore.Length - sizeof(UINTN);
-  UINT8 *            base   = (UINT8 *)PStore.Address;
-  UINTN *            offset = (UINTN *)((UINTN)base + size);
-
-  *offset                   = *offset % size;
-  base[*offset]             = c;
-  *offset                   = (*offset + 1) % size;
-
-  WriteBackInvalidateDataCacheRange(base, size);
-}
-
 /**
   Write data from buffer to serial device.
 
@@ -88,9 +76,7 @@ InMemoryWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
   UINTN InterruptState = ArmGetInterruptState();
   ArmDisableInterrupts();
 
-  for (UINTN i = 0; i < NumberOfBytes; i++) {
-    mem_putchar(Buffer[i]);
-  }
+  PStoreLogAppend(&PStore, Buffer, NumberOfBytes);
 
   if (InterruptState)
     ArmEnableInterrupts();

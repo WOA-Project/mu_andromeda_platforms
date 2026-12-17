@@ -1,0 +1,35 @@
+## @file
+#  ShimUfsLib for SM8350: polling UFS host controller initialization and
+#  transport (Common/ShimUfsCore.c).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = ShimUfsLibSm8350
+  FILE_GUID                      = A3F1C2D4-5B6E-4F70-8192-A3B4C5D6E705
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ShimUfsLib
+
+[Sources]
+  UfsInit.c
+  UfsPhy.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  TimerLib
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

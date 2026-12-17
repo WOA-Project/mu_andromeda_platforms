@@ -108,6 +108,7 @@ class SettingsManager(UpdateSettingsManager, SetupSettingsManager, PrEvalSetting
             RequiredSubmodule("Platforms/OpensslPkg/Library/OpensslLib/openssl", True),
             RequiredSubmodule("Platforms/MbedTlsPkg/Library/MbedTlsLib/mbedtls", True),
             RequiredSubmodule("Platforms/SurfaceDuoACPI", True),
+            RequiredSubmodule("Silicon/QC/Sm8150/QhypPkg", True),
         ]
 
     def SetArchitectures(self, list_of_requested_architectures):

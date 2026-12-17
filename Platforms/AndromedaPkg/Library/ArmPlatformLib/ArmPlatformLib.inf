@@ -25,7 +25,6 @@
   DebugLib
   PlatformHwioLib
   AndromedaMemoryMapLib
-  PlatformPrePiLib
   AndromedaBootConfigLib
 
 [Sources.common]

@@ -19,6 +19,9 @@
 [Includes.common]
   Include                        # Root include for the package
 
+[LibraryClasses]
+  PrePiPlatformHooksLib|Include/Library/PrePiPlatformHooksLib.h
+
 [Guids.common]
   gAndromedaPkgTokenSpaceGuid = { 0x4c59628e, 0x0a8a, 0x4099, { 0x8d, 0xe5, 0xf2, 0x08, 0xff, 0x80, 0xc4, 0xbe } }
   gAndromedaBootConfigHobGuid = { 0x9d8b6a14, 0x10f6, 0x4f2c, { 0xa2, 0x61, 0x3c, 0x4e, 0x89, 0x75, 0x02, 0xb1 } }
@@ -41,6 +44,8 @@
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth|1350|UINT32|0x0000a401
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight|1800|UINT32|0x0000a402
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp|32|UINT32|0x0000a403
+  # TRUE when the framebuffer spans both panels (twice the size above)
+  gAndromedaPkgTokenSpaceGuid.PcdSecondaryDisplay|FALSE|BOOLEAN|0x0000a404
 
   ## This PCD points to the file name GUID of the UFPMenuApp
   #  Platform can customize the PCD to point to different application for UFP Menu
@@ -59,3 +64,7 @@
   gAndromedaPkgTokenSpaceGuid.PcdABLProduct|"surfaceduo"|VOID*|0x00000a605
 
   gAndromedaPkgTokenSpaceGuid.PcdCpuVectorBaseAddress|0xffff0000|UINT64|0x00000004
+
+  ## FFS filename to find the default BMP Logo file.
+  # @Prompt FFS Name of Boot Logo File
+  gAndromedaPkgTokenSpaceGuid.PcdLogo2File |{ 0x99, 0x8b, 0xB2, 0x7B, 0xBB, 0x61, 0xD5, 0x11, 0x9A, 0x5D, 0x00, 0x90, 0x27, 0x3F, 0xC1, 0x4D }|VOID*|0x00000005

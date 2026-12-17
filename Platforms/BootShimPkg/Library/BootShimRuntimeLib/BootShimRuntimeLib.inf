@@ -1,0 +1,43 @@
+## @file
+#  The EDK2 library classes BootShim and its libraries use (BaseLib subset,
+#  BaseMemoryLib, CacheMaintenanceLib, IoLib MMIO, MemoryAllocationLib, PrintLib,
+#  TimerLib), safe with the MMU off and without constructors. Mapped for the
+#  BootShim component only, in BootShim.<soc>.dsc.inc.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = BootShimRuntimeLib
+  FILE_GUID                      = A3F1C2D4-5B6E-4F70-8192-A3B4C5D6E701
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = BaseLib
+  LIBRARY_CLASS                  = BaseMemoryLib
+  LIBRARY_CLASS                  = CacheMaintenanceLib
+  LIBRARY_CLASS                  = IoLib
+  LIBRARY_CLASS                  = MemoryAllocationLib
+  LIBRARY_CLASS                  = PrintLib
+  LIBRARY_CLASS                  = TimerLib
+
+[Sources]
+  BaseLib.c
+  BaseMemoryLib.c
+  CacheMaintenanceLib.c
+  IoLib.c
+  MemoryAllocationLib.c
+  PrintLib.c
+  TimerLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[FixedPcd]
+  gBootShimPkgTokenSpaceGuid.PcdBootShimScratchBase
+  gBootShimPkgTokenSpaceGuid.PcdBootShimScratchSize
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

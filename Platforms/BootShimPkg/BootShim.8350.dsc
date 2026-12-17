@@ -1,0 +1,20 @@
+## @file
+#  Surface Duo 2 (SM8350) firmware image with the UefiPlatZeta.cfg boot configuration
+#  (BootShim.8350.fdf). Everything else is in BootShim.8350.dsc.inc.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  PLATFORM_NAME                  = BootShimPkg
+  PLATFORM_GUID                  = 1A2B3C4D-5E6F-7081-92A3-B4C5D6E7F809
+  PLATFORM_VERSION               = 0.1
+  DSC_SPECIFICATION              = 0x0001001A
+  OUTPUT_DIRECTORY               = Build/SurfaceDuo2Pkg
+  SUPPORTED_ARCHITECTURES        = AARCH64
+  BUILD_TARGETS                  = DEBUG|RELEASE|NOOPT
+  SKUID_IDENTIFIER               = DEFAULT
+  FLASH_DEFINITION               = BootShimPkg/BootShim.8350.fdf
+  DEFINE SHIM_FDF                = BootShimPkg/BootShim.8350.fdf
+
+!include BootShimPkg/BootShim.8350.dsc.inc

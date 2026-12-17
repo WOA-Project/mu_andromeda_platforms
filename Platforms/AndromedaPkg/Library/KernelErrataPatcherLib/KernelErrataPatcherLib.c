@@ -17,6 +17,12 @@
 
 EFI_EVENT mReadyToBootEvent;
 
+/**
+  Install the boot-services interceptor when ReadyToBoot is signaled.
+
+  @param[in] Event    Event that was signaled.
+  @param[in] Context  Event callback context.
+**/
 VOID EFIAPI ReadyToBootHandler(IN EFI_EVENT Event, IN VOID *Context)
 {
   PERF_CALLBACK_BEGIN(&gEfiEventReadyToBootGuid);
@@ -27,6 +33,16 @@ VOID EFIAPI ReadyToBootHandler(IN EFI_EVENT Event, IN VOID *Context)
   PERF_CALLBACK_END(&gEfiEventReadyToBootGuid);
 }
 
+/**
+  Initialize the patcher and register its ReadyToBoot callback when running
+  at EL1.
+
+  @param[in] ImageHandle  Image handle supplied to the library constructor.
+  @param[in] SystemTable  UEFI system table.
+
+  @retval EFI_SUCCESS  Initialization returned successfully.
+  @return              The memory-attribute initialization status.
+**/
 EFI_STATUS
 EFIAPI
 KernelErrataPatcherLibConstructor(

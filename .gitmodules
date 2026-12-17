@@ -30,3 +30,6 @@
 	path = Platforms/MbedTlsPkg/Library/MbedTlsLib/mbedtls
 	url = https://github.com/ARMmbed/mbedtls
 	branch = e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df
+[submodule "Silicon/QC/Sm8150/QhypPkg"]
+	path = Silicon/QC/Sm8150/QhypPkg
+	url = https://github.com/WOA-Project/hypervisor_snowhee_platforms

@@ -200,7 +200,7 @@ MemoryMapConfigLoadPStoreDescriptor (
   Descriptor->ResourceType       = MEM_RES;
   Descriptor->ResourceAttribute  = SYS_MEM_CAP;
   Descriptor->MemoryType         = Reserv;
-  Descriptor->ArmAttributes      = WRITE_THROUGH_XN;
+  Descriptor->ArmAttributes      = UNCACHED_UNBUFFERED_XN;
   return EFI_SUCCESS;
 }
 
