@@ -29,6 +29,10 @@
   OemPkg/OemPkg.dec
   MsGraphicsPkg/MsGraphicsPkg.dec
   AndromedaPkg/AndromedaPkg.dec
+  MsCorePkg/MsCorePkg.dec
+  QcomCommonPkg/QcomCommonPkg.dec
+  QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
 
 [LibraryClasses]
   BmpSupportLib
@@ -37,6 +41,9 @@
   LodePngLib
   PcdLib
   UefiBootServicesTableLib
+  ArmLib
+  BaseMemoryLib
+  TimerLib
 
 
 [Protocols]
@@ -44,6 +51,7 @@
 
 [Pcd]
   gOemPkgTokenSpaceGuid.PcdLogoFile
+  gAndromedaPkgTokenSpaceGuid.PcdLogo2File
   gOemPkgTokenSpaceGuid.PcdLowBatteryFile
   gOemPkgTokenSpaceGuid.PcdThermalFile
   gOemPkgTokenSpaceGuid.PcdPostBackgroundColor
