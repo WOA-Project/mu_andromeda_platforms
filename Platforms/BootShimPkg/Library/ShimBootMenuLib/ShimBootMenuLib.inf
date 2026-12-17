@@ -1,0 +1,53 @@
+## @file
+#  ShimBootMenuLib: the BootShim boot menu, with a read-only UFS file browser.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = ShimBootMenuLib
+  FILE_GUID                      = A3F1C2D4-5B6E-4F70-8192-A3B4C5D6E708
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ShimBootMenuLib
+
+[Sources]
+  BootMenu.c
+  BrowserDisk.c
+  BrowserDisk.h
+  Font5x12.h
+  Menu.c
+  Menu.h
+  MenuDisplay.c
+  MenuDisplay.h
+  UfsBrowser.c
+  UfsBrowser.h
+  UfsRead.c
+  UfsRead.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  MemoryAllocationLib
+  PrintLib
+  ShimMenuButtonsLib
+  ShimUfsLib
+  TimerLib
+
+[FixedPcd]
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferWidth
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferHeight
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferPixelBpp
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferBase
+  gBootShimPkgTokenSpaceGuid.PcdBootShimFrameBufferSize
+
+[BuildOptions]
+  # Runs in BootShim with the MMU off: see BootShim.inf.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS = -mstrict-align -fno-stack-protector

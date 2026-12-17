@@ -59,5 +59,3 @@
 [PcdsFixedAtBuild.common]
   # UART
   gQcomCommonPkgTokenSpaceGuid.PcdUartSerialBase|0x0098C000|UINT32|0x0000a501
-
-  gQcomCommonPkgTokenSpaceGuid.PcdSMMUSIDsToKeep|{ 0x0 }|VOID*|0x00000a606

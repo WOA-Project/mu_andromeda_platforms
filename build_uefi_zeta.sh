@@ -1,7 +1,8 @@
 #!/bin/bash
+set -e
 
-# Andromeda888 UEFI as Boot
-cat ./Loaders/Direct/BootShim.Zeta.bin ./ImageResources/Zeta/UEFIAppendPayloads/UefiPlatZeta.bin > ./ImageResources/Zeta/uefi.payload.bin
+# Andromeda888 UEFI as Boot: the BootShim FD (build_fd_zeta.sh) is the kernel
+cp ./ImageResources/Zeta/SM8350_SHIM.fd ./ImageResources/Zeta/uefi.payload.bin
 python3 ./ImageResources/mkbootimg.py \
   --kernel ./ImageResources/Zeta/uefi.payload.bin \
   --ramdisk ./ImageResources/Zeta/ramdisk \
@@ -14,7 +15,7 @@ python3 ./ImageResources/mkbootimg.py \
   --os_patch_level 2023-04-01
 
 # Andromeda888 UEFI as Boot (SecureBoot Disabled)
-cat ./Loaders/Direct/BootShim.Zeta.bin ./ImageResources/Zeta/UEFIAppendPayloads/UefiPlatZetaNoSb.bin > ./ImageResources/Zeta/uefi_nosb.payload.bin
+cp ./ImageResources/Zeta/SM8350_SHIM_NoSb.fd ./ImageResources/Zeta/uefi_nosb.payload.bin
 python3 ./ImageResources/mkbootimg.py \
   --kernel ./ImageResources/Zeta/uefi_nosb.payload.bin \
   --ramdisk ./ImageResources/Zeta/ramdisk \

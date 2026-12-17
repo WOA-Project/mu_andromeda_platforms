@@ -37,6 +37,11 @@ _SetSVCMode:
   /* Invalidate TLB */
   bl ASM_PFX(ArmInvalidateTlb)
 
+  // SPAN is an EL1 control bit, so only touch sctlr_el1 when running at EL1
+  mrs x0, CurrentEL
+  and x0, x0, #0xC
+  cmp x0, #8
+  b.eq _SetupExceptionVector
   mrs x0, sctlr_el1
   orr x0, x0, #CTRL_SPAN_BIT
   msr sctlr_el1, x0
@@ -55,10 +60,21 @@ _FillVectors:
   b.lt    _FillVectors
 
 _DonNotTrap_VFP_SIMD:
+  mrs x0, CurrentEL
+  and x0, x0, #0xC
+  cmp x0, #8
+  b.eq 1f
   mrs x0, CPACR_EL1
   /* Bit 20 and 21 */
   orr x0, x0, #0x300000
   msr CPACR_EL1, x0
+  b 2f
+1:
+  /* At EL2 the FP/SIMD trap is controlled by CPTR_EL2.TFP (bit 10) */
+  mrs x0, CPTR_EL2
+  bic x0, x0, #(1 << 10)
+  msr CPTR_EL2, x0
+2:
   isb sy
 
 _SetupPrimaryCoreStack:

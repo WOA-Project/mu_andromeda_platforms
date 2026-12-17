@@ -17,25 +17,35 @@
 
 STATIC EFI_EXIT_BOOT_SERVICES mOriginalEfiExitBootServices = NULL;
 
+/**
+  Intercept an ExitBootServices call and then invoke the original service.
+
+  Patching errors do not prevent the original service from being called. The
+  hook remains installed if the service fails and the caller retries.
+
+  @param[in] ImageHandle           Handle passed to ExitBootServices.
+  @param[in] MapKey                Memory map key passed to ExitBootServices.
+  @param[in] fwpKernelSetupPhase1  Return address captured by the wrapper.
+
+  @return  The status returned by the original ExitBootServices service.
+**/
 EFI_STATUS
 EFIAPI
 KernelErrataPatcherExitBootServices(
     IN EFI_HANDLE ImageHandle, IN UINTN MapKey,
     IN EFI_PHYSICAL_ADDRESS fwpKernelSetupPhase1)
 {
-  // Might be called multiple times by winload in a loop failing few times
-  gBS->ExitBootServices = mOriginalEfiExitBootServices;
-  gBS->Hdr.CRC32        = 0;
-  gBS->CalculateCrc32(gBS, sizeof(EFI_BOOT_SERVICES), &gBS->Hdr.CRC32);
-
   OslInterceptMain(fwpKernelSetupPhase1);
 
-  // Call the original
-  return gBS->ExitBootServices(ImageHandle, MapKey);
+  // Keep the hook installed if ExitBootServices fails and the caller retries.
+  return mOriginalEfiExitBootServices(ImageHandle, MapKey);
 }
 
+/**
+  Install the ExitBootServices wrapper and update the boot-services CRC.
+**/
 VOID
-InstallEFIBSIntercepter()
+InstallEFIBSIntercepter(VOID)
 {
   mOriginalEfiExitBootServices = gBS->ExitBootServices;
   gBS->ExitBootServices        = ExitBootServicesWrapper;

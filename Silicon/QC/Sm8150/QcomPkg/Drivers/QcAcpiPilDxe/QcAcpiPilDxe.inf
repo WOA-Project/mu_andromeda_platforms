@@ -1,0 +1,43 @@
+## @file
+#  Hands the UEFI ACPI tables to the hypervisor as an ACPI PIL image
+#  (TZ_PIL_AUTH_ACPI) at ReadyToBoot. Needs Qhyp built with QHYP_ACPI_PIL.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = QcAcpiPilDxe
+  FILE_GUID                      = 5B0E3C2A-9F41-4D6E-8B7A-1C2D3E4F5A6B
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = QcAcpiPilDxeEntry
+
+[Sources]
+  QcAcpiPilDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  QcomPkg/QcomPkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+  TimerLib
+
+[Guids]
+  gEfiAcpi20TableGuid                 ## CONSUMES ## SystemTable
+  gEfiEventReadyToBootGuid            ## CONSUMES ## Event
+
+[Depex]
+  TRUE

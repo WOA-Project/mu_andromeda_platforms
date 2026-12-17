@@ -1,0 +1,55 @@
+## @file
+#  BootShim: EL2 loader at the start of FD.SHIM (see Main.c).
+#
+#  Built as a SEC PE image that runs in place from FD.SHIM: section and file
+#  alignment are equal, so the file is laid out as in memory, and the code
+#  only uses PC-relative addressing (any base relocations are applied by
+#  SelfRelocate). The FDF places BootShim.dll at SHIM_LOADER_OFFSET.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001A
+  BASE_NAME                      = BootShim
+  FILE_GUID                      = 4C9D3A12-7E8B-4F01-9D2C-1A3B5C7D9E0F
+  MODULE_TYPE                    = SEC
+  VERSION_STRING                 = 1.0
+
+[Sources.AARCH64]
+  Start.S
+  BootShim.h
+  Main.c
+  DualBoot.c
+  Platform.c
+  Uefi.c
+  Hypervisor.c
+  PeCoff.h
+  PeCoff.c
+  Memory.c
+  Cpu.c
+  EL2Handoff.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  BootShimPkg/BootShimPkg.dec
+
+[LibraryClasses]
+  DualBootLib         # per SoC, selected by BootShim.<soc>.dsc.inc
+  PlatformReinitLib   # per SoC, selected by BootShim.<soc>.dsc.inc
+  ShimBootMenuLib
+  ShimDisplayLib      # per SoC, selected by BootShim.<soc>.dsc.inc
+  ShimUfsLib          # per SoC, selected by BootShim.<soc>.dsc.inc
+  TimerLib
+
+[FixedPcd]
+  gBootShimPkgTokenSpaceGuid.PcdBootShimBootMenu
+  gBootShimPkgTokenSpaceGuid.PcdBootShimDisplayTestImage
+  gBootShimPkgTokenSpaceGuid.PcdBootShimUfsReinit
+
+[BuildOptions]
+  # Runs with the MMU off (Device memory): no unaligned accesses, no stack
+  # canary (there is no runtime to report it), no LTO so Start.S can reach
+  # BootShimMain by name.
+  CLANGPDB:*_*_AARCH64_CC_FLAGS    = -mstrict-align -fno-stack-protector -fno-lto
+  CLANGPDB:*_*_AARCH64_DLINK_FLAGS = /ALIGN:4096 /FILEALIGN:4096

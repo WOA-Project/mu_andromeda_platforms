@@ -30,11 +30,16 @@
   BootServicesIntercepterHelper.S | GCC
 
 [Packages]
+  ArmPkg/ArmPkg.dec
   MdePkg/MdePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
 
 [LibraryClasses]
+  ArmLib
   BaseMemoryLib
+  CacheMaintenanceLib
   DebugLib
+  MemoryAllocationLib
   PerformanceLib
   UefiBootServicesTableLib
   UefiLib

@@ -79,5 +79,9 @@
 !include AndromedaPkg/Frontpage.dsc.inc
 
 [Components.common]
+  MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
+    <LibraryClasses>
+    NULL|AndromedaPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
+  }
   SurfaceDuo2Pkg/AcpiTables/AcpiTables.inf
   SurfaceDuo2Pkg/Driver/RightDisplayDxe/RightDisplayDxe.inf
