@@ -123,8 +123,8 @@ READ_LOCK_STATUS   = TRUE
   }
 
   FILE FREEFORM = PCD(gAndromedaPkgTokenSpaceGuid.PcdLogo2File) {
-    SECTION RAW = SurfaceDuo1Pkg/Include/Resources/logo2.png
-    SECTION UI = "logo2.png"
+    SECTION RAW = SurfaceDuo1Pkg/Include/Resources/logo3.png
+    SECTION UI = "logo3.png"
   }
 
   FILE FREEFORM = PCD(gMsCorePkgTokenSpaceGuid.PcdRegulatoryGraphicFileGuid) {
